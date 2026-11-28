@@ -207,11 +207,209 @@ async def test_pdf_upload_end_to_end_and_stored_file(rig):
     assert events[-1]["type"] in ("graph", "error")
 
 
-async def test_doi_is_501_after_validation(rig):
-    r = await rig.http.post("/papers", json={"doi": "https://doi.org/10.1001/ABC."})
-    assert r.status_code == 501 and r.json()["detail"] == "DOI input isn't available yet"
+async def test_bad_doi_is_400(rig):
     r = await rig.http.post("/papers", json={"doi": "not a doi"})
     assert r.status_code == 400 and r.json()["detail"] == "That doesn't look like a DOI"
+    assert (await rig.http.post("/papers", json={"doi": "10.1/" + "x" * 400})).status_code == 400
+
+
+# ---------------------------------------------------------------- DOI input
+
+PUB = "93.184.216.34"
+INPUT_DOI = "10.1234/abc"
+NO_OA = "No open-access PDF found for this DOI — upload the PDF instead"
+
+
+def doi_world(work="default", status=200, pdf=None):
+    """The shared fake world plus OpenAlex for the submitted DOI and a public PDF host."""
+    world = World(three_refs())
+    orig = world.handle
+    pdf = pdf if pdf is not None else build_pdf()
+    world.doi_calls = []
+
+    async def handle(request):
+        if request.url.host == "api.openalex.org" and "doi:10.1234" in request.url.raw_path.decode():
+            world.doi_calls.append(request.url)
+            if status != 200:
+                return httpx.Response(status)
+            body = {"best_oa_location": {"pdf_url": f"http://{PUB}/paper.pdf"}} if work == "default" else work
+            return httpx.Response(200, json=body)
+        if request.url.host == PUB:
+            return httpx.Response(200, content=pdf, headers={"content-type": "application/pdf"})
+        return await orig(request)
+
+    world.handle = handle
+    return world
+
+
+@pytest.fixture
+async def doi_rig(tmp_path):
+    r = Rig(tmp_path, world=doi_world())
+    async with r.app.router.lifespan_context(r.app):
+        r.http = r.client()
+        yield r
+        await r.http.aclose()
+
+
+def post_doi(rig, doi="https://doi.org/10.1234/ABC.", ip=None):
+    return rig.http.post("/papers", json={"doi": doi}, headers={"X-Forwarded-For": ip} if ip else {})
+
+
+async def test_doi_run_fetches_pdf_and_streams_graph_with_doi(doi_rig):
+    r = await post_doi(doi_rig)
+    assert r.status_code == 200
+    pid = r.json()["id"]
+    row = doi_rig.store.get_paper(pid)
+    assert row.source_kind == "doi" and row.source_ref == "10.1234/ABC"
+    events = sse_events((await doi_rig.http.get(f"/papers/{pid}/events")).text)
+    assert events[-1]["type"] == "graph"
+    assert events[-1]["graph"]["paper"]["doi"] == "10.1234/ABC"
+    assert [e["type"] for e in events].count("graph") == 1
+    assert (Path(doi_rig.settings.upload_dir) / f"{pid}.pdf").read_bytes().startswith(b"%PDF-")
+    assert doi_rig.store.get_paper(pid).status == "done"
+
+
+@pytest.mark.parametrize("work,message", [
+    ({"best_oa_location": None, "oa_locations": []}, NO_OA),
+    ({"best_oa_location": {"pdf_url": "http://169.254.169.254/x.pdf"}},
+     "The open-access PDF could not be fetched — upload the PDF instead"),
+])
+async def test_doi_without_usable_pdf_fails_at_parse(tmp_path, work, message):
+    r = Rig(tmp_path, world=doi_world(work))
+    async with r.app.router.lifespan_context(r.app):
+        r.http = r.client()
+        pid = (await post_doi(r)).json()["id"]
+        events = sse_events((await r.http.get(f"/papers/{pid}/events")).text)
+        assert events == [{"type": "error", "stage": "parse", "message": message}]
+        replay = [e async for e in r.app.state.bus.subscribe(pid)]  # what a live subscriber saw
+        assert replay == [{"type": "stage", "stage": "parse", "status": "start"},
+                          {"type": "error", "stage": "parse", "message": message}]
+        row = r.store.get_paper(pid)
+        assert row.status == "failed" and row.error_stage == "parse" and row.error_message == message
+        await r.http.aclose()
+
+
+async def test_doi_registry_outage_is_not_a_not_found(tmp_path):
+    r = Rig(tmp_path, world=doi_world(status=503))
+    async with r.app.router.lifespan_context(r.app):
+        r.http = r.client()
+        pid = (await post_doi(r)).json()["id"]
+        events = sse_events((await r.http.get(f"/papers/{pid}/events")).text)
+        assert events[-1] == {"type": "error", "stage": "parse", "message": "Couldn't reach the registry — try again"}
+        await r.http.aclose()
+
+
+async def test_doi_unknown_to_registry_is_not_found(tmp_path):
+    r = Rig(tmp_path, world=doi_world(status=404))
+    async with r.app.router.lifespan_context(r.app):
+        r.http = r.client()
+        pid = (await post_doi(r)).json()["id"]
+        assert r.store.get_paper(pid) is not None
+        await wait_for(lambda: r.store.get_paper(pid).status == "failed")
+        assert r.store.get_paper(pid).error_message == "This DOI wasn't found"
+        await r.http.aclose()
+
+
+async def test_doi_failure_still_publishes_when_store_fail_raises(tmp_path, monkeypatch):
+    r = Rig(tmp_path, world=doi_world({}))  # no OA PDF
+    async with r.app.router.lifespan_context(r.app):
+        r.http = r.client()
+
+        def boom(*a):
+            raise RuntimeError("db down")
+
+        monkeypatch.setattr(r.store, "fail", boom)
+        pid = (await post_doi(r)).json()["id"]
+        events = sse_events((await r.http.get(f"/papers/{pid}/events")).text)
+        assert events[-1] == {"type": "error", "stage": "parse", "message": NO_OA}
+        await r.http.aclose()
+
+
+async def test_doi_submission_runs_inside_the_run_slot(fake_runner, doi_rig):
+    fake_runner.gate = asyncio.Event()
+    for i in range(3):
+        assert (await post_text(doi_rig, ip=f"4.4.4.{i}")).status_code == 200
+    await wait_for(lambda: fake_runner.in_flight == 3)
+    pid = (await post_doi(doi_rig, ip="4.4.4.9")).json()["id"]
+    await asyncio.sleep(0.05)
+    assert doi_rig.world.doi_calls == [] and doi_rig.store.get_paper(pid).status == "queued"
+    fake_runner.gate.set()
+    await wait_for(lambda: doi_rig.store.get_paper(pid).status == "done")
+    assert len(doi_rig.world.doi_calls) == 1
+    assert dict(fake_runner.calls)[pid].startswith(b"%PDF-")
+
+
+async def test_doi_spend_cap_rechecked_before_fetching(fake_runner, doi_rig):
+    fake_runner.gate = asyncio.Event()
+    for i in range(3):
+        await post_text(doi_rig, ip=f"5.5.5.{i}")
+    await wait_for(lambda: fake_runner.in_flight == 3)
+    pid = (await post_doi(doi_rig, ip="5.5.5.9")).json()["id"]
+    doi_rig.store.add_spend(_today(), 100.0)
+    fake_runner.gate.set()
+    await wait_for(lambda: doi_rig.store.get_paper(pid).status == "failed")
+    assert doi_rig.store.get_paper(pid).error_message == SPEND_FULL
+    assert doi_rig.world.doi_calls == []
+
+
+async def test_doi_submissions_obey_spend_busy_and_rate_limits(fake_runner, doi_rig, monkeypatch):
+    for i in range(3):
+        assert (await post_doi(doi_rig, ip="6.6.6.6")).status_code == 200
+    assert (await post_doi(doi_rig, ip="6.6.6.6")).status_code == 429
+    monkeypatch.setattr(api_mod, "MAX_PENDING_RUNS", 0)
+    assert (await post_doi(doi_rig, ip="7.7.7.7")).json()["detail"] == "We're busy right now — try again in a few minutes"
+    doi_rig.store.add_spend(_today(), 100.0)
+    assert (await post_doi(doi_rig, ip="8.8.8.8")).json()["detail"] == SPEND_FULL
+
+
+async def test_doi_without_api_key_is_503(tmp_path):
+    r = Rig(tmp_path, api_key=None)
+    async with r.app.router.lifespan_context(r.app):
+        r.http = r.client()
+        assert (await post_doi(r)).status_code == 503
+        await r.http.aclose()
+
+
+# ---------------------------------------------------------------- Task 9 review fold-ins
+
+async def test_load_requires_a_full_id_match(rig, monkeypatch):
+    pid = rig.seed("done")
+    monkeypatch.setattr(rig.store, "get_paper", lambda i: rig.store.__class__.get_paper(rig.store, pid))
+    assert (await rig.http.get(f"/papers/{pid}/graph")).status_code == 200
+    assert (await rig.http.get(f"/papers/{pid}garbage/graph")).status_code == 404
+    assert (await rig.http.get("/papers/demoX/graph")).status_code == 404
+
+
+async def test_client_ip_reads_every_forwarded_for_line(fake_runner, rig):
+    def hdr(*lines):
+        return [("X-Forwarded-For", ln) for ln in lines]
+
+    for i in range(3):
+        r = await rig.http.post("/papers", json={"text": TEXT}, headers=hdr(f"1.2.3.{i}, 5.5.5.5", "8.8.8.8"))
+        assert r.status_code == 200
+    r = await rig.http.post("/papers", json={"text": TEXT}, headers=hdr("9.9.9.9", "8.8.8.8"))
+    assert r.status_code == 429  # the right-most entry across both lines is what counts
+    r = await rig.http.post("/papers", json={"text": TEXT}, headers=hdr("9.9.9.9", "8.8.4.4"))
+    assert r.status_code == 200
+
+
+async def test_give_up_publishes_even_when_store_fail_raises(fake_runner, rig, monkeypatch):
+    monkeypatch.setattr(api_mod, "PING_INTERVAL", 0.05)
+    fake_runner.gate = asyncio.Event()
+    ids = [(await post_text(rig, ip=f"3.3.3.{i}")).json()["id"] for i in range(4)]
+    await wait_for(lambda: fake_runner.in_flight == 3)
+    task, body, _ = await open_stream(rig.app, f"/papers/{ids[3]}/events")
+    await wait_for(lambda: ": ping" in body())
+    rig.store.add_spend(_today(), 100.0)
+
+    def boom(*a):
+        raise RuntimeError("db down")
+
+    monkeypatch.setattr(rig.store, "fail", boom)
+    fake_runner.gate.set()
+    await asyncio.wait_for(task, 3)
+    assert sse_events(body()) == [{"type": "error", "message": SPEND_FULL}]
+    await wait_for(lambda: all(rig.store.get_paper(i).status == "done" for i in ids[:3]))
 
 
 # ---------------------------------------------------------------- upload validation

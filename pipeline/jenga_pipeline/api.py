@@ -29,6 +29,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from jenga_pipeline.claude import ClaudeClient, SpendMeter
 from jenga_pipeline.config import Settings
+from jenga_pipeline.doi_input import DoiInputError, fetch_open_pdf
 from jenga_pipeline.http import make_client
 from jenga_pipeline.resolve import normalise_doi
 from jenga_pipeline.runner import EventBus, Runner
@@ -155,7 +156,7 @@ def _client_ip(request: Request, hops: int) -> str:
     peer = request.client.host if request.client else "unknown"
     if hops <= 0:
         return peer
-    parts = [p.strip() for p in request.headers.get("x-forwarded-for", "").split(",")]
+    parts = [p.strip() for p in ",".join(request.headers.getlist("x-forwarded-for")).split(",")]
     if len(parts) < hops:
         return peer
     try:
@@ -290,7 +291,7 @@ def create_app(settings: Settings, store: Store | None = None, client: httpx.Asy
     # ---- helpers -------------------------------------------------------------
 
     def load(paper_id: str) -> PaperRow:
-        row = store.get_paper(paper_id) if ID_RE.match(paper_id) else None
+        row = store.get_paper(paper_id) if ID_RE.fullmatch(paper_id) else None
         if row is None:
             raise HTTPException(404, NO_PAPER)
         return row
@@ -360,9 +361,10 @@ def create_app(settings: Settings, store: Store | None = None, client: httpx.Asy
                 raise HTTPException(413, "That text is too long")
             return "text", text
         assert isinstance(doi, str)
-        if len(doi) > MAX_DOI_CHARS or normalise_doi(doi) is None:
+        norm = normalise_doi(doi) if len(doi) <= MAX_DOI_CHARS else None
+        if norm is None:
             raise HTTPException(400, "That doesn't look like a DOI")
-        raise HTTPException(501, "DOI input isn't available yet")  # Task 10
+        return "doi", norm
 
     def check_pdf(file: UploadFile, data: bytes) -> tuple[str, bytes]:
         if len(data) > MAX_PDF_BYTES:
@@ -376,9 +378,17 @@ def create_app(settings: Settings, store: Store | None = None, client: httpx.Asy
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
 
-    def give_up(paper_id: str, message: str) -> None:
-        store.fail(paper_id, None, message)  # type: ignore[arg-type]  # no stage: the run never started
-        bus.publish(paper_id, {"type": "error", "message": message})
+    def give_up(paper_id: str, message: str, stage: str | None = None) -> None:
+        """Fail a paper outside the runner. No stage: the run never started."""
+        try:
+            store.fail(paper_id, stage, message)  # type: ignore[arg-type]
+        except Exception as exc:  # noqa: BLE001 - viewers must still hear about it
+            log.error("could not record failure for %s: %s", paper_id, type(exc).__name__)
+        event: dict = {"type": "error", "message": message}
+        if stage:
+            bus.publish(paper_id, {"type": "stage", "stage": stage, "status": "start"})
+            event["stage"] = stage
+        bus.publish(paper_id, event)
 
     async def run_paper(paper_id: str, source: bytes | str | Path, kind: str, model: str) -> None:
         try:
@@ -391,6 +401,19 @@ def create_app(settings: Settings, store: Store | None = None, client: httpx.Asy
                         source = await asyncio.to_thread(source.read_bytes)
                     except OSError:
                         give_up(paper_id, UPLOAD_UNREADABLE)
+                        return
+                if kind == "doi":
+                    assert isinstance(source, str)
+                    try:
+                        source = await fetch_open_pdf(client, source)
+                    except DoiInputError as e:
+                        give_up(paper_id, str(e), "parse")
+                        return
+                    try:
+                        await asyncio.to_thread(write_file, upload_dir / f"{paper_id}.pdf", source)
+                    except OSError:
+                        log.error("could not save the fetched PDF for %s", paper_id)
+                        give_up(paper_id, UPLOAD_UNREADABLE, "parse")
                         return
                 await runner.run(paper_id, source, kind, model)
         except asyncio.CancelledError:
@@ -422,6 +445,9 @@ def create_app(settings: Settings, store: Store | None = None, client: httpx.Asy
                 path = upload_dir / f"{pid}.pdf"
                 await asyncio.to_thread(write_file, path, source)
                 ref = str(path)
+            elif kind == "doi":
+                assert isinstance(source, str)
+                ref = source  # the normalised DOI: the runner reads paper.doi from here
             else:
                 assert isinstance(source, str)
                 ref = f"text:{len(source)}:{hashlib.sha256(source.encode()).hexdigest()[:16]}"

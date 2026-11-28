@@ -192,6 +192,10 @@ class Store:
                 .where(papers.c.client_ip == ip, papers.c.created_at >= _utc(since))
             ).scalar_one()
 
+    def delete_paper(self, paper_id: str) -> bool:
+        with self._begin() as c:
+            return c.execute(delete(papers).where(papers.c.id == paper_id)).rowcount > 0
+
     def delete_older_than(self, cutoff: datetime) -> list[str]:
         cond = (papers.c.created_at < _utc(cutoff)) & (papers.c.id != DEMO_ID)
         with self._begin() as c:
