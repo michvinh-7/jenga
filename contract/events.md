@@ -42,8 +42,11 @@ order; the UI marks `start` as running and `done` as done.
 
 - `error` carries a human-readable `message`. With `stage`, that stage is marked failed. Without `stage`, the UI
   marks the currently running stage (else the first stage not done) as failed.
-- The message is shown verbatim as plain text. After an `error` the pipeline should end the stream; results
-  streamed so far stay on screen.
+- The message is shown verbatim as plain text. The server closes the stream after an `error` event, and clients
+  treat `error` as terminal: they close the connection and do not report a lost connection afterwards. Results
+  streamed so far stay on screen. If several errors arrive, the first one is kept.
+- Malformed events (a known `type` with a missing or wrongly typed payload) and an invalid final `graph` are
+  reported by the client as errors (an invalid `graph` fails the `score` stage and is not applied).
 
 ### Final graph
 

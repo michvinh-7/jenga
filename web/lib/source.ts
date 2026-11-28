@@ -1,5 +1,5 @@
 import { validateGraph, type Graph } from "@jenga/core";
-import type { PipelineEvent } from "./events";
+import { parsePipelineEvent, type PipelineEvent } from "./events";
 import type { TowerAction } from "./towerState";
 
 export interface PaperSource {
@@ -80,16 +80,30 @@ export function createApiSource(
       };
       es.onmessage = (m: MessageEvent) => {
         if (finished) return;
-        let event: PipelineEvent;
+        let raw: unknown;
         try {
-          event = JSON.parse(String(m.data));
-          if (!event || typeof event !== "object" || typeof event.type !== "string") throw new Error("not an event");
+          raw = JSON.parse(String(m.data));
         } catch {
           on({ type: "error", message: "Received an unreadable update from the server" });
           return;
         }
+        // Malformed node/edge/stage payloads are reported but do not end the stream.
+        const event = parsePipelineEvent(raw);
+        if (!event) {
+          on({ type: "error", message: "Received a malformed event from the pipeline" });
+          return;
+        }
+        if (event.type === "graph") {
+          close();
+          try {
+            validateGraph(event.graph);
+          } catch (e) {
+            const why = e instanceof Error ? e.message : String(e);
+            on({ type: "error", stage: "score", message: `The pipeline sent an invalid graph: ${why}` });
+            return;
+          }
+        } else if (event.type === "error") close(); // the server ends the stream after an error
         on(event);
-        if (event.type === "graph") close();
       };
       es.onerror = () => {
         if (finished) return;

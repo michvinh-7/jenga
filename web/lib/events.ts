@@ -51,6 +51,28 @@ export function applyEvent(g: Graph, e: PipelineEvent): Graph {
   return next;
 }
 
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const isStage = (v: unknown): v is Stage => typeof v === "string" && (STAGES as string[]).includes(v);
+
+/** Check the per-type payload of a decoded JSON value; null if malformed. Does not validate the graph itself. */
+export function parsePipelineEvent(raw: unknown): PipelineEvent | null {
+  if (!isObj(raw)) return null;
+  switch (raw.type) {
+    case "stage":
+      return isStage(raw.stage) && (raw.status === "start" || raw.status === "done") ? (raw as PipelineEvent) : null;
+    case "node":
+      return isObj(raw.node) && typeof raw.node.id === "string" ? (raw as PipelineEvent) : null;
+    case "edge":
+      return isObj(raw.edge) && typeof raw.edge.from === "string" && typeof raw.edge.to === "string" ? (raw as PipelineEvent) : null;
+    case "graph":
+      return isObj(raw.graph) ? (raw as PipelineEvent) : null;
+    case "error":
+      return typeof raw.message === "string" && (raw.stage === undefined || isStage(raw.stage)) ? (raw as PipelineEvent) : null;
+    default:
+      return null;
+  }
+}
+
 export function initialProgress(): Progress {
   return {
     stages: { parse: "pending", extract: "pending", resolve: "pending", check: "pending", grade: "pending", score: "pending" },
@@ -65,6 +87,7 @@ export function applyProgress(p: Progress, e: PipelineEvent): Progress {
       if (stages[e.stage] !== "failed") stages[e.stage] = e.status === "start" ? "running" : "done";
       return { ...p, stages };
     case "error": {
+      if (p.error !== null) return p; // the first error is the cause; later ones must not replace it
       const failed = e.stage ?? STAGES.find((s) => stages[s] === "running") ?? STAGES.find((s) => stages[s] !== "done");
       if (failed) stages[failed] = "failed";
       return { stages, error: e.message };

@@ -1,6 +1,6 @@
 import { computeStability, type Edge } from "@jenga/core";
 import { expect, test } from "vitest";
-import { applyEvent, applyProgress, initialProgress, type PipelineEvent } from "../lib/events";
+import { applyEvent, applyProgress, initialProgress, parsePipelineEvent, type PipelineEvent } from "../lib/events";
 import { towerReducer, initTower } from "../lib/towerState";
 import { demo, emptyGraph, mockEvents } from "./fixtures";
 
@@ -66,6 +66,19 @@ test("error without a stage fails the running stage, else the first not-done one
   expect(running.stages.extract).toBe("failed");
   const idle = run([{ type: "stage", stage: "parse", status: "done" }, { type: "error", message: "lost" }]);
   expect(idle.stages.extract).toBe("failed");
+});
+
+test("a later error does not replace the first", () => {
+  const p = run([{ type: "error", stage: "resolve", message: "Crossref timed out" }, { type: "error", message: "Connection lost" }]);
+  expect(p.error).toBe("Crossref timed out");
+  expect(Object.values(p.stages).filter((s) => s === "failed")).toHaveLength(1);
+});
+
+test("parsePipelineEvent accepts well-formed events and rejects malformed ones", () => {
+  expect(parsePipelineEvent({ type: "node", node: demo.nodes[0] })).toEqual({ type: "node", node: demo.nodes[0] });
+  expect(parsePipelineEvent({ type: "error", stage: "check", message: "x" })).not.toBeNull();
+  const bad = [null, "x", {}, { type: "node" }, { type: "node", node: {} }, { type: "edge", edge: { from: "a" } }, { type: "graph" }, { type: "stage", stage: "nope", status: "start" }, { type: "stage", stage: "parse", status: "x" }, { type: "error" }, { type: "error", stage: "nope", message: "m" }, { type: "zzz" }];
+  for (const b of bad) expect(parsePipelineEvent(b)).toBeNull();
 });
 
 test("graph event marks every not-failed stage done", () => {

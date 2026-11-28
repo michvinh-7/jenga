@@ -5,7 +5,7 @@ import PaperView from "../components/PaperView";
 import ProgressStrip from "../components/ProgressStrip";
 import UploadForm from "../components/UploadForm";
 import type { PipelineEvent } from "../lib/events";
-import { createFixtureSource, LOST, type PaperSource } from "../lib/source";
+import { createApiSource, createFixtureSource, LOST, type PaperSource } from "../lib/source";
 import { demo, emptyGraph, mockEvents } from "./fixtures";
 
 test("error event marks the stage failed and keeps the tower", () => {
@@ -59,6 +59,58 @@ test("live view links the report, unsubscribes on unmount, and surfaces persist 
   expect(await screen.findByText("Couldn't save change: offline")).toBeInTheDocument();
   unmount();
   expect(unsubscribe).toHaveBeenCalled();
+});
+
+function apiLive() {
+  let es!: { onmessage: ((m: MessageEvent) => void) | null; onerror: (() => void) | null };
+  class FES {
+    onmessage: ((m: MessageEvent) => void) | null = null;
+    onerror: (() => void) | null = null;
+    constructor() {
+      es = this;
+    }
+    close() {}
+  }
+  const source = createApiSource("https://api.test", { EventSource: FES as unknown as typeof EventSource });
+  return {
+    live: { source, paperId: "p_1" },
+    send: (o: unknown) => act(() => es.onmessage?.({ data: JSON.stringify(o) } as MessageEvent)),
+    fail: () => act(() => es.onerror?.()),
+  };
+}
+const blockCount = () => document.querySelectorAll("svg g[data-id]").length;
+
+test("server error then stream end keeps the server message and only that stage failed", () => {
+  const { live, send, fail } = apiLive();
+  render(<PaperView graph={emptyGraph()} live={live} />);
+  send({ type: "stage", stage: "parse", status: "done" });
+  send({ type: "node", node: demo.nodes[2] });
+  send({ type: "error", stage: "resolve", message: "Crossref timed out" });
+  fail();
+  expect(screen.getByRole("alert")).toHaveTextContent("Crossref timed out");
+  expect(screen.queryByText(/Connection lost/)).toBeNull();
+  expect(document.querySelectorAll("li[data-status='failed']")).toHaveLength(1);
+  expect(screen.getByText(/resolve/i).closest("li")).toHaveAttribute("data-status", "failed");
+});
+
+test("malformed event leaves the page rendered with an error", () => {
+  const { live, send } = apiLive();
+  render(<PaperView graph={emptyGraph()} live={live} />);
+  send({ type: "node" });
+  expect(screen.getByRole("alert")).toHaveTextContent("malformed event");
+  expect(screen.getByText("Override log")).toBeInTheDocument();
+});
+
+test("invalid final graph shows an error, fails score, and keeps the partial tower", () => {
+  const { live, send } = apiLive();
+  render(<PaperView graph={emptyGraph()} live={live} />);
+  for (const e of mockEvents.slice(12, 16)) send(e);
+  const before = blockCount();
+  expect(before).toBeGreaterThan(0);
+  send({ type: "graph", graph: { nodes: 1 } });
+  expect(screen.getByRole("alert")).toHaveTextContent("The pipeline sent an invalid graph");
+  expect(screen.getByText(/score/i).closest("li")).toHaveAttribute("data-status", "failed");
+  expect(blockCount()).toBe(before);
 });
 
 function uploadSource(upload = vi.fn().mockResolvedValue({ id: "p_9" })) {

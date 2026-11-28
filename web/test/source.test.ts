@@ -147,6 +147,33 @@ test("unparseable data becomes an error event, not a throw", () => {
   expect(got[0].type).toBe("error");
 });
 
+test("a server error event is terminal: forwarded, closed, no connection-lost after it", () => {
+  const got: PipelineEvent[] = [];
+  createApiSource("https://api.test", { EventSource: ES }).subscribe("p_1", (e) => got.push(e));
+  const es = FakeEventSource.last;
+  es.emit(JSON.stringify({ type: "error", stage: "resolve", message: "Crossref timed out" }));
+  expect(es.closed).toBe(true);
+  es.fail();
+  expect(got).toEqual([{ type: "error", stage: "resolve", message: "Crossref timed out" }]);
+});
+
+test("a malformed event with a valid type becomes an error event without throwing", () => {
+  const got: PipelineEvent[] = [];
+  createApiSource("https://api.test", { EventSource: ES }).subscribe("p_1", (e) => got.push(e));
+  expect(() => FakeEventSource.last.emit('{"type":"node"}')).not.toThrow();
+  expect(got).toEqual([{ type: "error", message: "Received a malformed event from the pipeline" }]);
+});
+
+test("an invalid final graph becomes a score-stage error and is not forwarded", () => {
+  const got: PipelineEvent[] = [];
+  createApiSource("https://api.test", { EventSource: ES }).subscribe("p_1", (e) => got.push(e));
+  FakeEventSource.last.emit(JSON.stringify({ type: "graph", graph: { nodes: 1 } }));
+  expect(got).toHaveLength(1);
+  expect(got[0]).toMatchObject({ type: "error", stage: "score" });
+  expect((got[0] as { message: string }).message).toMatch(/^The pipeline sent an invalid graph: /);
+  expect(FakeEventSource.last.closed).toBe(true);
+});
+
 test("unsubscribe closes the stream", () => {
   const off = createApiSource("https://api.test", { EventSource: ES }).subscribe("p_1", () => {});
   off();
