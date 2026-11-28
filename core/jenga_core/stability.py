@@ -71,7 +71,7 @@ def compute_stability(g: Graph) -> dict[str, BlockResult]:
             src = by_id[e.from_]
             if src.layer == "citation":
                 if e.verdict == "cant_verify":
-                    if HEALTH[src.status] == 1.0:
+                    if round(s_src, 9) == 1.0:
                         continue
                     grade = 1.0  # damaged source always counts
                 else:

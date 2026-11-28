@@ -1,0 +1,76 @@
+{
+  "graph": {
+    "paper": {
+      "id": "pcv",
+      "title": "pulled_cant_verify"
+    },
+    "integrity": {
+      "hidden_text": [],
+      "status": "clean"
+    },
+    "nodes": [
+      {
+        "id": "refOkPulled",
+        "layer": "citation",
+        "label": "refOkPulled",
+        "status": "ok"
+      },
+      {
+        "id": "refUnresPulled",
+        "layer": "citation",
+        "label": "refUnresPulled",
+        "status": "unresolved"
+      },
+      {
+        "id": "claimA",
+        "layer": "claim",
+        "text": "claimA",
+        "page": 1,
+        "kind": "cited"
+      },
+      {
+        "id": "claimB",
+        "layer": "claim",
+        "text": "claimB",
+        "page": 1,
+        "kind": "cited"
+      }
+    ],
+    "edges": [
+      {
+        "from": "refOkPulled",
+        "to": "claimA",
+        "role": "central",
+        "verdict": "cant_verify"
+      },
+      {
+        "from": "refUnresPulled",
+        "to": "claimB",
+        "role": "central",
+        "verdict": "cant_verify"
+      }
+    ],
+    "pulled": [
+      "refOkPulled",
+      "refUnresPulled"
+    ]
+  },
+  "expected": {
+    "refOkPulled": {
+      "score": 0.0,
+      "state": "fallen"
+    },
+    "refUnresPulled": {
+      "score": 0.0,
+      "state": "fallen"
+    },
+    "claimA": {
+      "score": 0.0,
+      "state": "fallen"
+    },
+    "claimB": {
+      "score": 0.0,
+      "state": "fallen"
+    }
+  }
+}
