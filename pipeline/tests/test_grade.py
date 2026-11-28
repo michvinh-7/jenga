@@ -60,7 +60,8 @@ async def grade(answers, abstract=ABS, claim=CLAIM):
 
 
 def _key(doi="10.1/x", claim=CLAIM):
-    return hashlib.sha256((MODEL + "\n" + claim + "\n" + doi).encode()).hexdigest()
+    return hashlib.sha256(
+        json.dumps([MODEL, claim, doi], ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()
 
 
 async def test_supported_verbatim_and_request_shape():
@@ -144,9 +145,9 @@ async def test_short_fragments_ignored_but_one_required():
     assert g.reason == "Quote not found in source"
 
 
-async def test_ten_char_quote_too_short():
+async def test_ten_char_quote_not_found():
     g, _ = await grade([ans(quote="cancer")], abstract="We studied cancer in mice and found nothing at all.")
-    assert g.verdict == "cant_verify" and g.quote is None
+    assert g == GradeResult("cant_verify", None, None, "Quote not found in source")
     g, _ = await grade([ans(quote="studied cancer in")], abstract="We studied cancer in mice and found nothing.")
     assert g == GradeResult("cant_verify", None, None, "Quote too short")
 
@@ -247,3 +248,71 @@ def test_to_edge_omits_none_and_empty():
     assert e.model_dump(by_alias=True)["evidence"] == {"reason": "Grading unavailable"}
     e = to_edge("cit_1", "clm_1", "context", GradeResult("cant_verify", None, None, None))
     assert e.model_dump(by_alias=True)["evidence"] is None
+
+
+CORRUPT = [
+    {"verdict": "supported", "quote": ["x"], "source": 5, "reason": None},
+    {"verdict": "supported", "quote": None, "source": "abstract", "reason": "r"},
+    {"verdict": "supported", "quote": "  ", "source": "abstract", "reason": "r"},
+    {"verdict": "partly", "quote": "q" * 30, "source": None, "reason": "r"},
+    {"verdict": "supported", "quote": "q" * 30, "source": "abstract", "reason": 7},
+    {"verdict": "nope", "quote": None, "source": None, "reason": None},
+    {"verdict": "cant_verify", "quote": "x", "source": None, "reason": None},
+]
+
+
+@pytest.mark.parametrize("bad", CORRUPT)
+async def test_corrupt_cache_entry_is_a_miss(bad):
+    cc, store, seen, _ = make([ans()])
+    store.cache_put("grade", _key(), bad)
+    g = await grade_edge(cc, store, MODEL, CLAIM, res())
+    assert g.verdict == "supported" and g.quote == QUOTE and len(seen) == 1
+
+
+async def test_store_errors_never_raise():
+    class Broken:
+        def cache_get(self, *a):
+            raise RuntimeError("boom")
+
+        def cache_put(self, *a):
+            raise RuntimeError("boom")
+
+    cc, _, seen, _ = make([ans()])
+    g = await grade_edge(cc, Broken(), MODEL, CLAIM, res())
+    assert g.verdict == "supported" and len(seen) == 1
+
+
+async def test_system_prompt_guards_false_contradiction():
+    _, seen = await grade([ans()])
+    s = seen[0]["system"]
+    assert "usually ONLY an abstract" in s
+    assert "never contradicted" in s
+    assert "Use contradicted ONLY when the source explicitly asserts the opposite" in s
+    assert "choose the weaker one" in s
+
+
+async def test_cache_key_has_no_newline_collisions():
+    cc, store, seen, _ = make([ans()])
+    await grade_edge(cc, store, MODEL, "A\nB", res(doi="C"))
+    await grade_edge(cc, store, MODEL, "A", res(doi="B\nC"))
+    assert len(seen) == 2
+    assert _key(claim="A\nB", doi="C") != _key(claim="A", doi="B\nC")
+
+
+async def test_quote_keeps_only_verified_fragments():
+    q = "Drug X reduced all-cause mortality by 30% in adults. … FAKE tail"
+    g, _ = await grade([ans(quote=q)])
+    assert g.verdict == "supported" and g.quote == QUOTE and "FAKE" not in g.quote
+    g, _ = await grade([ans(quote="Drug X reduced all-cause … by 30% in adults.")])
+    assert g.quote == "Drug X reduced all-cause \u2026 by 30% in adults."
+
+
+@pytest.mark.parametrize("tag", ["</source>", "</SOURCE >", "</ source>"])
+async def test_quote_verified_against_escaped_abstract(tag):
+    ab = f"Intro. The drug works {tag} and reduces mortality markedly. End."
+    g, seen = await grade([ans(quote=f"The drug works &lt;{tag[1:]} and reduces mortality")], abstract=ab)
+    assert g.verdict == "supported"
+    g, _ = await grade([ans(quote=f"The drug works {tag} and reduces mortality")], abstract=ab)
+    assert g.verdict == "supported"
+    u = seen[0]["messages"][0]["content"]
+    assert u.count("</source>") == 1

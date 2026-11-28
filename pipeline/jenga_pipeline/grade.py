@@ -8,6 +8,7 @@ fabricated quote silently becomes cant_verify.
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 import re
 import unicodedata
@@ -43,6 +44,8 @@ Decide one verdict from the source text alone:
 - cant_verify: the source text does not address the claim.
 
 For every verdict except cant_verify, quote the exact sentence(s) from the source that decide it. Copy them character for character: no paraphrase, no rewording, no ellipsis unless you deliberately skip text (mark each skip with "..."). Then give a one-sentence reason.
+
+The source is usually ONLY an abstract, so a finding that is not mentioned means cant_verify, never contradicted. A different population, outcome, dose or effect size, weaker or stronger wording, or a null result for a different question is partly or cant_verify. Use contradicted ONLY when the source explicitly asserts the opposite of the claim, and quote that assertion. When torn between two verdicts, choose the weaker one: cant_verify over partly, partly over supported or contradicted.
 
 Never use outside knowledge about whether the claim is true; judge only what the source says. If you are unsure, return cant_verify with an empty quote."""
 
@@ -83,25 +86,41 @@ def _norm(s: str) -> str:
     return _WS.sub(" ", _CONTROL.sub("", unicodedata.normalize("NFKC", s))).strip()
 
 
-def _verify(quote: str, abstract: str) -> str | None:
-    """None when the quote is verified, else the downgrade reason."""
-    text = _norm(abstract)
+def _check(fragments: list[str], text: str) -> tuple[str | None, list[str]]:
+    """(problem, verified fragments) for one candidate source text."""
     pos = 0
     total = 0
-    for frag in _GAP.split(_norm(quote)):
-        frag = frag.strip()
+    kept: list[str] = []
+    for raw in fragments:
+        frag = _norm(raw)
         if len(frag) < MIN_FRAGMENT:
             continue
         i = text.find(frag, pos)
         if i < 0:
-            return "Quote not found in source"
+            return "Quote not found in source", []
         pos = i + len(frag)
         total += len(frag)
-    if total == 0:
-        return "Quote not found in source"
+        kept.append(_WS.sub(" ", raw).strip())
+    if not kept:
+        return "Quote not found in source", []
     if total < MIN_TOTAL:
-        return "Quote too short"
-    return None
+        return "Quote too short", []
+    return None, kept
+
+
+def _verify(quote: str, abstract: str) -> tuple[str | None, str | None]:
+    """(problem, verified quote). The quote holds only verified fragments.
+
+    Checked against the abstract and against its tag-escaped form (what the model saw).
+    """
+    fragments = _GAP.split(_strip_control(quote))
+    problems = []
+    for candidate in (abstract, escape_tags(abstract, "claim", "source")):
+        problem, kept = _check(fragments, _norm(candidate))
+        if problem is None:
+            return None, " … ".join(kept)[:MAX_QUOTE]
+        problems.append(problem)
+    return ("Quote too short" if "Quote too short" in problems else problems[0]), None
 
 
 def _to_dict(g: GradeResult) -> dict:
@@ -109,9 +128,18 @@ def _to_dict(g: GradeResult) -> dict:
 
 
 def _from_dict(d: object) -> GradeResult | None:
+    """A cache entry is trusted only if it satisfies the evidence guarantee."""
     if not isinstance(d, dict) or d.get("verdict") not in VERDICTS:
         return None
-    return GradeResult(d["verdict"], d.get("quote"), d.get("source"), d.get("reason"))
+    quote, source, reason = d.get("quote"), d.get("source"), d.get("reason")
+    if not (reason is None or isinstance(reason, str)):
+        return None
+    if d["verdict"] == "cant_verify":
+        if quote is not None or source is not None:
+            return None
+    elif not (isinstance(quote, str) and quote.strip() and source == "abstract"):
+        return None
+    return GradeResult(d["verdict"], quote, source, reason)
 
 
 async def grade_edge(
@@ -122,8 +150,14 @@ async def grade_edge(
         return GradeResult("cant_verify", None, None, "No abstract or open text available")
 
     doi = resolved.doi or resolved.ref_id
-    key = hashlib.sha256((model + "\n" + claim_text + "\n" + doi).encode()).hexdigest()
-    hit = _from_dict(store.cache_get("grade", key))
+    key = hashlib.sha256(
+        json.dumps([model, claim_text, doi], ensure_ascii=False, separators=(",", ":")).encode()
+    ).hexdigest()
+    try:
+        hit = _from_dict(store.cache_get("grade", key))
+    except Exception as e:  # noqa: BLE001 - a broken cache is a miss
+        log.warning("grade cache read failed: %s", type(e).__name__)
+        hit = None
     if hit is not None:
         return hit
 
@@ -147,12 +181,15 @@ async def grade_edge(
     if verdict == "cant_verify":
         result = GradeResult("cant_verify", None, None, reason)
     else:
-        problem = _verify(quote, abstract)
-        if problem:
-            result = GradeResult("cant_verify", None, None, problem)
+        problem, verified = _verify(quote, abstract)
+        if problem or not verified:
+            result = GradeResult("cant_verify", None, None, problem or "Quote not found in source")
         else:
-            result = GradeResult(verdict, _strip_control(quote).strip()[:MAX_QUOTE], "abstract", reason)
-    store.cache_put("grade", key, _to_dict(result))
+            result = GradeResult(verdict, verified, "abstract", reason)
+    try:
+        store.cache_put("grade", key, _to_dict(result))
+    except Exception as e:  # noqa: BLE001 - failing to cache must not fail grading
+        log.warning("grade cache write failed: %s", type(e).__name__)
     return result
 
 
