@@ -16,9 +16,11 @@ def _fail(i: int, o: Override, msg: str) -> OverrideError:
 
 
 def apply_overrides(g: Graph) -> tuple[Graph, dict[str, float]]:
-    """Return (new graph with structural ops applied, pins {node_id: score}).
+    """Return (applied view, pins {node_id: score}).
 
-    The input is never mutated. `overrides` is kept on the result so it can be replayed.
+    The applied view has every structural op applied and removed; its `overrides` keeps
+    only the `pin` ops (pins are idempotent), so scoring or applying it again gives the
+    same result. The input is never mutated and keeps the full override log.
     Raises GraphError if the input graph is invalid, OverrideError if an op cannot apply.
     """
     validate_graph(g)
@@ -84,6 +86,7 @@ def apply_overrides(g: Graph) -> tuple[Graph, dict[str, float]]:
                 raise _fail(i, o, "requires a non-empty reason")
             pins[o.node] = float(v)
 
+    out.overrides = [o for o in out.overrides if o.op == "pin"]
     try:
         validate_graph(out)
     except GraphError as exc:

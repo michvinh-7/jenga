@@ -127,6 +127,28 @@ describe("overrides", () => {
     h.nodes.find((n) => n.layer === "claim")!.status = "ok";
     expect(() => computeStability(h)).toThrow(GraphError);
   });
+  test("applied view keeps only pins", () => {
+    const g = base();
+    expect((applyOverrides(g).graph.overrides ?? []).map((o) => o.op)).toEqual(["pin"]);
+    expect((g.overrides ?? []).map((o) => o.op)).toEqual(["set_verdict", "pin"]);
+  });
+  for (const f of ["overrides.json", "pin_precedence.json"]) {
+    test(`applied view rescores and reapplies identically: ${f}`, () => {
+      const g = load(f).graph;
+      const { graph: applied, pins } = applyOverrides(g);
+      expect(computeStability(applied)).toEqual(computeStability(g));
+      const again = applyOverrides(applied);
+      expect(again.graph).toEqual(applied);
+      expect(again.pins).toEqual(pins);
+    });
+  }
+  test("applied view with structural ops can be scored again", () => {
+    const g = withOps(
+      { op: "delete_edge", by: "user", edge: ["ref3", "claimB"] },
+      { op: "pin", by: "user", node: "ref3", value: 0.5, reason: "r" },
+    );
+    expect(computeStability(applyOverrides(g).graph)).toEqual(computeStability(g));
+  });
   test("reclassify claims only", () => {
     const cit = base().nodes.find((n) => n.layer === "citation")!.id;
     expect(() =>

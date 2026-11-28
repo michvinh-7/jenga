@@ -168,10 +168,24 @@ def test_pins_returned_last_wins():
     assert pins == {"ref3": 0.7}
 
 
-def test_result_keeps_overrides_for_replay():
-    g = with_ops(MOCK, [set_verdict(("ref2", "claimB"), "partly")])
-    g2, _ = apply_overrides(g)
-    assert g2.overrides == g.overrides
+def test_applied_view_keeps_only_pins():
+    from jenga_core.schema import load_graph
+
+    g = load_graph(FIX / "overrides.json")
+    applied, _ = apply_overrides(g)
+    assert [o.op for o in applied.overrides] == ["pin"]
+    assert [o.op for o in g.overrides] == ["set_verdict", "pin"]  # the log stays on the input
+
+
+@pytest.mark.parametrize("name", ["overrides.json", "pin_precedence.json"])
+def test_applied_view_rescores_and_reapplies_identically(name):
+    from jenga_core.schema import load_graph
+
+    g = load_graph(FIX / name)
+    applied, pins = apply_overrides(g)
+    assert compute_stability(applied) == compute_stability(g)
+    again, pins2 = apply_overrides(applied)
+    assert again == applied and pins2 == pins
 
 
 def test_pin_rejects_bool_at_parse():
@@ -186,3 +200,9 @@ def test_override_rejects_unknown_field():
 
     with pytest.raises(ValidationError):
         Override.model_validate({"op": "exclude", "by": "user", "node": "ref3", "note": "x"})
+
+
+def test_applied_view_with_structural_ops_can_be_scored_again():
+    g = with_ops(MOCK, [delete_edge(("ref3", "claimB")), pin("ref3", 0.5, "r")])
+    applied, _ = apply_overrides(g)  # replaying delete_edge would fail: the edge is gone
+    assert compute_stability(applied) == compute_stability(g)

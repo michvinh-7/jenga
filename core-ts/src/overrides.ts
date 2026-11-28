@@ -11,8 +11,10 @@ export class OverrideError extends Error {
 }
 
 /**
- * Replay the ordered override list. Returns a new graph with structural ops applied and the
- * pins {node_id: score}. The input is never mutated; `overrides` is kept on the result.
+ * Replay the ordered override list. Returns the applied view and the pins {node_id: score}.
+ * The applied view has every structural op applied and removed; its `overrides` keeps only
+ * the `pin` ops (pins are idempotent), so scoring or applying it again gives the same result.
+ * The input is never mutated and keeps the full override log.
  * Throws GraphError if the input breaks the contract, OverrideError if an op cannot apply.
  * `pins` has a null prototype so ids such as "__proto__" are ordinary keys.
  */
@@ -97,6 +99,7 @@ export function applyOverrides(g: Graph): { graph: Graph; pins: Record<string, n
     }
   });
 
+  out.overrides = out.overrides!.filter((o) => o.op === "pin");
   validateGraph(out, (m) => new OverrideError(`overrides produce an invalid graph: ${m}`));
   return { graph: out, pins };
 }
