@@ -28,4 +28,8 @@ include = ["jenga_pipeline*"]
 testpaths = ["tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
-markers = ["live: hits real network/APIs; deselect with -m 'not live'"]
+filterwarnings = [
+    # PyMuPDF's SWIG bindings emit these on import (upstream, harmless)
+    "ignore:builtin type .* has no __module__ attribute:DeprecationWarning",
+]
+markers =["live: hits real network/APIs; deselect with -m 'not live'"]
