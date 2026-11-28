@@ -1,0 +1,212 @@
+import json
+from datetime import datetime, timezone
+
+import httpx
+import pytest
+
+from jenga_pipeline import http
+from jenga_pipeline.claude import PRICES, ClaudeClient, ClaudeError, SpendMeter
+from jenga_pipeline.store import Store
+
+KEY = "sk-ant-SECRETKEY"
+TOOL = {"name": "emit", "description": "d", "input_schema": {"type": "object"}}
+
+
+@pytest.fixture(autouse=True)
+def _fast(monkeypatch):
+    monkeypatch.setattr(http, "RETRY_DELAY", 0)
+
+
+@pytest.fixture
+def store():
+    return Store("sqlite:///:memory:")
+
+
+def today():
+    return datetime.now(timezone.utc).date()
+
+
+def ok(inp=None, usage=(1000, 500), stop="tool_use", name="emit"):
+    return httpx.Response(200, json={
+        "stop_reason": stop,
+        "content": [
+            {"type": "text", "text": "hi"},
+            {"type": "tool_use", "id": "t", "name": name, "input": inp or {"x": 1}},
+        ],
+        "usage": {"input_tokens": usage[0], "output_tokens": usage[1]},
+    })
+
+
+def make(store, handler, key=KEY, cap=10.0):
+    meter = SpendMeter(store, cap)
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler), timeout=15.0)
+    return ClaudeClient(client, key, meter), meter
+
+
+async def test_request_shape_and_result(store):
+    seen = {}
+
+    def h(r):
+        seen["req"] = r
+        seen["body"] = json.loads(r.content)
+        return ok()
+
+    cc, _ = make(store, h)
+    out = await cc.call_tool("claude-sonnet-5-5", "SYS", "USER", TOOL, 500, effort="medium", timeout=240.0)
+    assert out == {"x": 1}
+    r, b = seen["req"], seen["body"]
+    assert str(r.url) == "https://api.anthropic.com/v1/messages"
+    assert r.headers["x-api-key"] == KEY
+    assert r.headers["anthropic-version"] == "2023-06-01"
+    assert r.headers["anthropic-beta"] == "server-side-fallback-2026-07-01"
+    assert b["tool_choice"] == {"type": "auto"}
+    assert b["fallbacks"] == "default"
+    assert b["output_config"] == {"effort": "medium"}
+    assert b["tools"] == [TOOL]
+    assert b["messages"] == [{"role": "user", "content": "USER"}]  # string content, no prefill
+    assert b["max_tokens"] == 500
+    assert b["system"].startswith("SYS")
+    assert "Respond only by calling the emit tool exactly once." in b["system"]
+    for k in ("temperature", "top_p", "top_k", "thinking"):
+        assert k not in b
+    assert KEY not in r.content.decode()
+
+
+async def test_default_effort(store):
+    seen = {}
+
+    def h(r):
+        seen["b"] = json.loads(r.content)
+        return ok()
+
+    cc, _ = make(store, h)
+    await cc.call_tool("claude-sonnet-5-5", "s", "u", TOOL, 10)
+    assert seen["b"]["output_config"] == {"effort": "low"}
+
+
+async def test_timeout_passed_per_request(store):
+    seen = {}
+
+    def h(r):
+        seen["t"] = r.extensions["timeout"]
+        return ok()
+
+    cc, _ = make(store, h)
+    await cc.call_tool("claude-sonnet-5-5", "s", "u", TOOL, 10, timeout=240.0)
+    assert seen["t"]["read"] == 240.0
+
+
+async def test_spend_recorded(store):
+    cc, meter = make(store, lambda r: ok(usage=(1_000_000, 500_000)), cap=20.0)
+    await cc.call_tool("claude-opus-5-5", "s", "u", TOOL, 10)
+    assert store.spend_on(today()) == pytest.approx(4.0 + 10.0)
+    assert meter.remaining_today() == pytest.approx(6.0)
+
+
+def test_meter_math_and_cap(store):
+    m = SpendMeter(store, 1.0)
+    assert m.record("claude-sonnet-5-5", 100_000, 10_000) == pytest.approx(0.2 + 0.1)
+    assert m.remaining_today() == pytest.approx(0.7)
+    assert not m.cap_reached()
+    m.record("claude-sonnet-5-5", 1_000_000, 0)
+    assert m.remaining_today() == 0.0
+    assert m.cap_reached()
+
+
+def test_unknown_model_priced_conservatively(store, caplog):
+    m = SpendMeter(store, 100.0)
+    with caplog.at_level("WARNING"):
+        cost = m.record("claude-mystery", 1_000_000, 1_000_000)
+    assert cost == pytest.approx(max(i + o for i, o in PRICES.values()))
+    assert "claude-mystery" in caplog.text
+
+
+async def test_text_only_raises(store):
+    cc, _ = make(store, lambda r: httpx.Response(200, json={
+        "stop_reason": "end_turn", "content": [{"type": "text", "text": "no"}],
+        "usage": {"input_tokens": 1, "output_tokens": 1}}))
+    with pytest.raises(ClaudeError):
+        await cc.call_tool("claude-sonnet-5-5", "s", "u", TOOL, 10)
+
+
+async def test_wrong_tool_name_raises(store):
+    cc, _ = make(store, lambda r: ok(name="other"))
+    with pytest.raises(ClaudeError):
+        await cc.call_tool("claude-sonnet-5-5", "s", "u", TOOL, 10)
+
+
+@pytest.mark.parametrize("stop", ["refusal", "max_tokens"])
+async def test_bad_stop_reasons(store, stop):
+    cc, _ = make(store, lambda r: ok(stop=stop))
+    with pytest.raises(ClaudeError) as e:
+        await cc.call_tool("claude-sonnet-5-5", "s", "u", TOOL, 10)
+    assert str(e.value)
+
+
+@pytest.mark.parametrize("key", [None, ""])
+async def test_no_key_no_request(store, key):
+    calls = []
+
+    def h(r):
+        calls.append(1)
+        return ok()
+
+    cc, _ = make(store, h, key=key)
+    with pytest.raises(ClaudeError, match="Claude isn't configured"):
+        await cc.call_tool("claude-sonnet-5-5", "s", "u", TOOL, 10)
+    assert calls == []
+
+
+async def test_retry_then_ok(store):
+    calls = []
+
+    def h(r):
+        calls.append(1)
+        return httpx.Response(529) if len(calls) == 1 else ok()
+
+    cc, _ = make(store, h)
+    assert await cc.call_tool("claude-sonnet-5-5", "s", "u", TOOL, 10) == {"x": 1}
+    assert len(calls) == 2
+
+
+async def test_429_twice_raises(store):
+    calls = []
+
+    def h(r):
+        calls.append(1)
+        return httpx.Response(429)
+
+    cc, _ = make(store, h)
+    with pytest.raises(ClaudeError) as e:
+        await cc.call_tool("claude-sonnet-5-5", "s", "u", TOOL, 10)
+    assert len(calls) == 2
+    assert KEY not in str(e.value)
+
+
+async def test_timeout_twice_raises(store):
+    def h(r):
+        raise httpx.ReadTimeout("slow")
+
+    cc, _ = make(store, h)
+    with pytest.raises(ClaudeError) as e:
+        await cc.call_tool("claude-sonnet-5-5", "s", "u", TOOL, 10)
+    assert KEY not in str(e.value)
+
+
+async def test_400_no_retry(store):
+    calls = []
+
+    def h(r):
+        calls.append(1)
+        return httpx.Response(400, json={"error": "x"})
+
+    cc, _ = make(store, h)
+    with pytest.raises(ClaudeError) as e:
+        await cc.call_tool("claude-sonnet-5-5", "s", "u", TOOL, 10)
+    assert len(calls) == 1
+    assert KEY not in str(e.value)
+
+
+def test_repr_hides_key(store):
+    cc, _ = make(store, lambda r: ok())
+    assert KEY not in repr(cc)

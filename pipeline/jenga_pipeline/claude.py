@@ -1,0 +1,129 @@
+"""Claude Messages API client (tool use only) and the daily spend meter."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from datetime import date, datetime, timezone
+
+import httpx
+
+from jenga_pipeline import http
+from jenga_pipeline.store import Store
+
+log = logging.getLogger(__name__)
+
+API_URL = "https://api.anthropic.com/v1/messages"
+
+# USD per million input/output tokens. Verified 2026-11-28.
+PRICES: dict[str, tuple[float, float]] = {
+    "claude-sonnet-5-5": (2.0, 10.0),
+    "claude-opus-5-5": (4.0, 20.0),
+}
+
+
+class ClaudeError(Exception):
+    """A Claude call failed; the message is safe to show (never contains the key)."""
+
+
+def _today() -> date:
+    return datetime.now(timezone.utc).date()
+
+
+class SpendMeter:
+    def __init__(self, store: Store, cap_usd: float):
+        self.store = store
+        self.cap_usd = cap_usd
+
+    def record(self, model: str, input_tokens: int, output_tokens: int) -> float:
+        prices = PRICES.get(model)
+        if prices is None:
+            prices = max(PRICES.values(), key=lambda p: p[0] + p[1])
+            log.warning("unknown model %r: pricing at the most expensive known model", model)
+        cost = input_tokens / 1e6 * prices[0] + output_tokens / 1e6 * prices[1]
+        self.store.add_spend(_today(), cost)
+        return cost
+
+    def remaining_today(self) -> float:
+        return max(0.0, self.cap_usd - self.store.spend_on(_today()))
+
+    def cap_reached(self) -> bool:
+        return self.remaining_today() <= 0.0
+
+
+class ClaudeClient:
+    def __init__(self, client: httpx.AsyncClient, api_key: str | None, meter: SpendMeter):
+        self.client = client
+        self._api_key = api_key
+        self.meter = meter
+
+    def __repr__(self) -> str:
+        return "ClaudeClient(...)"
+
+    async def call_tool(
+        self, model: str, system: str, user: str, tool: dict, max_tokens: int,
+        *, effort: str = "low", timeout: float = 90.0,
+    ) -> dict:
+        if not self._api_key:
+            raise ClaudeError("Claude isn't configured")
+        name = tool["name"]
+        body = {
+            "model": model,
+            "max_tokens": max_tokens,
+            "system": f"{system}\n\nRespond only by calling the {name} tool exactly once.",
+            "messages": [{"role": "user", "content": user}],
+            "tools": [tool],
+            "tool_choice": {"type": "auto"},
+            "output_config": {"effort": effort},
+            "fallbacks": "default",
+        }
+        headers = {
+            "x-api-key": self._api_key,
+            "anthropic-version": "2023-06-01",
+            "content-type": "application/json",
+            "anthropic-beta": "server-side-fallback-2026-07-01",
+        }
+        resp = await self._post(body, headers, timeout)
+        try:
+            data = resp.json()
+        except ValueError:
+            raise ClaudeError("Claude returned an unreadable response") from None
+        if not isinstance(data, dict):
+            raise ClaudeError("Claude returned an unreadable response")
+
+        # Top-level usage only; a fallback iteration's extra usage is not summed.
+        usage = data.get("usage") or {}
+        self.meter.record(model, int(usage.get("input_tokens") or 0), int(usage.get("output_tokens") or 0))
+
+        stop = data.get("stop_reason")
+        if stop == "refusal":
+            raise ClaudeError("Claude declined to process this content")
+        if stop == "max_tokens":
+            raise ClaudeError("Claude's answer was cut off (max_tokens reached)")
+        for block in data.get("content") or []:
+            if isinstance(block, dict) and block.get("type") == "tool_use" and block.get("name") == name:
+                inp = block.get("input")
+                if isinstance(inp, dict):
+                    return inp
+        raise ClaudeError(f"Claude did not call the {name} tool")
+
+    async def _post(self, body: dict, headers: dict, timeout: float) -> httpx.Response:
+        reason = ""
+        for attempt in range(2):
+            if attempt:
+                await asyncio.sleep(http.RETRY_DELAY)
+            try:
+                resp = await self.client.post(API_URL, json=body, headers=headers, timeout=timeout)
+            except httpx.TimeoutException:
+                reason = "Claude timed out"
+                continue
+            except httpx.TransportError:
+                reason = "could not reach Claude"
+                continue
+            if resp.status_code == 200:
+                return resp
+            if resp.status_code == 429 or resp.status_code >= 500:
+                reason = f"Claude answered HTTP {resp.status_code}"
+                continue
+            raise ClaudeError(f"Claude answered HTTP {resp.status_code}")
+        raise ClaudeError(reason)
