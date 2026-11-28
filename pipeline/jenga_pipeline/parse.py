@@ -5,7 +5,10 @@ from dataclasses import dataclass, field
 import pymupdf
 
 MAX_CHARS = 200_000
+MAX_SPANS = 400_000
 MAX_TITLE = 300
+TINY_PT = 2
+WHITE_MIN = 0xF0
 MAX_PASTED_TITLE = 120
 
 # get_text() clips to the page rectangle by default, which silently drops
@@ -20,6 +23,20 @@ Rect = tuple[float, float, float, float]
 
 class ParseError(Exception):
     pass
+
+
+def is_white(color: int) -> bool:
+    return all(((color >> shift) & 0xFF) >= WHITE_MIN for shift in (16, 8, 0))
+
+
+def is_tiny(size: float) -> bool:
+    return size < TINY_PT
+
+
+def is_off_page(bbox: Rect, page_rect: Rect) -> bool:
+    x0, y0, x1, y1 = bbox
+    px0, py0, px1, py1 = page_rect
+    return x1 < px0 or x0 > px1 or y1 < py0 or y0 > py1
 
 
 @dataclass
@@ -71,22 +88,34 @@ def parse_pdf(data: bytes) -> ParsedDoc:
     try:
         pages: list[str] = []
         spans: list[Span] = []
+        total_chars = 0
         best_line: tuple[float, str] | None = None  # largest-font line on page 1
         for number, page in enumerate(doc, start=1):
             page_rect = tuple(page.rect)
-            pages.append(page.get_text("text", flags=_NO_CLIP_TEXT, clip=_NO_CLIP_RECT))
+            page_text = page.get_text("text", flags=_NO_CLIP_TEXT, clip=_NO_CLIP_RECT)
+            pages.append(page_text)
+            total_chars += len(page_text)
+            if total_chars > MAX_CHARS:
+                raise ParseError("Paper is too long")
             for block in page.get_text("dict", flags=_NO_CLIP, clip=_NO_CLIP_RECT)["blocks"]:
                 for line in block.get("lines", ()):
-                    line_text = ""
-                    line_size = 0.0
+                    title_text = ""  # visible spans only: hidden big text must not become the title
+                    title_size = 0.0
                     for s in line["spans"]:
-                        line_text += s["text"]
-                        line_size = max(line_size, s["size"])
-                        if s["text"].strip():
-                            spans.append(Span(number, s["text"], s["size"], s["color"], tuple(s["bbox"]), page_rect))
-                    if number == 1 and line_text.strip() and (best_line is None or line_size > best_line[0]):
-                        best_line = (line_size, line_text.strip())
+                        if not s["text"].strip():
+                            continue
+                        bbox = tuple(s["bbox"])
+                        spans.append(Span(number, s["text"], s["size"], s["color"], bbox, page_rect))
+                        if not (is_white(s["color"]) or is_tiny(s["size"]) or is_off_page(bbox, page_rect)):
+                            title_text += s["text"]
+                            title_size = max(title_size, s["size"])
+                    if len(spans) > MAX_SPANS:
+                        raise ParseError("Paper is too long")
+                    if number == 1 and title_text.strip() and (best_line is None or title_size > best_line[0]):
+                        best_line = (title_size, title_text.strip())
         title = _metadata_title(doc) or (best_line[1][:MAX_TITLE] if best_line else None)
+    except ParseError:
+        raise
     except Exception as exc:
         raise ParseError("Couldn't read this file as a PDF") from exc
     finally:
