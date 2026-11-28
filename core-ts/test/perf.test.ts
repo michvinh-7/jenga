@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { computeStability, pull, type Graph } from "../src/index";
+import { computeStability, pull, sinkingSources, type Graph } from "../src/index";
 
 function build(): Graph {
   const statuses = ["ok", "ok", "corrected", "concern", "ok", "retracted"] as const;
@@ -30,3 +30,17 @@ test("60-citation recompute under 50ms", () => {
     expect(dt).toBeLessThan(50);
   }
 });
+
+test("huge fan-in does not overflow the stack", () => {
+  const n = 300_000;
+  const nodes: Graph["nodes"] = [{ id: "claim", layer: "claim", kind: "cited" }, { id: "con", layer: "conclusion" }];
+  const edges: Graph["edges"] = [{ from: "claim", to: "con", role: "central" }];
+  for (let i = 0; i < n; i++) {
+    nodes.push({ id: `r${i}`, layer: "citation", status: i === 7 ? "concern" : "ok" });
+    edges.push({ from: `r${i}`, to: "claim", role: "central", verdict: "supported" });
+  }
+  const g: Graph = { paper: {}, integrity: {}, nodes, edges };
+  const r = computeStability(g);
+  expect(r.con).toEqual({ score: 0.5, state: "wobbling" });
+  expect(sinkingSources(g, r, "con")).toEqual(["r7"]);
+}, 30_000);

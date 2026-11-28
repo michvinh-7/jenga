@@ -15,7 +15,11 @@ const ajv = new Ajv2020({ strict: false });
 const validate = ajv.compile(schema);
 type Expected = Record<string, { score: number | null; state: State }>;
 const load = (f: string) =>
-  JSON.parse(readFileSync(join(fixDir, f), "utf8")) as { graph: Graph; expected: Expected };
+  JSON.parse(readFileSync(join(fixDir, f), "utf8")) as {
+    graph: Graph;
+    expected: Expected;
+    expected_sinking?: Record<string, string[]>;
+  };
 const fixtureFiles = readdirSync(fixDir).filter((f) => f.endsWith(".json")).sort();
 const rejectFiles = readdirSync(join(fixDir, "reject")).filter((f) => f.endsWith(".json")).sort();
 const isContractError = (err: unknown) => err instanceof GraphError || err instanceof OverrideError;
@@ -23,7 +27,7 @@ const isContractError = (err: unknown) => err instanceof GraphError || err insta
 describe("fixtures", () => {
   for (const f of fixtureFiles) {
     test(f, () => {
-      const { graph, expected } = load(f);
+      const { graph, expected, expected_sinking: sinking = {} } = load(f);
       expect(validate(graph), JSON.stringify(validate.errors)).toBe(true);
       const r = computeStability(graph);
       expect(Object.keys(r).sort()).toEqual(graph.nodes.map((n) => n.id).sort());
@@ -32,6 +36,7 @@ describe("fixtures", () => {
         if (e.score === null) expect(r[id].score, id).toBeNull();
         else expect(r[id].score!, id).toBeCloseTo(e.score, 9);
       }
+      for (const [id, ids] of Object.entries(sinking)) expect(sinkingSources(graph, r, id), id).toEqual(ids);
     });
   }
 });

@@ -80,5 +80,17 @@
       "score": 0.36,
       "state": "fallen"
     }
+  },
+  "expected_sinking": {
+    "toString": [
+      "constructor"
+    ],
+    "__proto__": [
+      "constructor"
+    ],
+    "hasOwnProperty": [
+      "hasOwnProperty"
+    ],
+    "constructor": []
   }
 }

@@ -102,5 +102,21 @@
       "score": 0.0,
       "state": "fallen"
     }
+  },
+  "expected_sinking": {
+    "con1": [
+      "ref3"
+    ],
+    "con2": [
+      "ref3"
+    ],
+    "claimB": [
+      "ref3"
+    ],
+    "claimC": [
+      "ref3"
+    ],
+    "ref2": [],
+    "ref3": []
   }
 }

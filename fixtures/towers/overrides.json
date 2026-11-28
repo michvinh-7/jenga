@@ -120,5 +120,20 @@
       "score": 0.5,
       "state": "wobbling"
     }
+  },
+  "expected_sinking": {
+    "con1": [
+      "ref2"
+    ],
+    "con2": [
+      "ref3"
+    ],
+    "claimB": [
+      "ref2"
+    ],
+    "claimC": [
+      "ref3"
+    ],
+    "ref3": []
   }
 }

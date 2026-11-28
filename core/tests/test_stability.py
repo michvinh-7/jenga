@@ -8,7 +8,7 @@ from pydantic import ValidationError
 
 from jenga_core.overrides import OverrideError
 from jenga_core.schema import Graph, GraphError
-from jenga_core.stability import BlockResult, compute_stability, state_for
+from jenga_core.stability import BlockResult, compute_stability, sinking_sources, state_for
 
 FIX = Path(__file__).resolve().parents[2] / "fixtures/towers"
 
@@ -25,6 +25,14 @@ def test_fixture(path):
             assert res[nid].score is None, nid
         else:
             assert res[nid].score == pytest.approx(exp["score"], abs=1e-9), nid
+    for nid, ids in data.get("expected_sinking", {}).items():
+        assert sinking_sources(g, res, nid) == ids, nid
+
+
+def test_sinking_fixtures_present():
+    have = {p.name for p in FIX.glob("*.json") if "expected_sinking" in json.loads(p.read_text())}
+    assert {"mock_tower.json", "overrides.json", "pin_precedence.json", "sinking_dented_chain.json",
+            "prototype_ids.json"} <= have
 
 
 def test_threshold_boundaries():

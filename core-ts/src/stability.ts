@@ -2,7 +2,14 @@ import { CONTEXT_DENT, GRADE, HEALTH, STABLE_MIN, WOBBLE_MIN } from "./constants
 import { applyOverrides } from "./overrides";
 import type { BlockResult, Edge, Graph, GraphNode, State } from "./types";
 
-/** Python's round(x, 9): toFixed rounds the exact binary value, as Python does. */
+/**
+ * Stand-in for Python's round(x, 9). Both round the exact binary value, but they break exact
+ * ties differently: toFixed rounds half-up, Python half-to-even. That cannot flip a threshold:
+ * the only tie that could matter sits just below a threshold (0.75, 0.40, or 1.0 for the
+ * can't-verify check), and those values' 9-digit forms (750000000, 400000000, 1000000000) are
+ * even, so half-to-even rounds such a tie up as well. (No double is an exact tie anyway: the
+ * halfway points have a factor of 5 in their denominator.)
+ */
 const round9 = (x: number): number => Number(x.toFixed(9));
 
 export function stateFor(score: number): State {
@@ -11,6 +18,13 @@ export function stateFor(score: number): State {
   if (s >= WOBBLE_MIN) return "wobbling";
   return "fallen";
 }
+
+/** Smallest value of a non-empty list (a loop: `Math.min(...xs)` overflows the stack on huge fan-in). */
+const minOf = (xs: number[]): number => {
+  let m = Infinity;
+  for (const x of xs) if (x < m) m = x;
+  return m;
+};
 
 const scored = (score: number): BlockResult => ({ score, state: stateFor(score) });
 const none = (state: State): BlockResult => ({ score: null, state });
@@ -71,7 +85,7 @@ export function computeStability(input: Graph): Record<string, BlockResult> {
     if (hadCentral && central.length === 0) return none("unscored");
     if (!hadCentral) return context.length === 0 ? none("unscored") : scored(mean(context));
     const dent = context.length ? CONTEXT_DENT * (1 - mean(context)) : 0;
-    return scored(Math.min(...central) * (1 - dent));
+    return scored(minOf(central) * (1 - dent));
   };
 
   // Layers 2 and 3: claims, then conclusions.
@@ -94,11 +108,22 @@ export function restore(g: Graph, id: string): Graph {
 
 const TOL = 1e-9;
 
+/** Ascending by Unicode code point, like Python's `sorted` on str (JS `sort()` uses UTF-16 units). */
+const byCodePoint = (a: string, b: string): number => {
+  const A = Array.from(a, (c) => c.codePointAt(0)!);
+  const B = Array.from(b, (c) => c.codePointAt(0)!);
+  for (let i = 0; i < Math.min(A.length, B.length); i++) if (A[i] !== B[i]) return A[i] - B[i];
+  return A.length - B.length;
+};
+
 /**
- * Citation ids whose weakness sank `id` (sorted, unique). Mirrors Python `sinking_sources`:
- * follows the edges that set the score; when the central minimum is healthy (1.0) the
- * context sources that dented it are blamed instead. Pinned/own-data blocks stop the walk;
- * stable, unscored, floating, excluded, pinned blocks and citations return [].
+ * Ids of the blocks that sank `id` (sorted, unique). Mirrors Python `sinking_sources`.
+ * Gate (requested block only): it must be wobbling or fallen and not a citation; otherwise [].
+ * Walk: a pulled or pinned block is itself the cause (so the list may hold claim or conclusion
+ * ids); otherwise take the central edges at the central minimum, or, when that minimum is 1.0,
+ * the context edges with strength < 1.0; with no central edges, the context edges at their
+ * minimum. Citation sources are emitted; non-citation sources scoring < 1.0 are walked;
+ * own-data and excluded blocks contribute nothing.
  */
 export function sinkingSources(input: Graph, results: Record<string, BlockResult>, id: string): string[] {
   const { graph: g, pins } = applyOverrides(input);
@@ -117,13 +142,14 @@ export function sinkingSources(input: Graph, results: Record<string, BlockResult
     return sSrc;
   };
 
-  const walk = (nid: string): Set<string> => {
+  const walk = (nid: string, out: Set<string>): void => {
     const n = byId.get(nid)!;
-    const r = results[nid];
-    const out = new Set<string>();
-    if (r.state !== "wobbling" && r.state !== "fallen") return out;
-    if (n.layer === "citation" || Object.hasOwn(pins, nid) || pulled.has(nid) || n.excluded) return out;
-    if (n.layer === "claim" && n.kind === "own_data") return out;
+    if (n.excluded) return;
+    if (pulled.has(nid) || Object.hasOwn(pins, nid)) {
+      out.add(nid); // the override itself is the cause
+      return;
+    }
+    if (n.layer === "claim" && n.kind === "own_data") return;
     const central: [Edge, number][] = [];
     const context: [Edge, number][] = [];
     for (const e of inEdges.get(nid)!) {
@@ -132,25 +158,24 @@ export function sinkingSources(input: Graph, results: Record<string, BlockResult
     }
     let chosen: [Edge, number][] = [];
     if (central.length) {
-      const low = Math.min(...central.map(([, s]) => s));
-      chosen = central.filter(([, s]) => s - low <= TOL);
-      if (low >= 1 - TOL) {
-        // Rule: if the central minimum comes from a healthy source (strength 1.0), blame
-        // only the context sources with strength < 1.0 (replace, do not add to, the central ones).
-        const dented = context.filter(([, s]) => s < 1 - TOL);
-        if (dented.length) chosen = dented;
-      }
+      const low = minOf(central.map(([, s]) => s));
+      // Healthy central minimum (1.0): only the context dent sank it.
+      chosen = low >= 1 - TOL ? context.filter(([, s]) => s < 1 - TOL) : central.filter(([, s]) => s - low <= TOL);
     } else if (context.length) {
-      const low = Math.min(...context.map(([, s]) => s));
+      const low = minOf(context.map(([, s]) => s));
       chosen = context.filter(([, s]) => s - low <= TOL);
     }
-    for (const [e] of chosen) {
+    for (const [e, s] of chosen) {
       if (byId.get(e.from)!.layer === "citation") out.add(e.from);
-      else for (const x of walk(e.from)) out.add(x);
+      else if (s < 1 - TOL) walk(e.from, out);
     }
-    return out;
   };
 
-  if (!byId.has(id)) return [];
-  return [...walk(id)].sort();
+  const n = byId.get(id);
+  if (!n || n.layer === "citation") return [];
+  const state = results[id].state;
+  if (state !== "wobbling" && state !== "fallen") return [];
+  const out = new Set<string>();
+  walk(id, out);
+  return [...out].sort(byCodePoint);
 }

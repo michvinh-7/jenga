@@ -110,24 +110,30 @@ _TOL = 1e-9
 
 
 def sinking_edges(g: Graph, results: dict[str, BlockResult], node_id: str) -> list:
-    """(citation_id, edge) pairs behind `sinking_sources`: the edge is the one on the walked chain.
-
-    Same rule as `sinking_sources`; sorted by (citation id, claim id), unique.
+    """(cause_id, edge) pairs behind `sinking_sources`; the edge is the one on the walked chain
+    that leads into the cause. Same rule as `sinking_sources`; sorted by (cause id, edge target), unique.
     """
     return _walk_sinking(g, results, node_id)
 
 
 def sinking_sources(g: Graph, results: dict[str, BlockResult], node_id: str) -> list[str]:
-    """Citation ids that sank `node_id`, sorted ascending and unique.
+    """Ids of the blocks that sank `node_id`, sorted ascending and unique.
 
-    Rule: apply overrides, then take the block's included central edges whose
-    strength equals the central minimum (within 1e-9); with no central edges, use
-    the included context edges at their minimum. A citation source contributes its
-    id; a claim source is walked the same way. Exception: when the central minimum
-    comes from a healthy source (strength 1.0), blame only the context sources with
-    strength < 1.0 (the dent), not the healthy central source. Own-data and pinned
-    blocks contribute nothing below themselves (a pinned citation counts as itself).
-    Stable, unscored, floating, excluded and pinned blocks, and citations, return [].
+    Gate (requested block only): it must be wobbling or fallen, and not a citation,
+    excluded or own-data block; otherwise the result is []. Intermediate blocks are
+    walked whatever their state, so a wobbling conclusion always names a cause when
+    one exists below it (e.g. via a stable but dented claim).
+
+    Walk, after applying overrides, at each block:
+    - a pulled or pinned block is itself the cause: its id is emitted and the walk stops
+      there. This holds for the requested block too, so the list may contain claim or
+      conclusion ids, not only citation ids;
+    - otherwise take the included central edges at the central minimum (within 1e-9);
+      if that minimum is 1.0 (healthy), take instead the included context edges with
+      strength < 1.0 (the dent); with no central edges, take the context edges at their
+      minimum;
+    - for each taken edge, a citation source is emitted; a non-citation source whose
+      score is < 1.0 is walked the same way; own-data sources contribute nothing.
     """
     return sorted({c for c, _ in _walk_sinking(g, results, node_id)})
 
@@ -152,13 +158,12 @@ def _walk_sinking(g: Graph, results: dict[str, BlockResult], node_id: str) -> li
             return GRADE[e.verdict] * s_src
         return s_src
 
-    def walk(nid: str) -> dict[tuple[str, str], object]:
+    def walk(nid: str, via) -> dict[tuple[str, str], object]:
         n = by_id[nid]
-        r = results[nid]
-        if r.state not in ("wobbling", "fallen") or n.layer == "citation":
+        if n.excluded:
             return {}
-        if nid in pins or nid in pulled or n.excluded:
-            return {}
+        if nid in pulled or nid in pins:  # the override itself is the cause
+            return {(nid, via.to if via is not None else nid): via}
         if n.layer == "claim" and n.kind == "own_data":
             return {}
         central: list[tuple] = []
@@ -170,22 +175,25 @@ def _walk_sinking(g: Graph, results: dict[str, BlockResult], node_id: str) -> li
         chosen: list[tuple] = []
         if central:
             low = min(s for _, s in central)
-            chosen = [(e, s) for e, s in central if s - low <= _TOL]
             if low >= 1.0 - _TOL:  # healthy central: only the context dent sank it
-                dented = [(e, s) for e, s in context if s < 1.0 - _TOL]
-                chosen = dented or chosen
+                chosen = [(e, s) for e, s in context if s < 1.0 - _TOL]
+            else:
+                chosen = [(e, s) for e, s in central if s - low <= _TOL]
         elif context:
             low = min(s for _, s in context)
             chosen = [(e, s) for e, s in context if s - low <= _TOL]
         found: dict[tuple[str, str], object] = {}
-        for e, _ in chosen:
+        for e, s in chosen:
             if by_id[e.from_].layer == "citation":
                 found[(e.from_, e.to)] = e
-            else:
-                found.update(walk(e.from_))
+            elif s < 1.0 - _TOL:
+                found.update(walk(e.from_, e))
         return found
 
     if node_id not in by_id:
         return []
-    walked = walk(node_id)
+    n = by_id[node_id]
+    if results[node_id].state not in ("wobbling", "fallen") or n.layer == "citation":
+        return []
+    walked = walk(node_id, None)
     return [(c, walked[(c, t)]) for c, t in sorted(walked)]
