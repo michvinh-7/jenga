@@ -10,10 +10,11 @@ import html
 import logging
 import re
 import unicodedata
+from datetime import datetime, timedelta, timezone
 from dataclasses import asdict, dataclass
 from difflib import SequenceMatcher
 from typing import Literal
-from urllib.parse import quote, unquote, unquote
+from urllib.parse import quote, unquote
 
 import httpx
 
@@ -23,6 +24,26 @@ from jenga_pipeline.http import UpstreamError, get_json, polite_params
 from jenga_pipeline.store import Store
 
 log = logging.getLogger(__name__)
+
+CACHE_TTL = timedelta(hours=24)
+
+
+def utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def cache_fresh(value: dict, now: datetime) -> bool:
+    """True when a cached value carries a parseable `cached_at` under 24 h old."""
+    raw = value.get("cached_at")
+    if not isinstance(raw, str):
+        return False
+    try:
+        at = datetime.fromisoformat(raw)
+    except ValueError:
+        return False
+    if at.tzinfo is None:
+        return False
+    return timedelta(0) <= now - at < CACHE_TTL
 
 OPENALEX = "https://api.openalex.org/works"
 CROSSREF = "https://api.crossref.org/works"
@@ -46,9 +67,6 @@ class Resolved:
 
 
 # ---- small helpers -------------------------------------------------------
-
-_DOI_RE = re.compile(r"^10\.\d{4,9}/\S+$")
-
 
 _DOI_RE = re.compile(r"^10\.\d{4,9}/\S+$")
 
@@ -332,8 +350,9 @@ async def resolve_reference(client: httpx.AsyncClient, store: Store, ref: RefInp
             return _plain(ref, "unresolved")
         mode, key = target
         hit = store.cache_get("resolve", key)
-        if hit is not None:
+        if hit is not None and cache_fresh(hit, utcnow()):
             try:
+                hit.pop("cached_at", None)
                 hit["ref_id"] = ref.id
                 hit["label"] = hit.get("label") or ref.raw[:40]
                 return Resolved(**hit)
@@ -349,10 +368,9 @@ async def resolve_reference(client: httpx.AsyncClient, store: Store, ref: RefInp
             d = asdict(res)
             if d["label"] == ref.raw[:40]:
                 d["label"] = None  # raw fallback is per-reference
+            d["cached_at"] = utcnow().isoformat()
             store.cache_put("resolve", key, d)
         return res
     except Exception as e:  # never raise to the caller; log the type only
         log.warning("resolve failed for %s: %s", ref.id, type(e).__name__)
         return _plain(ref, "unresolved")
-
-
