@@ -4,6 +4,7 @@ import { useState } from "react";
 import { applyOverrides, type Graph } from "@jenga/core";
 import { useTower } from "../lib/towerState";
 import { useLiveStream, usePersist, type Live } from "../lib/useLivePaper";
+import AdjustPanel from "./AdjustPanel";
 import BlockCard from "./BlockCard";
 import OverrideLog from "./OverrideLog";
 import ProgressStrip from "./ProgressStrip";
@@ -15,6 +16,7 @@ export default function PaperView({ graph, live }: { graph: Graph; live?: Live }
   const progress = useLiveStream(live, tower.dispatch);
   const reportHref = live?.source.reportUrl(live.paperId, "md") ?? null;
   const [selected, setSelected] = useState<string | null>(null);
+  const [highlight, setHighlight] = useState<string[]>([]);
   return (
     <div className="paper-view">
       {live && <ProgressStrip stages={progress.stages} error={progress.error} />}
@@ -23,6 +25,7 @@ export default function PaperView({ graph, live }: { graph: Graph; live?: Live }
       <Tower
         state={tower}
         selected={selected}
+        highlight={highlight}
         onSelect={setSelected}
         onPull={(id) => tower.dispatch({ type: "pull", id })}
       />
@@ -37,6 +40,12 @@ export default function PaperView({ graph, live }: { graph: Graph; live?: Live }
           onApply={(ops) => tower.dispatch({ type: "apply", ops })}
         />
       )}
+      <AdjustPanel
+        state={tower}
+        paperId={live?.paperId ?? String(tower.graph.paper.id)}
+        onAccept={(ops) => tower.dispatch({ type: "apply", ops })}
+        onPreview={(changed) => setHighlight(changed ?? [])}
+      />
       <section>
         <h2>Override log</h2>
         <OverrideLog overrides={tower.graph.overrides ?? []} />
