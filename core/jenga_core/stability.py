@@ -104,3 +104,73 @@ def compute_stability(g: Graph) -> dict[str, BlockResult]:
             if n.layer == layer:
                 res[n.id] = compute(n)
     return res
+
+
+_TOL = 1e-9
+
+
+def sinking_sources(g: Graph, results: dict[str, BlockResult], node_id: str) -> list[str]:
+    """Citation ids whose weakness sank `node_id`, sorted and unique.
+
+    Follows the edges that set the block's score: the central edges at `central_min`
+    (or the weakest context edges when there are no central edges). When the central
+    minimum is healthy (1.0), the sources are the context sources that dented the block
+    (the healthy central source is not blamed). Own-data and pinned blocks contribute nothing below themselves; a pinned
+    citation still counts as itself. Stable, unscored, floating, excluded and pinned
+    blocks, and citations, return [].
+    """
+    g, pins = apply_overrides(g)
+    pulled = set(g.pulled)
+    by_id = {n.id: n for n in g.nodes}
+    in_edges: dict[str, list] = {n.id: [] for n in g.nodes}
+    for e in g.edges:
+        in_edges[e.to].append(e)
+
+    def strength(e) -> float | None:
+        s_src = results[e.from_].score
+        if s_src is None:
+            return None
+        if by_id[e.from_].layer == "citation":
+            if e.verdict == "cant_verify":
+                if round(s_src, 9) == 1.0:
+                    return None
+                return s_src  # damaged source always counts
+            return GRADE[e.verdict] * s_src
+        return s_src
+
+    def walk(nid: str) -> set[str]:
+        n = by_id[nid]
+        r = results[nid]
+        if r.state not in ("wobbling", "fallen") or n.layer == "citation":
+            return set()
+        if nid in pins or nid in pulled or n.excluded:
+            return set()
+        if n.layer == "claim" and n.kind == "own_data":
+            return set()
+        central: list[tuple] = []
+        context: list[tuple] = []
+        for e in in_edges[nid]:
+            s = strength(e)
+            if s is not None:
+                (central if e.role == "central" else context).append((e, s))
+        chosen: list[tuple] = []
+        if central:
+            low = min(s for _, s in central)
+            chosen = [(e, s) for e, s in central if s - low <= _TOL]
+            if low >= 1.0 - _TOL:  # healthy central: only the context dent sank it
+                dented = [(e, s) for e, s in context if s < 1.0 - _TOL]
+                chosen = dented or chosen
+        elif context:
+            low = min(s for _, s in context)
+            chosen = [(e, s) for e, s in context if s - low <= _TOL]
+        found: set[str] = set()
+        for e, _ in chosen:
+            if by_id[e.from_].layer == "citation":
+                found.add(e.from_)
+            else:
+                found |= walk(e.from_)
+        return found
+
+    if node_id not in by_id:
+        return []
+    return sorted(walk(node_id))

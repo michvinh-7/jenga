@@ -90,3 +90,65 @@ export function pull(g: Graph, id: string): Graph {
 export function restore(g: Graph, id: string): Graph {
   return { ...g, pulled: (g.pulled ?? []).filter((p) => p !== id) };
 }
+
+const TOL = 1e-9;
+
+/**
+ * Citation ids whose weakness sank `id` (sorted, unique). Mirrors Python `sinking_sources`:
+ * follows the edges that set the score; when the central minimum is healthy (1.0) the
+ * context sources that dented it are blamed instead. Pinned/own-data blocks stop the walk;
+ * stable, unscored, floating, excluded, pinned blocks and citations return [].
+ */
+export function sinkingSources(input: Graph, results: Record<string, BlockResult>, id: string): string[] {
+  const { graph: g, pins } = applyOverrides(input);
+  const pulled = new Set(g.pulled ?? []);
+  const byId = new Map<string, GraphNode>(g.nodes.map((n) => [n.id, n]));
+  const inEdges = new Map<string, Edge[]>(g.nodes.map((n) => [n.id, []]));
+  for (const e of g.edges) inEdges.get(e.to)!.push(e);
+
+  const strength = (e: Edge): number | null => {
+    const sSrc = results[e.from].score;
+    if (sSrc === null) return null;
+    if (byId.get(e.from)!.layer === "citation") {
+      if (e.verdict === "cant_verify") return round9(sSrc) === 1.0 ? null : sSrc;
+      return GRADE[e.verdict!]! * sSrc;
+    }
+    return sSrc;
+  };
+
+  const walk = (nid: string): Set<string> => {
+    const n = byId.get(nid)!;
+    const r = results[nid];
+    const out = new Set<string>();
+    if (r.state !== "wobbling" && r.state !== "fallen") return out;
+    if (n.layer === "citation" || Object.hasOwn(pins, nid) || pulled.has(nid) || n.excluded) return out;
+    if (n.layer === "claim" && n.kind === "own_data") return out;
+    const central: [Edge, number][] = [];
+    const context: [Edge, number][] = [];
+    for (const e of inEdges.get(nid)!) {
+      const s = strength(e);
+      if (s !== null) (e.role === "central" ? central : context).push([e, s]);
+    }
+    let chosen: [Edge, number][] = [];
+    if (central.length) {
+      const low = Math.min(...central.map(([, s]) => s));
+      chosen = central.filter(([, s]) => s - low <= TOL);
+      if (low >= 1 - TOL) {
+        // healthy central: only the context dent sank it
+        const dented = context.filter(([, s]) => s < 1 - TOL);
+        if (dented.length) chosen = dented;
+      }
+    } else if (context.length) {
+      const low = Math.min(...context.map(([, s]) => s));
+      chosen = context.filter(([, s]) => s - low <= TOL);
+    }
+    for (const [e] of chosen) {
+      if (byId.get(e.from)!.layer === "citation") out.add(e.from);
+      else for (const x of walk(e.from)) out.add(x);
+    }
+    return out;
+  };
+
+  if (!byId.has(id)) return [];
+  return [...walk(id)].sort();
+}

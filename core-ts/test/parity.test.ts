@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
 import Ajv2020 from "ajv/dist/2020";
 import {
-  OverrideError, applyOverrides, computeStability, pull, restore, stateFor,
+  OverrideError, applyOverrides, computeStability, pull, restore, sinkingSources, stateFor,
   type Graph, type State,
 } from "../src/index";
 
@@ -97,5 +97,23 @@ describe("overrides", () => {
     const c = g.nodes.find((n) => n.layer === "claim")!;
     delete (c as { kind?: string }).kind;
     expect(applyOverrides(g).graph.nodes.find((n) => n.id === c.id)!.kind).toBe("cited");
+  });
+});
+
+describe("sinkingSources", () => {
+  test("mock tower", () => {
+    const g = load("mock_tower.json").graph;
+    const r = computeStability(g);
+    expect(sinkingSources(g, r, "con2")).toEqual(["ref3"]);
+    expect(sinkingSources(g, r, "con1")).toEqual(["ref3"]);
+    expect(sinkingSources(g, r, "ref2")).toEqual([]);
+    expect(sinkingSources(g, r, "ref3")).toEqual([]);
+  });
+  test("overrides tower", () => {
+    const g = load("overrides.json").graph;
+    const r = computeStability(g);
+    expect(sinkingSources(g, r, "con1")).toEqual(["ref2"]);
+    expect(sinkingSources(g, r, "con2")).toEqual(["ref3"]);
+    expect(sinkingSources(g, r, "ref3")).toEqual([]);
   });
 });
