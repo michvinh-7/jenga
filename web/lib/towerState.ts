@@ -1,4 +1,4 @@
-import { useCallback, useReducer, useRef } from "react";
+import { useCallback, useLayoutEffect, useReducer, useRef } from "react";
 import {
   computeStability,
   GraphError,
@@ -96,7 +96,10 @@ export function useTower(
 ): TowerState & { dispatch(a: TowerAction): void; sinking(id: string): string[] } {
   const [state, rawDispatch] = useReducer(towerReducer, initial, initTower);
   const latest = useRef(state.graph);
-  latest.current = state.graph;
+  // Synced after each commit, before the browser can deliver the next user event.
+  useLayoutEffect(() => {
+    latest.current = state.graph;
+  });
   const dispatch = useCallback(
     (a: TowerAction) => {
       rawDispatch(a);
