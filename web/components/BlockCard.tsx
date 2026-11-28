@@ -1,5 +1,9 @@
-import { applyOverrides, type CitationStatus, type Edge, type GraphNode, type Verdict } from "@jenga/core";
+import { applyOverrides, type CitationStatus, type Edge, type GraphNode, type Override, type Verdict } from "@jenga/core";
 import type { TowerState } from "../lib/towerState";
+import { displayName } from "../lib/names";
+import EdgeOverrides from "./EdgeOverrides";
+import OverrideLog from "./OverrideLog";
+import OverrideMenu from "./OverrideMenu";
 
 export interface BlockCardProps {
   state: TowerState;
@@ -8,6 +12,7 @@ export interface BlockCardProps {
   onPull(id: string): void;
   onRestore(id: string): void;
   onClose(): void;
+  onApply(ops: Override[]): void;
 }
 
 const VERDICT_WORDS: Record<Verdict, string> = {
@@ -25,8 +30,6 @@ const STATUS_WORDS: Record<CitationStatus, string> = {
   not_found: "Not found",
   unresolved: "Unresolved",
 };
-
-const nameOf = (n: GraphNode | undefined, id: string) => n?.label ?? n?.text ?? id;
 
 function noticeUrl(n: GraphNode | undefined): string | null {
   const u = n?.evidence?.notice_url;
@@ -59,19 +62,22 @@ function EdgeEvidence({ edge, source }: { edge: Edge; source: GraphNode | undefi
   if (typeof quote === "string" && quote !== "") return <span className="card-quote">{`“${quote}”`}</span>;
   const url = noticeUrl(source);
   if (url) return <Notice url={url} />;
-  if (source?.layer === "citation") return <span>Can't verify — no gradeable text</span>;
-  return null;
+  if (source?.layer !== "citation") return null;
+  if (!edge.verdict || edge.verdict === "cant_verify") return <span>Can't verify — no gradeable text</span>;
+  return <span>No quote recorded</span>;
 }
 
-export default function BlockCard({ state, id, sinking, onPull, onRestore, onClose }: BlockCardProps) {
+export default function BlockCard({ state, id, sinking, onPull, onRestore, onClose, onApply }: BlockCardProps) {
   const applied = applyOverrides(state.graph).graph;
   const byId = new Map(applied.nodes.map((n) => [n.id, n]));
   const node = byId.get(id);
+  if (!node) return null;
   const result = state.results[id];
   const incoming = applied.edges.filter((e) => e.to === id);
-  const above = applied.edges.filter((e) => e.from === id).map((e) => nameOf(byId.get(e.to), e.to));
+  const above = applied.edges.filter((e) => e.from === id).map((e) => displayName(byId.get(e.to), e.to));
   const pulled = (state.graph.pulled ?? []).includes(id);
-  const layer = node?.layer;
+  const layer = node.layer;
+  const own = (state.graph.overrides ?? []).filter((o) => o.node === id || (o.edge?.includes(id) ?? false));
   const showSunk = result?.state === "wobbling" || result?.state === "fallen";
   const ownUrl = layer === "citation" ? noticeUrl(node) : null;
 
@@ -80,7 +86,8 @@ export default function BlockCard({ state, id, sinking, onPull, onRestore, onClo
       <button type="button" className="card-close" onClick={onClose}>
         Close
       </button>
-      <h2>{nameOf(node, id)}</h2>
+      <h2>{displayName(node, id)}</h2>
+      {state.error && <p role="alert">{state.error}</p>}
       <p>
         <strong>{result?.state ?? "unknown"}</strong>, score {result?.score == null ? "—" : result.score.toFixed(2)}
       </p>
@@ -94,12 +101,13 @@ export default function BlockCard({ state, id, sinking, onPull, onRestore, onClo
               return (
                 <li key={`${e.from}->${e.to}`} data-edge={`${e.from}->${e.to}`}>
                   <div>
-                    <strong>{nameOf(src, e.from)}</strong> ({e.role}
+                    <strong>{displayName(src, e.from)}</strong> ({e.role}
                     {e.verdict ? `, ${VERDICT_WORDS[e.verdict]}` : ""})
                   </div>
                   <div>
                     <EdgeEvidence edge={e} source={src} />
                   </div>
+                  <EdgeOverrides edge={e} source={src} onApply={onApply} />
                 </li>
               );
             })}
@@ -125,7 +133,7 @@ export default function BlockCard({ state, id, sinking, onPull, onRestore, onClo
           {sinking.length > 0 ? (
             <ul>
               {sinking.map((s) => (
-                <li key={s}>{nameOf(byId.get(s), s)}</li>
+                <li key={s}>{displayName(byId.get(s), s)}</li>
               ))}
             </ul>
           ) : (
@@ -146,6 +154,13 @@ export default function BlockCard({ state, id, sinking, onPull, onRestore, onClo
           <p>Nothing above it</p>
         )}
       </section>
+
+      <section>
+        <h3>Changes to this block</h3>
+        <OverrideLog overrides={own} />
+      </section>
+
+      <OverrideMenu state={state} id={id} onApply={onApply} />
 
       {layer !== "conclusion" &&
         (pulled ? (

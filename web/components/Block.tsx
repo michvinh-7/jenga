@@ -3,6 +3,7 @@
 import type { BlockResult, GraphNode } from "@jenga/core";
 import type { BlockBox } from "../lib/layout";
 import { stateStyle } from "../lib/style";
+import { displayName } from "../lib/names";
 
 const CHAR_W = 7; // approximate glyph width at 12px
 const PAD = 8;
@@ -19,6 +20,7 @@ export interface BlockProps {
   selected: boolean;
   dimmed: boolean;
   highlighted: boolean;
+  pinned?: boolean;
   onSelect(id: string): void;
   onPull(id: string): void;
   onHover(id: string | null): void;
@@ -31,13 +33,14 @@ export default function Block({
   selected,
   dimmed,
   highlighted,
+  pinned = false,
   onSelect,
   onPull,
   onHover,
 }: BlockProps) {
   const { id, x, y, w, h, layer } = box;
   const style = stateStyle(result.state, node.kind ?? undefined);
-  const full = (layer === "citation" ? node.label : node.text) ?? node.label ?? node.text ?? id;
+  const full = displayName(node);
   const ownData = layer === "claim" && node.kind === "own_data";
   // Light text only on the saturated solid fills; the yellow, grey and unfilled bodies need dark text.
   const solid = style.pattern === "none" && !style.outline;
@@ -52,7 +55,7 @@ export default function Block({
       data-highlight={highlighted ? "true" : undefined}
       role="button"
       tabIndex={0}
-      aria-label={`${full} — ${result.state}`}
+      aria-label={`${full} — ${result.state}${pinned ? ", pinned" : ""}`}
       aria-pressed={selected}
       opacity={style.opacity * (dimmed ? 0.3 : 1)}
       className="block"
@@ -107,6 +110,11 @@ export default function Block({
       <text x={x + PAD} y={y + (ownData ? 19 : 27)} fontSize={12} fill={textFill}>
         {truncate(full, w)}
       </text>
+      {pinned && (
+        <text x={x + w - 18} y={y + 16} fontSize={12} aria-hidden="true">
+          📌
+        </text>
+      )}
       {ownData && (
         <text x={x + PAD} y={y + 35} fontSize={10} fontWeight={700} fill={textFill}>
           Own data

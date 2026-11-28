@@ -49,6 +49,7 @@ export default function Tower({ state, selected, highlight = [], onSelect, onPul
   const layout = useMemo(() => layoutTower(state.graph), [state.graph]);
   const nodes = useMemo(() => new Map(state.graph.nodes.map((n) => [n.id, n])), [state.graph]);
   const edges = useMemo(() => applyOverrides(state.graph).graph.edges, [state.graph]);
+  const pinned = useMemo(() => new Set(Object.keys(applyOverrides(state.graph).pins)), [state.graph]);
   const lit = useMemo(() => (hover ? supportPath(edges, hover) : null), [edges, hover]);
   const marked = useMemo(() => new Set(highlight), [highlight]);
 
@@ -92,6 +93,7 @@ export default function Tower({ state, selected, highlight = [], onSelect, onPul
               selected={selected === box.id}
               dimmed={lit !== null && !lit.has(box.id)}
               highlighted={marked.has(box.id)}
+              pinned={pinned.has(box.id)}
               onSelect={onSelect}
               onPull={onPull}
               onHover={setHover}

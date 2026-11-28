@@ -18,6 +18,7 @@ function renderCard(id: string, graph: Graph = demo) {
       onPull={(i) => dispatch({ type: "pull", id: i })}
       onRestore={(i) => dispatch({ type: "restore", id: i })}
       onClose={onClose}
+      onApply={() => {}}
     />,
   );
   return { dispatch, onClose };

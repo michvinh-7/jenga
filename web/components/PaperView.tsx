@@ -1,9 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import type { Graph } from "@jenga/core";
+import { applyOverrides, type Graph } from "@jenga/core";
 import { useTower } from "../lib/towerState";
 import BlockCard from "./BlockCard";
+import OverrideLog from "./OverrideLog";
 import Tower from "./Tower";
 
 export default function PaperView({ graph }: { graph: Graph }) {
@@ -17,7 +18,7 @@ export default function PaperView({ graph }: { graph: Graph }) {
         onSelect={setSelected}
         onPull={(id) => tower.dispatch({ type: "pull", id })}
       />
-      {selected && (
+      {selected && applyOverrides(tower.graph).graph.nodes.some((n) => n.id === selected) && (
         <BlockCard
           state={tower}
           id={selected}
@@ -25,8 +26,13 @@ export default function PaperView({ graph }: { graph: Graph }) {
           onPull={(id) => tower.dispatch({ type: "pull", id })}
           onRestore={(id) => tower.dispatch({ type: "restore", id })}
           onClose={() => setSelected(null)}
+          onApply={(ops) => tower.dispatch({ type: "apply", ops })}
         />
       )}
+      <section>
+        <h2>Override log</h2>
+        <OverrideLog overrides={tower.graph.overrides ?? []} />
+      </section>
     </div>
   );
 }
