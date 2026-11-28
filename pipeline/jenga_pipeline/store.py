@@ -101,8 +101,13 @@ class Store:
         with self._lock, self.engine.connect() as c:
             yield c
 
-    def create_paper(self, source_kind: str, source_ref: str, client_ip: str | None, grade_model: str) -> str:
-        pid = "p_" + secrets.token_urlsafe(9)  # 9 bytes -> 12 url-safe chars
+    @staticmethod
+    def new_paper_id() -> str:
+        return "p_" + secrets.token_urlsafe(9)  # 9 bytes -> 12 url-safe chars
+
+    def create_paper(self, source_kind: str, source_ref: str, client_ip: str | None, grade_model: str,
+                     paper_id: str | None = None) -> str:
+        pid = paper_id or self.new_paper_id()
         with self._begin() as c:
             c.execute(insert(papers).values(
                 id=pid, status="queued", source_kind=source_kind, source_ref=source_ref,
@@ -134,6 +139,14 @@ class Store:
 
     def fail(self, paper_id: str, stage: str, message: str) -> None:
         self._update(paper_id, status="failed", error_stage=stage, error_message=message)
+
+    def fail_unfinished(self, message: str) -> int:
+        """Mark every queued/running paper failed (their run died with the process)."""
+        with self._begin() as c:
+            return c.execute(
+                update(papers).where(papers.c.status.in_(("queued", "running")))
+                .values(status="failed", error_message=message)
+            ).rowcount
 
     def cache_get(self, kind: str, key: str) -> dict | None:
         with self._connect() as c:
