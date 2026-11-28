@@ -43,11 +43,11 @@ def old_time(**delta):
 
 
 class Rig:
-    def __init__(self, tmp_path, world=None, api_key="sk-test"):
+    def __init__(self, tmp_path, world=None, api_key="sk-test", **extra):
         self.world = world or World(three_refs())
         self.settings = Settings(
             database_url="sqlite:///:memory:", anthropic_api_key=api_key, upload_dir=str(tmp_path / "up"),
-            allowed_origins=[ORIGIN], daily_spend_cap_usd=10.0)
+            allowed_origins=[ORIGIN], daily_spend_cap_usd=10.0, **extra)
         self.store = Store(self.settings.database_url)
         self.app = create_app(self.settings, self.store, self.world.client())
         self.http = None
@@ -127,12 +127,14 @@ class FakeRunner:
     max_in_flight = 0
     gate: asyncio.Event | None = None
     delay = 0.0
+    calls: list = []
 
     def __init__(self, store, bus, client, claude, settings=None):
         self.store, self.bus = store, bus
 
     async def run(self, paper_id, source, source_kind, grade_model):
         cls = FakeRunner
+        cls.calls.append((paper_id, source))
         cls.in_flight += 1
         cls.max_in_flight = max(cls.max_in_flight, cls.in_flight)
         try:
@@ -153,7 +155,7 @@ class FakeRunner:
 @pytest.fixture
 def fake_runner(monkeypatch):
     FakeRunner.in_flight, FakeRunner.max_in_flight = 0, 0
-    FakeRunner.gate, FakeRunner.delay = None, 0.0
+    FakeRunner.gate, FakeRunner.delay, FakeRunner.calls = None, 0.0, []
     monkeypatch.setattr(api_mod, "Runner", FakeRunner)
     return FakeRunner
 
@@ -244,6 +246,8 @@ async def test_pdf_content_type_without_magic_is_415(rig):
 async def test_non_pdf_content_type_is_415(rig):
     r = await rig.http.post("/papers", files={"file": ("a.pdf", build_pdf(), "image/png")})
     assert r.status_code == 415
+    r = await rig.http.post("/papers", files={"file": ("a.pdf", build_pdf(), "text/plain")})
+    assert r.status_code == 415
 
 
 async def test_size_limit_is_exact(fake_runner, rig):
@@ -294,7 +298,7 @@ async def test_no_api_key_503_before_spend_cap(tmp_path):
 
 async def test_fourth_upload_429_other_ip_ok(fake_runner, rig):
     for _ in range(3):
-        assert (await post_text(rig, ip="5.5.5.5, 10.0.0.1")).status_code == 200
+        assert (await post_text(rig, ip="9.9.9.1, 5.5.5.5")).status_code == 200
     r = await post_text(rig, ip="5.5.5.5")
     assert r.status_code == 429 and r.json()["detail"] == "You've checked 3 papers this hour — try again later"
     assert (await post_text(rig, ip="6.6.6.6")).status_code == 200
@@ -634,3 +638,229 @@ async def test_shutdown_cancels_running_tasks(tmp_path, fake_runner):
         await wait_for(lambda: fake_runner.in_flight == 1)
     assert fake_runner.in_flight == 0
     assert not r.app.state.tasks
+
+
+# ================================================================ fix round 1
+
+async def burst(rig, n):
+    return await asyncio.gather(*[post_text(rig, text=f"Title {i}\n\nbody body", ip=f"10.0.{i // 200}.{i % 200}")
+                                  for i in range(n)])
+
+
+async def test_spend_cap_bounds_queued_runs_and_pending_queue(fake_runner, rig):
+    rig.store.add_spend(_today(), 9.99)
+    fake_runner.gate = asyncio.Event()
+    rs = await burst(rig, 60)
+    ok = [r for r in rs if r.status_code == 200]
+    busy = [r for r in rs if r.status_code == 503]
+    assert len(ok) == 20 and len(busy) == 40
+    assert busy[0].json()["detail"] == "We're busy right now — try again in a few minutes"
+    ids = [r.json()["id"] for r in ok]
+    await wait_for(lambda: fake_runner.in_flight == 3)
+    rig.store.add_spend(_today(), 100.0)  # the cap is now blown
+    fake_runner.gate.set()
+    await wait_for(lambda: all(rig.store.get_paper(i).status in ("done", "failed") for i in ids))
+    rows = [rig.store.get_paper(i) for i in ids]
+    assert len(fake_runner.calls) == 3  # the three already running finished, none of the queue started
+    assert sum(r.status == "done" for r in rows) == 3
+    failed = [r for r in rows if r.status == "failed"]
+    assert len(failed) == 17
+    assert all(r.error_message == SPEND_FULL and r.error_stage is None for r in failed)
+
+
+async def test_queued_viewer_gets_budget_error_without_stage(fake_runner, rig, monkeypatch):
+    monkeypatch.setattr(api_mod, "PING_INTERVAL", 0.05)
+    fake_runner.gate = asyncio.Event()
+    ids = [(await post_text(rig, ip=f"3.3.3.{i}")).json()["id"] for i in range(4)]
+    await wait_for(lambda: fake_runner.in_flight == 3)
+    task, body, _ = await open_stream(rig.app, f"/papers/{ids[3]}/events")
+    await wait_for(lambda: ": ping" in body())
+    rig.store.add_spend(_today(), 100.0)
+    fake_runner.gate.set()
+    await asyncio.wait_for(task, 3)
+    assert sse_events(body()) == [{"type": "error", "message": SPEND_FULL}]
+    row = rig.store.get_paper(ids[3])
+    assert row.status == "failed" and row.error_message == SPEND_FULL and row.error_stage is None
+    await wait_for(lambda: all(rig.store.get_paper(i).status == "done" for i in ids[:3]))
+
+
+async def test_busy_limit_is_patchable(fake_runner, rig, monkeypatch):
+    monkeypatch.setattr(api_mod, "MAX_PENDING_RUNS", 1)
+    fake_runner.gate = asyncio.Event()
+    assert (await post_text(rig, ip="1.0.0.1")).status_code == 200
+    r = await post_text(rig, ip="1.0.0.2")
+    assert r.status_code == 503 and "busy" in r.json()["detail"]
+    fake_runner.gate.set()
+
+
+async def test_made_up_ids_do_not_leak_locks(rig):
+    for i in range(200):
+        r = await rig.http.post(f"/papers/p_{i:012d}/pull", json={"node": "a", "pulled": True})
+        assert r.status_code == 404
+        await rig.http.put(f"/papers/nope{i}/overrides", json={"overrides": []})
+    assert len(rig.app.state.paper_locks) == 0
+
+
+async def test_paper_lock_is_collected_after_use(rig):
+    import gc
+    pid = rig.seed("done")
+    assert (await rig.http.post(f"/papers/{pid}/pull", json={"node": "ref2", "pulled": True})).status_code == 200
+    gc.collect()
+    assert len(rig.app.state.paper_locks) == 0
+
+
+async def test_queued_pdf_is_read_from_disk_when_it_runs(fake_runner, rig):
+    fake_runner.gate = asyncio.Event()
+    pdf = build_pdf()
+    for i in range(3):
+        await post_text(rig, ip=f"4.4.4.{i}")
+    await wait_for(lambda: fake_runner.in_flight == 3)
+    r = await rig.http.post("/papers", files={"file": ("a.pdf", pdf, "application/pdf")})
+    pid = r.json()["id"]
+    fake_runner.gate.set()
+    await wait_for(lambda: rig.store.get_paper(pid).status == "done")
+    assert dict(fake_runner.calls)[pid] == pdf
+
+
+async def test_queued_pdf_with_missing_file_fails_cleanly(fake_runner, rig):
+    fake_runner.gate = asyncio.Event()
+    for i in range(3):
+        await post_text(rig, ip=f"4.4.4.{i}")
+    await wait_for(lambda: fake_runner.in_flight == 3)
+    pid = (await rig.http.post("/papers", files={"file": ("a.pdf", build_pdf(), "application/pdf")})).json()["id"]
+    Path(rig.store.get_paper(pid).source_ref).unlink()
+    fake_runner.gate.set()
+    await wait_for(lambda: rig.store.get_paper(pid).status == "failed")
+    assert rig.store.get_paper(pid).error_message == "The upload could not be read"
+    assert pid not in dict(fake_runner.calls)
+
+
+async def test_client_ip_uses_entry_counted_from_the_right(fake_runner, rig):
+    for i in range(3):
+        assert (await post_text(rig, ip=f"1.2.3.{i}, 5.5.5.5")).status_code == 200  # spoofed first entry
+    r = await post_text(rig, ip="1.2.3.99, 5.5.5.5")
+    assert r.status_code == 429
+
+
+async def test_client_ip_hops_zero_ignores_header(fake_runner, tmp_path):
+    r = Rig(tmp_path, trusted_proxy_hops=0)
+    async with r.app.router.lifespan_context(r.app):
+        r.http = r.client()
+        for i in range(3):
+            assert (await post_text(r, ip=f"1.2.3.{i}")).status_code == 200
+        assert (await post_text(r, ip="9.9.9.9")).status_code == 429  # all share the socket peer
+        await r.http.aclose()
+
+
+async def test_client_ip_garbage_falls_back_to_peer(fake_runner, rig):
+    for i in range(3):
+        assert (await post_text(rig, ip=f"garbage {i}")).status_code == 200
+    assert (await post_text(rig, ip="<script>")).status_code == 429
+    assert (await post_text(rig)).status_code == 429  # same peer key
+    assert (await post_text(rig, ip="6.6.6.6")).status_code == 200
+
+
+async def test_client_ip_too_few_entries_falls_back_to_peer(fake_runner, tmp_path):
+    r = Rig(tmp_path, trusted_proxy_hops=2)
+    async with r.app.router.lifespan_context(r.app):
+        r.http = r.client()
+        for i in range(3):
+            assert (await post_text(r, ip="1.1.1.1")).status_code == 200
+        assert (await post_text(r, ip="2.2.2.2")).status_code == 429
+        await r.http.aclose()
+
+
+async def test_unhandled_500_carries_cors_headers(tmp_path, monkeypatch):
+    r = Rig(tmp_path)
+    pid = r.seed("done")
+    monkeypatch.setattr(api_mod, "render_markdown", lambda g: 1 / 0)
+    transport = httpx.ASGITransport(app=r.app, raise_app_exceptions=False)
+    async with r.app.router.lifespan_context(r.app), httpx.AsyncClient(transport=transport, base_url="http://t") as c:
+        resp = await c.get(f"/papers/{pid}/report?format=md", headers={"Origin": ORIGIN})
+    assert resp.status_code == 500 and resp.json() == {"detail": "Something went wrong"}
+    assert resp.headers["access-control-allow-origin"] == ORIGIN
+
+
+async def test_text_or_doi_sent_as_a_file_is_400(rig):
+    for field in ("text", "doi"):
+        r = await rig.http.post("/papers", files={field: ("x.txt", b"hello", "text/plain")})
+        assert r.status_code == 400 and isinstance(r.json()["detail"], str)
+
+
+async def test_oversized_chunked_json_is_413(rig):
+    pid = rig.seed("done")
+
+    def chunks():
+        async def gen():
+            for _ in range(2 * 1024):
+                yield b" " * 1024
+        return gen()
+
+    for method, path in (("PUT", f"/papers/{pid}/overrides"), ("POST", f"/papers/{pid}/override"),
+                         ("POST", f"/papers/{pid}/pull")):
+        r = await rig.http.request(method, path, content=chunks(), headers={"Content-Type": "application/json"})
+        assert r.status_code == 413 and r.json()["detail"] == "That request is too large"
+
+
+@pytest.mark.parametrize("ctype", ["application/x-pdf", "application/octet-stream", "application/pdf"])
+async def test_pdf_content_types_accepted_when_magic_matches(fake_runner, rig, ctype):
+    r = await rig.http.post("/papers", files={"file": ("a.pdf", build_pdf(), ctype)})
+    assert r.status_code == 200
+
+
+async def test_pdf_without_content_type_accepted_but_magic_still_required(fake_runner, rig):
+    head = b'--B\r\nContent-Disposition: form-data; name="file"; filename="a.pdf"\r\n\r\n'
+    h = {"Content-Type": "multipart/form-data; boundary=B"}
+    assert (await rig.http.post("/papers", content=head + build_pdf() + b"\r\n--B--\r\n", headers=h)).status_code == 200
+    assert (await rig.http.post("/papers", content=head + b"nope\r\n--B--\r\n", headers=h)).status_code == 415
+
+
+async def test_id_with_trailing_newline_is_404(rig):
+    pid = rig.seed("done")
+    r = await rig.http.get(f"/papers/{pid}%0A/report?format=md")
+    assert r.status_code == 404
+
+
+def pin(i):
+    return {"op": "pin", "by": "user", "node": "ref2", "value": 0.5, "reason": f"r{i}"}
+
+
+async def test_override_total_is_capped_but_put_undo_works_at_500(rig):
+    pid = rig.seed("done")
+    full = [pin(i) for i in range(500)]
+    assert (await rig.http.put(f"/papers/{pid}/overrides", json={"overrides": full})).status_code == 200
+    r = await rig.http.post(f"/papers/{pid}/override", json={"ops": [pin(500)]})
+    assert r.status_code == 400 and r.json()["detail"] == "Too many changes on this paper"
+    undone = await rig.http.put(f"/papers/{pid}/overrides", json={"overrides": full[:-1]})
+    assert undone.status_code == 200 and len(undone.json()["overrides"]) == 499
+    assert (await rig.http.post(f"/papers/{pid}/override", json={"ops": [pin(500)]})).status_code == 200
+    assert (await rig.http.post(f"/papers/{pid}/override", json={"ops": [pin(501)]})).status_code == 400
+
+
+async def test_json_errors_are_human_readable(rig):
+    pid = rig.seed("done")
+    for path, method in (("/papers", "POST"), (f"/papers/{pid}/pull", "POST"), (f"/papers/{pid}/overrides", "PUT")):
+        r = await rig.http.request(method, path, content=b"{nope", headers={"Content-Type": "application/json"})
+        assert r.status_code == 400 and r.json()["detail"] == "That request wasn't valid JSON"
+
+
+async def test_orphan_upload_sweep(tmp_path):
+    import os
+    r = Rig(tmp_path)
+    up = Path(r.settings.upload_dir)
+    up.mkdir()
+    pid = r.seed("done")
+    kept = up / f"{pid}.pdf"
+    kept.write_bytes(b"%PDF-")
+    old = up / "p_orphanorphan.pdf"
+    fresh = up / "p_freshfresh00.pdf"
+    other = up / "notes.txt"
+    for f in (old, fresh, other):
+        f.write_bytes(b"x")
+    stale = datetime.now().timestamp() - 30 * 86400
+    for f in (old, kept, other):
+        os.utime(f, (stale, stale))
+    async with r.app.router.lifespan_context(r.app):
+        pass
+    assert not old.exists()
+    assert kept.exists() and fresh.exists() and other.exists()

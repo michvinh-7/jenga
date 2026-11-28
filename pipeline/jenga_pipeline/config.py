@@ -34,6 +34,7 @@ class Settings:
     contact_email: str | None = field(default_factory=lambda: _opt("CONTACT_EMAIL"))
     upload_dir: str = field(default_factory=lambda: _str("UPLOAD_DIR", "./uploads"))
     retention_days: int = field(default_factory=lambda: int(_str("RETENTION_DAYS", "7")))
+    trusted_proxy_hops: int = field(default_factory=lambda: int(_str("TRUSTED_PROXY_HOPS", "1")))
 
 
 @lru_cache

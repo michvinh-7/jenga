@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import ipaddress
 import json
 import logging
 import re
+import weakref
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
 from datetime import datetime, timedelta, timezone
@@ -42,12 +44,14 @@ MAX_JSON_BODY = 1024 * 1024
 MAX_TEXT_CHARS = 200_000
 MAX_DOI_CHARS = 300
 MAX_OPS = 500
+MAX_PENDING_RUNS = 20
+PDF_CONTENT_TYPES = {"application/pdf", "application/x-pdf", "application/octet-stream", ""}
 RATE_LIMIT = 3
 RATE_WINDOW = timedelta(hours=1)
 MAX_CONCURRENT_RUNS = 3
 RESTART_MESSAGE = "The check was interrupted by a restart"
 
-ID_RE = re.compile(r"^(?:p_[A-Za-z0-9_-]{12}|demo)$")
+ID_RE = re.compile(r"(?:p_[A-Za-z0-9_-]{12}|demo)")
 TERMINAL = ("graph", "error")
 PING = ": ping\n\n"
 
@@ -55,11 +59,44 @@ EXACTLY_ONE = "Send exactly one of: a PDF file, pasted text, or a DOI"
 STILL_CHECKING = "Still checking"
 NO_PAPER = "Paper not found"
 SPEND_FULL = "Daily checking budget reached — try again tomorrow, or explore the demo paper"
+BUSY = "We're busy right now — try again in a few minutes"
+UPLOAD_UNREADABLE = "The upload could not be read"
+TOO_MANY_OVERRIDES = "Too many changes on this paper"
+JSON_INVALID = "That request wasn't valid JSON"
 RATE_LIMITED = f"You've checked {RATE_LIMIT} papers this hour — try again later"
 
 
-class BodyTooLarge(Exception):
-    pass
+class BodyTooLarge(HTTPException):
+    """Raised from the receive wrapper; being an HTTPException it survives FastAPI's body parsing as a 413."""
+
+    def __init__(self):
+        super().__init__(413, "That request is too large")
+
+
+class _CatchAll:
+    """Turns an unhandled error into a generic 500 inside the CORS layer, so the browser can read it."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        started = False
+
+        async def tracking_send(message):
+            nonlocal started
+            if message["type"] == "http.response.start":
+                started = True
+            await send(message)
+
+        try:
+            await self.app(scope, receive, tracking_send)
+        except Exception as exc:  # noqa: BLE001
+            log.error("unhandled %s on %s %s", type(exc).__name__, scope["method"], scope["path"], exc_info=exc)
+            if started:
+                raise
+            await JSONResponse({"detail": "Something went wrong"}, status_code=500)(scope, receive, send)
 
 
 class _BodyLimit:
@@ -111,12 +148,20 @@ class OverridesBody(BaseModel):
     overrides: list[Override] = Field(max_length=MAX_OPS)
 
 
-def _client_ip(request: Request) -> str:
-    """First X-Forwarded-For entry (Render sets it), else the socket peer. Rate limiting only."""
-    first = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
-    if first and len(first) <= 45:
-        return first
-    return request.client.host if request.client else "unknown"
+def _client_ip(request: Request, hops: int) -> str:
+    """The X-Forwarded-For entry `hops` from the right (what our own proxy appended), else the socket peer.
+
+    hops=0 ignores the header. Rate limiting only."""
+    peer = request.client.host if request.client else "unknown"
+    if hops <= 0:
+        return peer
+    parts = [p.strip() for p in request.headers.get("x-forwarded-for", "").split(",")]
+    if len(parts) < hops:
+        return peer
+    try:
+        return str(ipaddress.ip_address(parts[-hops]))
+    except ValueError:
+        return peer
 
 
 def _graph_json(graph: Graph) -> dict:
@@ -146,6 +191,8 @@ def _validation_message(exc: RequestValidationError) -> str:
     if not errs:
         return "That request isn't valid"
     e = errs[0]
+    if e.get("type") == "json_invalid":
+        return JSON_INVALID
     loc = ".".join(str(p) for p in e.get("loc", ()) if p != "body")
     msg = str(e.get("msg", "invalid"))
     return (f"{loc}: {msg}" if loc else msg)[:300]
@@ -164,10 +211,14 @@ def create_app(settings: Settings, store: Store | None = None, client: httpx.Asy
     tasks: set[asyncio.Task] = set()
     run_slots = asyncio.Semaphore(MAX_CONCURRENT_RUNS)
     create_lock = asyncio.Lock()
-    paper_locks: dict[str, asyncio.Lock] = {}
+    paper_locks: weakref.WeakValueDictionary[str, asyncio.Lock] = weakref.WeakValueDictionary()
 
     def paper_lock(paper_id: str) -> asyncio.Lock:
-        return paper_locks.setdefault(paper_id, asyncio.Lock())
+        """Only called for ids that exist; the entry vanishes once nobody holds the lock."""
+        lock = paper_locks.get(paper_id)
+        if lock is None:
+            lock = paper_locks[paper_id] = asyncio.Lock()
+        return lock
 
     # ---- retention -----------------------------------------------------------
 
@@ -177,6 +228,18 @@ def create_app(settings: Settings, store: Store | None = None, client: httpx.Asy
             paper_locks.pop(pid, None)
             with suppress(OSError):
                 (upload_dir / f"{pid}.pdf").unlink()
+        # files no row references (a crash between the write and the insert, or a manual delete)
+        if not upload_dir.is_dir():
+            return
+        limit = cutoff.timestamp()
+        for f in upload_dir.glob("*.pdf"):
+            try:
+                if (f.is_symlink() or not f.is_file() or not ID_RE.fullmatch(f.stem) or f.stem == DEMO_ID
+                        or f.stat().st_mtime >= limit or store.get_paper(f.stem) is not None):
+                    continue
+                f.unlink()
+            except OSError:
+                continue
 
     async def cleanup_loop() -> None:
         while True:
@@ -206,7 +269,9 @@ def create_app(settings: Settings, store: Store | None = None, client: httpx.Asy
 
     app = FastAPI(title="Jenga pipeline", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.store, app.state.bus, app.state.tasks = store, bus, tasks
+    app.state.paper_locks = paper_locks
     app.add_middleware(_BodyLimit)
+    app.add_middleware(_CatchAll)  # inside CORS, so even a 500 carries the CORS headers
     app.add_middleware(
         CORSMiddleware, allow_origins=settings.allowed_origins, allow_credentials=False,
         allow_methods=["GET", "POST", "PUT", "OPTIONS"], allow_headers=["Content-Type"],
@@ -221,15 +286,6 @@ def create_app(settings: Settings, store: Store | None = None, client: httpx.Asy
     @app.exception_handler(RequestValidationError)
     async def _invalid(_: Request, exc: RequestValidationError):
         return JSONResponse({"detail": _validation_message(exc)}, status_code=400)
-
-    @app.exception_handler(BodyTooLarge)
-    async def _big(_: Request, exc: BodyTooLarge):
-        return _too_large()
-
-    @app.exception_handler(Exception)
-    async def _crash(request: Request, exc: Exception):
-        log.error("unhandled %s on %s %s", type(exc).__name__, request.method, request.url.path, exc_info=exc)
-        return JSONResponse({"detail": "Something went wrong"}, status_code=500)
 
     # ---- helpers -------------------------------------------------------------
 
@@ -273,6 +329,8 @@ def create_app(settings: Settings, store: Store | None = None, client: httpx.Asy
                 f = form.get("file")
                 file = f if isinstance(f, UploadFile) else None
                 text, doi = form.get("text"), form.get("doi")
+                if any(v is not None and not isinstance(v, str) for v in (text, doi)):
+                    raise HTTPException(400, "text and doi must be plain text")
                 given = sum(bool(v) for v in (file, text, doi))
                 if given != 1:
                     raise HTTPException(400, EXACTLY_ONE)
@@ -285,7 +343,7 @@ def create_app(settings: Settings, store: Store | None = None, client: httpx.Asy
             try:
                 body = json.loads(await request.body())
             except (ValueError, UnicodeDecodeError):
-                raise HTTPException(400, "The request body isn't valid JSON") from None
+                raise HTTPException(400, JSON_INVALID) from None
             if not isinstance(body, dict):
                 raise HTTPException(400, "Send a JSON object")
             text, doi = body.get("text"), body.get("doi")
@@ -309,7 +367,8 @@ def create_app(settings: Settings, store: Store | None = None, client: httpx.Asy
     def check_pdf(file: UploadFile, data: bytes) -> tuple[str, bytes]:
         if len(data) > MAX_PDF_BYTES:
             raise HTTPException(413, "That file is over the 20 MB limit")
-        if (file.content_type or "").lower() != "application/pdf" or not data.startswith(b"%PDF-"):
+        ctype = (file.content_type or "").split(";")[0].strip().lower()
+        if ctype not in PDF_CONTENT_TYPES or not data.startswith(b"%PDF-"):
             raise HTTPException(415, "Only PDF files are accepted")
         return "pdf", data
 
@@ -317,9 +376,22 @@ def create_app(settings: Settings, store: Store | None = None, client: httpx.Asy
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
 
-    async def run_paper(paper_id: str, source: bytes | str, kind: str, model: str) -> None:
+    def give_up(paper_id: str, message: str) -> None:
+        store.fail(paper_id, None, message)  # type: ignore[arg-type]  # no stage: the run never started
+        bus.publish(paper_id, {"type": "error", "message": message})
+
+    async def run_paper(paper_id: str, source: bytes | str | Path, kind: str, model: str) -> None:
         try:
             async with run_slots:
+                if meter.cap_reached():  # the budget may have run out while this paper waited
+                    give_up(paper_id, SPEND_FULL)
+                    return
+                if isinstance(source, Path):  # kept on disk, not in memory, while queued
+                    try:
+                        source = await asyncio.to_thread(source.read_bytes)
+                    except OSError:
+                        give_up(paper_id, UPLOAD_UNREADABLE)
+                        return
                 await runner.run(paper_id, source, kind, model)
         except asyncio.CancelledError:
             raise
@@ -332,15 +404,19 @@ def create_app(settings: Settings, store: Store | None = None, client: httpx.Asy
             raise HTTPException(503, "Checking isn't available right now")
         if meter.cap_reached():
             raise HTTPException(503, SPEND_FULL)
+        if len(tasks) >= MAX_PENDING_RUNS:
+            raise HTTPException(503, BUSY)
         kind, source = await read_input(request)
         model = settings.grade_model_public
-        ip = _client_ip(request)
+        ip = _client_ip(request, settings.trusted_proxy_hops)
         async with create_lock:  # check + create must be atomic for the limit to hold in a burst
+            if len(tasks) >= MAX_PENDING_RUNS:  # re-check: a burst passes the early check together
+                raise HTTPException(503, BUSY)
             since = datetime.now(timezone.utc) - RATE_WINDOW
             if store.count_recent_papers(ip, since) >= RATE_LIMIT:
                 raise HTTPException(429, RATE_LIMITED)
             pid = store.new_paper_id()
-            path = None
+            path: Path | None = None
             if kind == "pdf":
                 assert isinstance(source, bytes)
                 path = upload_dir / f"{pid}.pdf"
@@ -356,9 +432,9 @@ def create_app(settings: Settings, store: Store | None = None, client: httpx.Asy
                     with suppress(OSError):
                         path.unlink()
                 raise
-        task = asyncio.create_task(run_paper(pid, source, kind, model))
-        tasks.add(task)
-        task.add_done_callback(tasks.discard)
+            task = asyncio.create_task(run_paper(pid, path if path is not None else source, kind, model))
+            tasks.add(task)
+            task.add_done_callback(tasks.discard)
         return {"id": pid}
 
     # ---- reads -----------------------------------------------------------------
@@ -437,6 +513,7 @@ def create_app(settings: Settings, store: Store | None = None, client: httpx.Asy
 
     @app.post("/papers/{paper_id}/pull")
     async def pull(paper_id: str, body: PullBody):
+        load_for_edit(paper_id)  # 404/403/409 before a lock entry can exist
         async with paper_lock(paper_id):
             row = load_for_edit(paper_id)
             graph = row.graph.model_copy(deep=True)
@@ -449,6 +526,7 @@ def create_app(settings: Settings, store: Store | None = None, client: httpx.Asy
         return JSONResponse(out)
 
     async def replace_overrides(paper_id: str, build) -> JSONResponse:
+        load_for_edit(paper_id)
         async with paper_lock(paper_id):
             row = load_for_edit(paper_id)
             graph = row.graph.model_copy(deep=True)
@@ -463,7 +541,12 @@ def create_app(settings: Settings, store: Store | None = None, client: httpx.Asy
 
     @app.post("/papers/{paper_id}/override")
     async def add_overrides(paper_id: str, body: OpsBody):
-        return await replace_overrides(paper_id, lambda current: [*current, *body.ops])
+        def append(current: list[Override]) -> list[Override]:
+            if len(current) + len(body.ops) > MAX_OPS:
+                raise HTTPException(400, TOO_MANY_OVERRIDES)
+            return [*current, *body.ops]
+
+        return await replace_overrides(paper_id, append)
 
     @app.put("/papers/{paper_id}/overrides")
     async def put_overrides(paper_id: str, body: OverridesBody):
