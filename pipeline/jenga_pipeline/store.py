@@ -20,6 +20,7 @@ from sqlalchemy import (
     create_engine, delete, func, insert, select, update,
 )
 from sqlalchemy.engine import make_url
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.pool import StaticPool
 
 DEMO_ID = "demo"  # never removed by retention cleanup
@@ -140,15 +141,31 @@ class Store:
         return None if v is None else json.loads(v)
 
     def cache_put(self, kind: str, key: str, value: dict) -> None:
-        with self._begin() as c:
-            c.execute(delete(cache).where(cache.c.kind == kind, cache.c.key == key))
-            c.execute(insert(cache).values(kind=kind, key=key, value_json=json.dumps(value), created_at=_now()))
+        now = _now()
+        v = json.dumps(value)
+        where = (cache.c.kind == kind) & (cache.c.key == key)
+        for _ in range(2):
+            try:
+                with self._begin() as c:
+                    if c.execute(update(cache).where(where).values(value_json=v, created_at=now)).rowcount:
+                        return
+                    c.execute(insert(cache).values(kind=kind, key=key, value_json=v, created_at=now))
+                    return
+            except IntegrityError:
+                continue  # a concurrent insert won; retry as an update
+        raise RuntimeError("cache_put failed after retry")
 
     def add_spend(self, day: date, usd: float) -> None:
-        with self._begin() as c:
-            n = c.execute(update(spend).where(spend.c.day == day).values(usd=spend.c.usd + usd)).rowcount
-            if not n:
-                c.execute(insert(spend).values(day=day, usd=usd))
+        for _ in range(2):
+            try:
+                with self._begin() as c:
+                    if c.execute(update(spend).where(spend.c.day == day).values(usd=spend.c.usd + usd)).rowcount:
+                        return
+                    c.execute(insert(spend).values(day=day, usd=usd))
+                    return
+            except IntegrityError:
+                continue  # a concurrent insert won; retry as an update (adds, never overwrites)
+        raise RuntimeError("add_spend failed after retry")
 
     def spend_on(self, day: date) -> float:
         with self._connect() as c:

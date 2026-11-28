@@ -120,15 +120,64 @@ def test_thread_safety(store):
     assert store.count_recent_papers("9.9.9.9", now() - timedelta(hours=1)) == 40
 
 
-def test_settings_defaults(monkeypatch):
-    for k in ["DATABASE_URL", "ANTHROPIC_API_KEY", "ALLOWED_ORIGINS", "RETENTION_DAYS", "CONTACT_EMAIL"]:
+ENV_VARS = ["DATABASE_URL", "ANTHROPIC_API_KEY", "EXTRACT_MODEL", "GRADE_MODEL_PUBLIC", "GRADE_MODEL_DEMO",
+            "DAILY_SPEND_CAP_USD", "ALLOWED_ORIGINS", "CONTACT_EMAIL", "UPLOAD_DIR", "RETENTION_DAYS"]
+
+
+@pytest.fixture
+def clean_env(monkeypatch):
+    for k in ENV_VARS:
         monkeypatch.delenv(k, raising=False)
+    get_settings.cache_clear()
+    yield monkeypatch
+    get_settings.cache_clear()
+
+
+def test_settings_defaults(clean_env):
     s = Settings()
     assert s.database_url == "sqlite:///./jenga.db" and s.anthropic_api_key is None
+    assert s.extract_model == "claude-sonnet-5-5" and s.grade_model_public == "claude-sonnet-5-5"
+    assert s.grade_model_demo == "claude-opus-5-5"
+    assert s.daily_spend_cap_usd == 10.0 and s.upload_dir == "./uploads" and s.contact_email is None
     assert s.allowed_origins == ["http://localhost:3000"] and s.retention_days == 7
-    monkeypatch.setenv("ALLOWED_ORIGINS", "http://a.com, http://b.com")
-    assert Settings().allowed_origins == ["http://a.com", "http://b.com"]
+    clean_env.setenv("ALLOWED_ORIGINS", "http://a.com, http://b.com")
+    clean_env.setenv("DAILY_SPEND_CAP_USD", "2.5")
+    clean_env.setenv("RETENTION_DAYS", "3")
+    s = Settings()
+    assert s.allowed_origins == ["http://a.com", "http://b.com"]
+    assert s.daily_spend_cap_usd == 2.5 and isinstance(s.daily_spend_cap_usd, float)
+    assert s.retention_days == 3 and isinstance(s.retention_days, int)
 
 
-def test_get_settings_cached():
+def test_get_settings_cached(clean_env):
     assert get_settings() is get_settings()
+
+
+def test_settings_repr_hides_secrets(clean_env):
+    clean_env.setenv("ANTHROPIC_API_KEY", "sk-ant-SECRET")
+    clean_env.setenv("DATABASE_URL", "postgresql://u:hunter2@host/db")
+    r = repr(Settings())
+    assert "sk-ant-SECRET" not in r and "hunter2" not in r
+
+
+def test_concurrent_first_writes_file_db(tmp_path):
+    store = Store(f"sqlite:///{tmp_path / 'c.db'}")
+    d = date(2026, 11, 28)
+    n = 8
+    barrier = threading.Barrier(n)
+    errors = []
+
+    def work(i):
+        try:
+            barrier.wait()
+            store.add_spend(d, 1.0)
+            store.cache_put("k", "same", {"i": i})
+        except Exception as e:
+            errors.append(e)
+
+    ts = [threading.Thread(target=work, args=(i,)) for i in range(n)]
+    [t.start() for t in ts]
+    [t.join() for t in ts]
+    assert not errors
+    assert store.spend_on(d) == pytest.approx(float(n))
+    assert store.cache_get("k", "same") is not None
