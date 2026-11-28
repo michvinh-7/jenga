@@ -51,9 +51,3 @@ def test_citation_without_status_is_unresolved():
     res = compute_stability(Graph.model_validate(d))
     assert res["ref2"] == BlockResult(None, "unresolved")
 
-
-def test_overrides_not_yet_supported():
-    d = _mock()
-    d["overrides"] = [{"op": "exclude", "by": "user", "node": "claimB"}]
-    with pytest.raises(NotImplementedError):
-        compute_stability(Graph.model_validate(d))

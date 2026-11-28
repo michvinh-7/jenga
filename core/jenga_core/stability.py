@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from .constants import CONTEXT_DENT, GRADE, HEALTH, STABLE_MIN, WOBBLE_MIN
+from .overrides import apply_overrides
 from .schema import Graph
 
 State = Literal["stable", "wobbling", "fallen", "unscored", "floating", "unresolved", "excluded"]
@@ -31,9 +32,7 @@ def _scored(score: float) -> BlockResult:
 
 
 def compute_stability(g: Graph) -> dict[str, BlockResult]:
-    if g.overrides:
-        raise NotImplementedError("overrides are applied in Task 3")
-
+    g, pins = apply_overrides(g)
     pulled = set(g.pulled)
     by_id = {n.id: n for n in g.nodes}
     in_edges: dict[str, list] = {n.id: [] for n in g.nodes}
@@ -46,17 +45,27 @@ def compute_stability(g: Graph) -> dict[str, BlockResult]:
     for n in g.nodes:
         if n.layer != "citation":
             continue
+        if n.excluded:
+            res[n.id] = BlockResult(None, "excluded")
+            continue
         if n.id in pulled:
             res[n.id] = _scored(0.0)
+            continue
+        if n.id in pins:
+            res[n.id] = _scored(pins[n.id])
             continue
         health = HEALTH.get(n.status) if n.status is not None else None
         res[n.id] = BlockResult(None, "unresolved") if health is None else _scored(health)
 
     def compute(n) -> BlockResult:
+        if n.excluded:
+            return BlockResult(None, "excluded")
         if n.layer == "claim" and n.kind == "not_claim":
             return BlockResult(None, "excluded")
         if n.id in pulled:
             return _scored(0.0)
+        if n.id in pins:
+            return _scored(pins[n.id])
         if n.layer == "claim" and n.kind == "own_data":
             return _scored(1.0)
         edges = in_edges[n.id]

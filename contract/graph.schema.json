@@ -85,6 +85,11 @@
           "default": null,
           "title": "Evidence"
         },
+        "excluded": {
+          "default": false,
+          "title": "Excluded",
+          "type": "boolean"
+        },
         "id": {
           "title": "Id",
           "type": "string"

@@ -40,6 +40,7 @@ class Node(BaseModel):
     status: CitationStatus | None = None
     kind: ClaimKind | None = None
     evidence: dict | None = None
+    excluded: bool = False
 
     @model_validator(mode="after")
     def _default_kind(self) -> Node:
