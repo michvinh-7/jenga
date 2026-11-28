@@ -134,7 +134,8 @@ export function sinkingSources(input: Graph, results: Record<string, BlockResult
       const low = Math.min(...central.map(([, s]) => s));
       chosen = central.filter(([, s]) => s - low <= TOL);
       if (low >= 1 - TOL) {
-        // healthy central: only the context dent sank it
+        // Rule: if the central minimum comes from a healthy source (strength 1.0), blame
+        // only the context sources with strength < 1.0 (replace, do not add to, the central ones).
         const dented = context.filter(([, s]) => s < 1 - TOL);
         if (dented.length) chosen = dented;
       }

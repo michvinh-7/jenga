@@ -110,14 +110,16 @@ _TOL = 1e-9
 
 
 def sinking_sources(g: Graph, results: dict[str, BlockResult], node_id: str) -> list[str]:
-    """Citation ids whose weakness sank `node_id`, sorted and unique.
+    """Citation ids that sank `node_id`, sorted ascending and unique.
 
-    Follows the edges that set the block's score: the central edges at `central_min`
-    (or the weakest context edges when there are no central edges). When the central
-    minimum is healthy (1.0), the sources are the context sources that dented the block
-    (the healthy central source is not blamed). Own-data and pinned blocks contribute nothing below themselves; a pinned
-    citation still counts as itself. Stable, unscored, floating, excluded and pinned
-    blocks, and citations, return [].
+    Rule: apply overrides, then take the block's included central edges whose
+    strength equals the central minimum (within 1e-9); with no central edges, use
+    the included context edges at their minimum. A citation source contributes its
+    id; a claim source is walked the same way. Exception: when the central minimum
+    comes from a healthy source (strength 1.0), blame only the context sources with
+    strength < 1.0 (the dent), not the healthy central source. Own-data and pinned
+    blocks contribute nothing below themselves (a pinned citation counts as itself).
+    Stable, unscored, floating, excluded and pinned blocks, and citations, return [].
     """
     g, pins = apply_overrides(g)
     pulled = set(g.pulled)
