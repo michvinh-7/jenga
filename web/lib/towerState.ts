@@ -11,7 +11,7 @@ import {
   type Graph,
   type Override,
 } from "@jenga/core";
-import { applyEvent, type PipelineEvent } from "./events";
+import { applyEventChecked, type StreamEvent } from "./events";
 
 // No "use client" here: the file has no JSX or server-only code, so a client component can import
 // useTower while server code and plain vitest tests import the pure functions. All scoring and override
@@ -22,21 +22,24 @@ export type TowerAction =
   | { type: "restore"; id: string }
   | { type: "apply"; ops: Override[] }
   | { type: "load"; graph: Graph }
-  | { type: "event"; event: PipelineEvent };
+  | { type: "event"; event: StreamEvent };
 
 export interface TowerState {
   graph: Graph;
   results: Record<string, BlockResult>;
   error: string | null;
+  /** Stream events dropped because the graph they produced failed validation (shown as warnings). */
+  dropped: number;
 }
 
 /** Validate and score `graph`. Throws GraphError (or OverrideError) if it cannot be scored. */
 export function initTower(graph: Graph): TowerState {
   validateGraph(graph);
-  return { graph, results: computeStability(graph), error: null };
+  return { graph, results: computeStability(graph), error: null, dropped: 0 };
 }
 
-function nextGraph(s: TowerState, a: TowerAction): Graph {
+/** The graph after `a`, or null when a stream event was dropped because its result failed validation. */
+function nextGraph(s: TowerState, a: TowerAction): Graph | null {
   switch (a.type) {
     case "pull":
       return pull(s.graph, a.id);
@@ -46,16 +49,19 @@ function nextGraph(s: TowerState, a: TowerAction): Graph {
       return { ...s.graph, overrides: [...(s.graph.overrides ?? []), ...a.ops] };
     case "load":
       return a.graph;
-    case "event":
-      return applyEvent(s.graph, a.event);
+    case "event": {
+      const { graph, dropped } = applyEventChecked(s.graph, a.event);
+      return dropped ? null : graph;
+    }
   }
 }
 
 export function towerReducer(s: TowerState, a: TowerAction): TowerState {
   try {
     const graph = nextGraph(s, a);
+    if (graph === null) return { ...s, dropped: s.dropped + 1 };
     validateGraph(graph);
-    return { graph, results: computeStability(graph), error: null };
+    return { ...s, graph, results: computeStability(graph), error: null };
   } catch (e) {
     if (e instanceof OverrideError || e instanceof GraphError) return { ...s, error: e.message };
     throw e;

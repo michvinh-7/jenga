@@ -1,5 +1,5 @@
 import { expect, test, vi } from "vitest";
-import type { PipelineEvent } from "../lib/events";
+import type { StreamEvent } from "../lib/events";
 import { createApiSource, createFixtureSource } from "../lib/source";
 import { demo } from "./fixtures";
 
@@ -110,7 +110,7 @@ test("fixture source serves graphs and emits one graph event", async () => {
   await expect(src.getGraph("nope")).rejects.toThrow("Paper not found");
   expect(src.reportUrl("demo", "md")).toBeNull();
   await expect(src.persist("demo", { type: "pull", id: "ref2" })).resolves.toBeUndefined();
-  const got: PipelineEvent[] = [];
+  const got: StreamEvent[] = [];
   src.subscribe("demo", (e) => got.push(e));
   expect(got).toEqual([]);
   await Promise.resolve();
@@ -118,7 +118,7 @@ test("fixture source serves graphs and emits one graph event", async () => {
 });
 
 test("subscribe parses events, closes after graph, ignores later noise", () => {
-  const got: PipelineEvent[] = [];
+  const got: StreamEvent[] = [];
   createApiSource("https://api.test", { EventSource: ES }).subscribe("p_1", (e) => got.push(e));
   const es = FakeEventSource.last;
   expect(es.url).toBe("https://api.test/papers/p_1/events");
@@ -130,7 +130,7 @@ test("subscribe parses events, closes after graph, ignores later noise", () => {
 });
 
 test("dropped connection emits one error and closes", () => {
-  const got: PipelineEvent[] = [];
+  const got: StreamEvent[] = [];
   createApiSource("https://api.test", { EventSource: ES }).subscribe("p_1", (e) => got.push(e));
   const es = FakeEventSource.last;
   es.fail();
@@ -139,16 +139,18 @@ test("dropped connection emits one error and closes", () => {
   expect(es.closed).toBe(true);
 });
 
-test("unparseable data becomes an error event, not a throw", () => {
-  const got: PipelineEvent[] = [];
+test("unparseable data becomes a warning, not a throw, and the stream stays open", () => {
+  const got: StreamEvent[] = [];
   createApiSource("https://api.test", { EventSource: ES }).subscribe("p_1", (e) => got.push(e));
   expect(() => FakeEventSource.last.emit("{not json")).not.toThrow();
-  expect(got).toHaveLength(1);
-  expect(got[0].type).toBe("error");
+  expect(got).toEqual([{ type: "warning", message: "Received an unreadable update from the server" }]);
+  expect(FakeEventSource.last.closed).toBe(false);
+  FakeEventSource.last.emit(JSON.stringify({ type: "graph", graph: demo }));
+  expect(got.map((e) => e.type)).toEqual(["warning", "graph"]);
 });
 
 test("a server error event is terminal: forwarded, closed, no connection-lost after it", () => {
-  const got: PipelineEvent[] = [];
+  const got: StreamEvent[] = [];
   createApiSource("https://api.test", { EventSource: ES }).subscribe("p_1", (e) => got.push(e));
   const es = FakeEventSource.last;
   es.emit(JSON.stringify({ type: "error", stage: "resolve", message: "Crossref timed out" }));
@@ -157,15 +159,16 @@ test("a server error event is terminal: forwarded, closed, no connection-lost af
   expect(got).toEqual([{ type: "error", stage: "resolve", message: "Crossref timed out" }]);
 });
 
-test("a malformed event with a valid type becomes an error event without throwing", () => {
-  const got: PipelineEvent[] = [];
+test("a malformed event with a valid type becomes a warning without throwing", () => {
+  const got: StreamEvent[] = [];
   createApiSource("https://api.test", { EventSource: ES }).subscribe("p_1", (e) => got.push(e));
   expect(() => FakeEventSource.last.emit('{"type":"node"}')).not.toThrow();
-  expect(got).toEqual([{ type: "error", message: "Received a malformed event from the pipeline" }]);
+  expect(got).toEqual([{ type: "warning", message: "Received a malformed event from the pipeline" }]);
+  expect(FakeEventSource.last.closed).toBe(false);
 });
 
 test("an invalid final graph becomes a score-stage error and is not forwarded", () => {
-  const got: PipelineEvent[] = [];
+  const got: StreamEvent[] = [];
   createApiSource("https://api.test", { EventSource: ES }).subscribe("p_1", (e) => got.push(e));
   FakeEventSource.last.emit(JSON.stringify({ type: "graph", graph: { nodes: 1 } }));
   expect(got).toHaveLength(1);

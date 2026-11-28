@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { applyProgress, initialProgress, type PipelineEvent, type Progress } from "./events";
+import { applyProgress, initialProgress, type Progress, type StreamEvent } from "./events";
 import type { PaperSource } from "./source";
 import type { TowerAction } from "./towerState";
 
@@ -35,7 +35,7 @@ export function useLiveStream(live: Live | undefined, dispatch: (a: TowerAction)
   const paperId = live?.paperId;
   useEffect(() => {
     if (!source || !paperId) return;
-    return source.subscribe(paperId, (event: PipelineEvent) => {
+    return source.subscribe(paperId, (event: StreamEvent) => {
       setProgress((p) => applyProgress(p, event));
       dispatch({ type: "event", event });
     });

@@ -10,10 +10,19 @@ export type PipelineEvent =
   | { type: "graph"; graph: Graph }
   | { type: "error"; stage?: Stage; message: string };
 
+/**
+ * What a source delivers: server events plus a client-only `warning` for an update that couldn't be read
+ * (unreadable or malformed). Warnings are counted, never fail a stage, and are not part of the wire contract.
+ */
+export type StreamEvent = PipelineEvent | { type: "warning"; message: string };
+
 export type StageStatus = "pending" | "running" | "done" | "failed";
 export interface Progress {
   stages: Record<Stage, StageStatus>;
+  /** First server `error` or terminal client error (lost connection, invalid final graph). */
   error: string | null;
+  /** Updates that couldn't be read (client-side warnings). */
+  warnings: number;
 }
 
 export function emptyGraph(id = "pending"): Graph {
@@ -21,7 +30,12 @@ export function emptyGraph(id = "pending"): Graph {
 }
 
 /** Pure. A candidate that fails validateGraph (e.g. an edge before its node) is dropped: `g` is returned. */
-export function applyEvent(g: Graph, e: PipelineEvent): Graph {
+export function applyEvent(g: Graph, e: StreamEvent): Graph {
+  return applyEventChecked(g, e).graph;
+}
+
+/** Like applyEvent, and says whether a node, edge or graph event was dropped because its result was invalid. */
+export function applyEventChecked(g: Graph, e: StreamEvent): { graph: Graph; dropped: boolean } {
   let next: Graph;
   switch (e.type) {
     case "node": {
@@ -41,14 +55,14 @@ export function applyEvent(g: Graph, e: PipelineEvent): Graph {
       next = e.graph;
       break;
     default:
-      return g;
+      return { graph: g, dropped: false };
   }
   try {
     validateGraph(next);
   } catch {
-    return g;
+    return { graph: g, dropped: true };
   }
-  return next;
+  return { graph: next, dropped: false };
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -77,10 +91,11 @@ export function initialProgress(): Progress {
   return {
     stages: { parse: "pending", extract: "pending", resolve: "pending", check: "pending", grade: "pending", score: "pending" },
     error: null,
+    warnings: 0,
   };
 }
 
-export function applyProgress(p: Progress, e: PipelineEvent): Progress {
+export function applyProgress(p: Progress, e: StreamEvent): Progress {
   const stages = { ...p.stages };
   switch (e.type) {
     case "stage":
@@ -90,8 +105,10 @@ export function applyProgress(p: Progress, e: PipelineEvent): Progress {
       if (p.error !== null) return p; // the first error is the cause; later ones must not replace it
       const failed = e.stage ?? STAGES.find((s) => stages[s] === "running") ?? STAGES.find((s) => stages[s] !== "done");
       if (failed) stages[failed] = "failed";
-      return { stages, error: e.message };
+      return { ...p, stages, error: e.message };
     }
+    case "warning":
+      return { ...p, warnings: p.warnings + 1 };
     case "graph":
       for (const s of STAGES) if (stages[s] !== "failed") stages[s] = "done";
       return { ...p, stages };

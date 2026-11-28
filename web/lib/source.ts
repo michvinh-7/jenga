@@ -1,10 +1,11 @@
 import { validateGraph, type Graph } from "@jenga/core";
-import { parsePipelineEvent, type PipelineEvent } from "./events";
+import { parsePipelineEvent, type StreamEvent } from "./events";
 import type { TowerAction } from "./towerState";
 
 export interface PaperSource {
   getGraph(id: string): Promise<Graph>;
-  subscribe(id: string, on: (e: PipelineEvent) => void): () => void;
+  /** Delivers server events and client warnings; terminal errors (server `error`, lost connection, invalid final graph) close it. */
+  subscribe(id: string, on: (e: StreamEvent) => void): () => void;
   upload(input: { file?: File; text?: string; doi?: string }): Promise<{ id: string }>;
   persist(id: string, a: TowerAction): Promise<void>;
   reportUrl(id: string, format: "md" | "pdf"): string | null;
@@ -84,13 +85,13 @@ export function createApiSource(
         try {
           raw = JSON.parse(String(m.data));
         } catch {
-          on({ type: "error", message: "Received an unreadable update from the server" });
+          on({ type: "warning", message: "Received an unreadable update from the server" });
           return;
         }
-        // Malformed node/edge/stage payloads are reported but do not end the stream.
+        // Malformed payloads are counted as warnings; they never fail a stage or end the stream.
         const event = parsePipelineEvent(raw);
         if (!event) {
-          on({ type: "error", message: "Received a malformed event from the pipeline" });
+          on({ type: "warning", message: "Received a malformed event from the pipeline" });
           return;
         }
         if (event.type === "graph") {

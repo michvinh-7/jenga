@@ -19,7 +19,9 @@ export default function PaperView({ graph, live }: { graph: Graph; live?: Live }
   const [highlight, setHighlight] = useState<string[]>([]);
   return (
     <div className="paper-view">
-      {live && <ProgressStrip stages={progress.stages} error={progress.error} />}
+      {live && (
+        <ProgressStrip stages={progress.stages} error={progress.error} warnings={progress.warnings + tower.dropped} />
+      )}
       {saveError && <p role="alert">{saveError}</p>}
       {reportHref && <a href={reportHref}>Download report (Markdown)</a>}
       <Tower
