@@ -160,7 +160,7 @@ export default function BlockCard({ state, id, sinking, onPull, onRestore, onClo
         <OverrideLog overrides={own} />
       </section>
 
-      <OverrideMenu state={state} id={id} onApply={onApply} />
+      <OverrideMenu key={id} state={state} id={id} onApply={onApply} />
 
       {layer !== "conclusion" &&
         (pulled ? (

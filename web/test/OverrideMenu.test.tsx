@@ -171,4 +171,26 @@ describe("BlockCard overrides", () => {
     renderCard("claimB");
     expect(screen.getAllByText("No quote recorded").length).toBeGreaterThan(0);
   });
+
+  test("override forms reset when the selected block changes", async () => {
+    const user = userEvent.setup();
+    const state = initTower(demo);
+    const card = (id: string) => (
+      <BlockCard state={state} id={id} sinking={[]} onPull={() => {}} onRestore={() => {}} onClose={() => {}} onApply={() => {}} />
+    );
+    const { rerender } = render(card("ref3"));
+    await user.click(screen.getByText("Pin a score"));
+    await user.type(screen.getByLabelText("Score"), "0.5");
+    await user.type(screen.getByLabelText("Reason"), "meant for ref3");
+    rerender(card("ref2"));
+    expect(screen.queryByLabelText("Reason")).toBeNull();
+    await user.click(screen.getByText("Pin a score"));
+    expect(screen.getByLabelText("Reason")).toHaveValue("");
+    expect(screen.getByLabelText("Score")).toHaveValue(null);
+
+    await user.click(screen.getByText("Add link"));
+    await user.selectOptions(screen.getByLabelText("Link to"), "claimC");
+    rerender(card("ref3"));
+    expect(screen.queryByLabelText("Link to")).toBeNull();
+  });
 });
