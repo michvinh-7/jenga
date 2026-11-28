@@ -11,7 +11,9 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    StrictBool,
     StrictFloat,
+    StrictInt,
     StrictStr,
     ValidationError,
     model_validator,
@@ -26,7 +28,7 @@ Op = Literal[
     "set_verdict", "set_role", "delete_edge", "add_edge", "reclassify", "exclude", "pin"
 ]
 
-_CONFIG = ConfigDict(populate_by_name=True, serialize_by_alias=True)
+_CONFIG = ConfigDict(serialize_by_alias=True)
 _OUTPUT_ONLY = "output only; ignored by the engine"
 
 # Allowed edge directions: (source layer, target layer).
@@ -44,13 +46,13 @@ class Node(BaseModel):
     layer: Layer
     label: str | None = None
     text: str | None = None
-    page: int | None = None
+    page: StrictInt | None = None
     doi: str | None = None
     status: CitationStatus | None = None
     kind: ClaimKind | None = None
     evidence: dict | None = None
-    excluded: bool = False
-    health: float | None = Field(default=None, description=f"Citation health ({_OUTPUT_ONLY}).")
+    excluded: StrictBool = False
+    health: StrictFloat | None = Field(default=None, description=f"Citation health ({_OUTPUT_ONLY}).")
 
     @model_validator(mode="after")
     def _default_kind(self) -> Node:
@@ -60,7 +62,7 @@ class Node(BaseModel):
 
 
 class Edge(BaseModel):
-    model_config = _CONFIG
+    model_config = _CONFIG  # only the "from" key is accepted, as in the JSON Schema
 
     from_: str = Field(alias="from")
     to: str
@@ -92,7 +94,7 @@ class Graph(BaseModel):
     overrides: list[Override] = []
     pulled: list[str] = []
     model: str | None = None
-    stability: dict[str, float | None] | None = Field(
+    stability: dict[str, StrictFloat | None] | None = Field(
         default=None, description=f"Block scores by node id ({_OUTPUT_ONLY})."
     )
 
@@ -129,17 +131,26 @@ def validate_graph(g: Graph) -> None:
             raise GraphError(f"edge {name} must not have a verdict (source is not a citation)")
 
 
+def parse_graph(data: object) -> Graph:
+    """Strictly parse and validate graph data (a dict, already-decoded JSON).
+
+    Goes through JSON-mode strict validation so "3" is not an int, 1 is not a
+    bool and so on, as in the JSON Schema; JSON arrays still become tuples.
+    """
+    try:
+        g = Graph.model_validate_json(json.dumps(data), strict=True)
+    except (ValidationError, TypeError, ValueError) as exc:
+        raise GraphError(f"invalid graph: {exc}") from exc
+    validate_graph(g)
+    return g
+
+
 def load_graph(path: str | Path) -> Graph:
     """Parse and validate a graph file (bare graph or {"graph": ...} wrapper)."""
     data = json.loads(Path(path).read_text(encoding="utf-8"))
     if isinstance(data, dict) and "graph" in data:
         data = data["graph"]
-    try:
-        g = Graph.model_validate(data)
-    except ValidationError as exc:
-        raise GraphError(f"invalid graph: {exc}") from exc
-    validate_graph(g)
-    return g
+    return parse_graph(data)
 
 
 def export_json_schema() -> dict:
