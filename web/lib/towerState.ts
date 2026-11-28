@@ -1,4 +1,4 @@
-import { useCallback, useReducer } from "react";
+import { useCallback, useReducer, useRef } from "react";
 import {
   computeStability,
   GraphError,
@@ -21,6 +21,7 @@ export type TowerAction =
   | { type: "pull"; id: string }
   | { type: "restore"; id: string }
   | { type: "apply"; ops: Override[] }
+  | { type: "undo" }
   | { type: "load"; graph: Graph }
   | { type: "event"; event: StreamEvent };
 
@@ -38,6 +39,11 @@ export function initTower(graph: Graph): TowerState {
   return { graph, results: computeStability(graph), error: null, dropped: 0 };
 }
 
+/** The override list after an undo: everything but the last override. */
+export function withoutLastOverride(g: Graph): Override[] {
+  return (g.overrides ?? []).slice(0, -1);
+}
+
 /** The graph after `a`, or null when a stream event was dropped because its result failed validation. */
 function nextGraph(s: TowerState, a: TowerAction): Graph | null {
   switch (a.type) {
@@ -47,6 +53,8 @@ function nextGraph(s: TowerState, a: TowerAction): Graph | null {
       return restore(s.graph, a.id);
     case "apply":
       return { ...s.graph, overrides: [...(s.graph.overrides ?? []), ...a.ops] };
+    case "undo":
+      return (s.graph.overrides ?? []).length === 0 ? s.graph : { ...s.graph, overrides: withoutLastOverride(s.graph) };
     case "load":
       return a.graph;
     case "event": {
@@ -81,15 +89,18 @@ export function previewOps(
   return { results, changed: changed.sort() };
 }
 
+/** `onAction` also gets the graph the action was dispatched against (an undo persists the list after it). */
 export function useTower(
   initial: Graph,
-  onAction?: (a: TowerAction) => void,
+  onAction?: (a: TowerAction, before: Graph) => void,
 ): TowerState & { dispatch(a: TowerAction): void; sinking(id: string): string[] } {
   const [state, rawDispatch] = useReducer(towerReducer, initial, initTower);
+  const latest = useRef(state.graph);
+  latest.current = state.graph;
   const dispatch = useCallback(
     (a: TowerAction) => {
       rawDispatch(a);
-      onAction?.(a);
+      onAction?.(a, latest.current);
     },
     [onAction],
   );

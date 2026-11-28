@@ -24,7 +24,7 @@ export interface OverrideMenuProps {
   onApply(ops: Override[]): void;
 }
 
-type Panel = "reclassify" | "pin" | "link" | null;
+type Panel = "reclassify" | "exclude" | "pin" | "link" | null;
 
 function PinForm({ id, onApply, done }: { id: string; onApply(ops: Override[]): void; done(): void }) {
   const uid = useId();
@@ -167,9 +167,28 @@ export default function OverrideMenu({ state, id, onApply }: OverrideMenuProps) 
         </div>
       )}
       {!node.excluded && (
-        <button type="button" onClick={() => onApply([{ op: "exclude", by: "user", node: id }])}>
-          Exclude from scoring
-        </button>
+        <div>
+          <button type="button" onClick={() => toggle("exclude")}>
+            Exclude from scoring
+          </button>
+          {panel === "exclude" && (
+            <p className="confirm">
+              Exclude from scoring?{" "}
+              <button
+                type="button"
+                onClick={() => {
+                  onApply([{ op: "exclude", by: "user", node: id }]);
+                  close();
+                }}
+              >
+                Confirm
+              </button>{" "}
+              <button type="button" onClick={close}>
+                Cancel
+              </button>
+            </p>
+          )}
+        </div>
       )}
       <button type="button" onClick={() => toggle("pin")}>
         Pin a score

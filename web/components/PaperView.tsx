@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { applyOverrides, type Graph } from "@jenga/core";
 import { useTower } from "../lib/towerState";
 import { useLiveStream, usePersist, type Live } from "../lib/useLivePaper";
@@ -17,6 +17,8 @@ export default function PaperView({ graph, live }: { graph: Graph; live?: Live }
   const reportHref = live?.source.reportUrl(live.paperId, "md") ?? null;
   const [selected, setSelected] = useState<string | null>(null);
   const [highlight, setHighlight] = useState<string[]>([]);
+  const logHeading = useId();
+  const overrides = tower.graph.overrides ?? [];
   return (
     <div className="paper-view">
       {live && (
@@ -48,9 +50,12 @@ export default function PaperView({ graph, live }: { graph: Graph; live?: Live }
         onAccept={(ops) => tower.dispatch({ type: "apply", ops })}
         onPreview={(changed) => setHighlight(changed ?? [])}
       />
-      <section>
-        <h2>Override log</h2>
-        <OverrideLog overrides={tower.graph.overrides ?? []} />
+      <section aria-labelledby={logHeading}>
+        <h2 id={logHeading}>Override log</h2>
+        <OverrideLog overrides={overrides} />
+        <button type="button" disabled={overrides.length === 0} onClick={() => tower.dispatch({ type: "undo" })}>
+          Undo last change
+        </button>
       </section>
     </div>
   );

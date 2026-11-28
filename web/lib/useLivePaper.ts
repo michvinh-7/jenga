@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import type { Graph } from "@jenga/core";
 import { applyProgress, initialProgress, type Progress, type StreamEvent } from "./events";
 import type { PaperSource } from "./source";
 import type { TowerAction } from "./towerState";
@@ -10,15 +11,17 @@ export interface Live {
   paperId: string;
 }
 
-/** Fire-and-forget persistence of pull/restore/apply; failures are surfaced, never swallowed. Inert without `live`. */
+/** Fire-and-forget persistence of pull/restore/apply/undo; failures are surfaced, never swallowed. Inert without `live`. */
 export function usePersist(live: Live | undefined) {
   const [saveError, setSaveError] = useState<string | null>(null);
   const source = live?.source;
   const paperId = live?.paperId;
   const persist = useCallback(
-    (a: TowerAction) => {
-      if (!source || !paperId || (a.type !== "pull" && a.type !== "restore" && a.type !== "apply")) return;
-      source.persist(paperId, a).then(
+    (a: TowerAction, before: Graph) => {
+      if (!source || !paperId) return;
+      if (a.type !== "pull" && a.type !== "restore" && a.type !== "apply" && a.type !== "undo") return;
+      if (a.type === "undo" && (before.overrides ?? []).length === 0) return;
+      source.persist(paperId, a, before).then(
         () => setSaveError(null),
         (e) => setSaveError(`Couldn't save change: ${e instanceof Error ? e.message : String(e)}`),
       );

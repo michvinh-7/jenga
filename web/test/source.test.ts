@@ -81,6 +81,19 @@ test("persist maps pull, restore and apply", async () => {
   expect(fetch).toHaveBeenCalledTimes(3);
 });
 
+test("persist maps undo to PUT /overrides with the full list after the undo", async () => {
+  const fetch = fakeFetch({ "PUT /papers/p_1/overrides": {} });
+  const src = createApiSource("https://api.test", { fetch });
+  const pin = { op: "pin", by: "user", node: "ref3", value: 1, reason: "wrong notice" } as const;
+  const exclude = { op: "exclude", by: "user", node: "con1" } as const;
+  const before = { ...demo, overrides: [pin, exclude] };
+  await src.persist("p_1", { type: "undo" }, before);
+  expect(fetch).toHaveBeenLastCalledWith(
+    "https://api.test/papers/p_1/overrides",
+    expect.objectContaining({ method: "PUT", body: JSON.stringify({ overrides: [pin] }), headers: { "Content-Type": "application/json" } }),
+  );
+});
+
 test("server error message surfaces", async () => {
   await expect(
     createApiSource("https://api.test", { fetch: fakeFetch({ "POST /papers": [413, { detail: "Paper has more than 60 references" }] }) }).upload({ doi: "x" }),

@@ -137,7 +137,11 @@ data: {"type":"error","stage":"resolve","message":"Crossref timed out"}
   (exactly one) returns `{"id": "..."}`.
 - `GET /papers/{id}/graph` returns the full `Graph`.
 - `POST /papers/{id}/pull` with `{"node": "<id>", "pulled": true|false}`.
-- `POST /papers/{id}/override` with `{"ops": [Override, ...]}`.
+- `POST /papers/{id}/override` with `{"ops": [Override, ...]}` appends ops to the paper's override list.
+- `PUT /papers/{id}/overrides` with `{"overrides": [Override, ...]}` replaces the paper's whole override list
+  (in order). The UI sends it for "Undo last change", with the full list after the undo (possibly `[]`).
+  **The pipeline lane must implement it alongside `POST /override`.** Validate it like `POST /override`
+  (every op must apply to the graph) and answer non-2xx with `{"detail": ...}` otherwise.
 - `GET /papers/{id}/report?format=md|pdf`.
 - Non-2xx responses should carry a JSON body `{"detail": "<message>"}`; the UI shows that message (falling back to
   an `error` field, the response text, then `HTTP <status>`).

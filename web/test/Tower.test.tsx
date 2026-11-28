@@ -188,7 +188,7 @@ describe("Home", () => {
     render(await Home());
     expect(screen.getByText("Demo paper")).toBeTruthy();
     expect(screen.getByText("Sample tower (demo)")).toBeTruthy();
-    // 6 blocks + the "Ask Claude" button
-    expect(screen.getAllByRole("button")).toHaveLength(7);
+    // 6 blocks + the "Ask Claude" and "Undo last change" buttons
+    expect(screen.getAllByRole("button")).toHaveLength(8);
   });
 });

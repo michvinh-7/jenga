@@ -55,7 +55,7 @@ test("live view links the report, unsubscribes on unmount, and surfaces persist 
   emit({ type: "graph", graph: demo });
   await userEvent.click(document.querySelector("svg g[data-id='ref2']")!);
   await userEvent.click(await screen.findByRole("button", { name: /pull/i }));
-  expect(persist).toHaveBeenCalledWith("p_1", { type: "pull", id: "ref2" });
+  expect(persist).toHaveBeenCalledWith("p_1", { type: "pull", id: "ref2" }, expect.objectContaining({ nodes: demo.nodes }));
   expect(await screen.findByText("Couldn't save change: offline")).toBeInTheDocument();
   unmount();
   expect(unsubscribe).toHaveBeenCalled();

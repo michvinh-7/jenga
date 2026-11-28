@@ -73,11 +73,25 @@ describe("OverrideMenu", () => {
     expect(onApply).toHaveBeenCalledWith([{ op: "reclassify", by: "user", node: "claimB", value: "own_data" }]);
   });
 
-  test("exclude from scoring", async () => {
+  test("exclude from scoring asks for confirmation", async () => {
     const user = userEvent.setup();
     const onApply = renderMenu("con1");
-    await user.click(screen.getByText("Exclude from scoring"));
+    await user.click(screen.getByRole("button", { name: "Exclude from scoring" }));
+    expect(onApply).not.toHaveBeenCalled();
+    expect(screen.getByText("Exclude from scoring?")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Confirm" }));
     expect(onApply).toHaveBeenCalledWith([{ op: "exclude", by: "user", node: "con1" }]);
+    expect(screen.queryByText("Exclude from scoring?")).toBeNull();
+  });
+
+  test("cancelling exclude applies nothing", async () => {
+    const user = userEvent.setup();
+    const onApply = renderMenu("con1");
+    await user.click(screen.getByRole("button", { name: "Exclude from scoring" }));
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(onApply).not.toHaveBeenCalled();
+    expect(screen.queryByText("Exclude from scoring?")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Confirm" })).toBeNull();
   });
 
   test("add link from a citation to a claim needs a verdict", async () => {

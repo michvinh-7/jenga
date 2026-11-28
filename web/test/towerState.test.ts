@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { initTower, previewOps, towerReducer } from "../lib/towerState";
+import { initTower, previewOps, towerReducer, withoutLastOverride } from "../lib/towerState";
 import { big, demo } from "./fixtures";
 
 const badPin = { op: "pin", by: "user", node: "ref3", value: 2, reason: "x" } as const;
@@ -46,6 +46,28 @@ test("load replaces the graph", () => {
 
 test("previewOps lists changed ids", () => {
   expect(previewOps(initTower(demo), [{ op: "pin", by: "claude", node: "ref3", value: 1, reason: "r" }]).changed).toEqual(["claimB", "claimC", "con1", "con2", "ref3"]);
+});
+
+test("undo drops the last override and rescores", () => {
+  const pin = { op: "pin", by: "user", node: "ref3", value: 1, reason: "wrong notice" } as const;
+  const exclude = { op: "exclude", by: "user", node: "con1" } as const;
+  let s = towerReducer(initTower(demo), { type: "apply", ops: [pin, exclude] });
+  expect(s.results.con1.state).toBe("excluded");
+  s = towerReducer(s, { type: "undo" });
+  expect(s.graph.overrides).toEqual([pin]);
+  expect(s.results.con1.state).not.toBe("excluded");
+  expect(s.results.con2.state).toBe("stable");
+  s = towerReducer(s, { type: "undo" });
+  expect(s.graph.overrides).toEqual([]);
+  expect(s.results.con2.state).toBe("fallen");
+});
+
+test("undo with no overrides changes nothing", () => {
+  const s0 = initTower(demo);
+  const s = towerReducer(s0, { type: "undo" });
+  expect(s.graph.overrides ?? []).toEqual([]);
+  expect(s.error).toBeNull();
+  expect(withoutLastOverride(s0.graph)).toEqual([]);
 });
 
 test("pull on 60-ref paper recomputes under 50 ms", () => {
