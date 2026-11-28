@@ -1,12 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Override } from "@jenga/core";
 import { INSTRUCTION_MAX } from "../lib/adjust";
 import { previewOps, type TowerState } from "../lib/towerState";
 import OverrideLog from "./OverrideLog";
 
 interface Proposal {
+  graph: TowerState["graph"];
   ops: Override[];
   note: string;
 }
@@ -29,6 +30,19 @@ export default function AdjustPanel({
   const [error, setError] = useState<string | null>(null);
   const [proposal, setProposal] = useState<Proposal | null>(null);
 
+  const [stale, setStale] = useState(false);
+  const latest = useRef(state);
+  latest.current = state;
+
+  // A proposal is only valid for the graph it was previewed against.
+  useEffect(() => {
+    if (proposal && proposal.graph !== state.graph) {
+      setProposal(null);
+      setStale(true);
+      onPreview(null);
+    }
+  }, [state.graph, proposal, onPreview]);
+
   const clear = () => {
     setProposal(null);
     onPreview(null);
@@ -37,6 +51,7 @@ export default function AdjustPanel({
   async function ask() {
     setLoading(true);
     setError(null);
+    setStale(false);
     if (proposal) clear();
     try {
       const res = await (doFetch ?? globalThis.fetch)("/api/adjust", {
@@ -58,7 +73,11 @@ export default function AdjustPanel({
         setError(e instanceof Error ? e.message : "Claude's change can't be applied");
         return;
       }
-      setProposal({ ops, note });
+      if (latest.current.graph !== state.graph) {
+        setStale(true);
+        return;
+      }
+      setProposal({ graph: state.graph, ops, note });
       onPreview(changed);
     } catch {
       setError("Couldn't reach Claude. Check your connection and try again.");
@@ -84,6 +103,7 @@ export default function AdjustPanel({
       </button>
       {loading && <p>Asking Claude…</p>}
       {error && <p role="alert">{error}</p>}
+      {stale && <p>The tower changed — ask again to get a fresh proposal</p>}
       {proposal && (
         <div className="adjust-proposal">
           {proposal.note && <p>{proposal.note}</p>}
@@ -91,6 +111,13 @@ export default function AdjustPanel({
           <button
             type="button"
             onClick={() => {
+              try {
+                previewOps(latest.current, proposal.ops);
+              } catch (e) {
+                setError(e instanceof Error ? e.message : "Claude's change can't be applied");
+                clear();
+                return;
+              }
               onAccept(proposal.ops);
               setInstruction("");
               clear();
