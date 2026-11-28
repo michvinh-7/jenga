@@ -1,9 +1,11 @@
 import { STABLE_MIN, WOBBLE_MIN, type BlockResult, type Layer } from "@jenga/core";
+import { BLOCK_H } from "./layout";
 
 export interface Motion {
   rotateAmplitude: number;
   periodMs: number;
-  slideX: number;
+  /** Downward slide in px (citations only); layout reserves SLIDE_BAND below each citation row for it. */
+  slideY: number;
   fall: boolean;
 }
 
@@ -13,16 +15,16 @@ export interface MotionOpts {
   reducedMotion?: boolean;
 }
 
-const STILL: Motion = { rotateAmplitude: 0, periodMs: 0, slideX: 0, fall: false };
+const STILL: Motion = { rotateAmplitude: 0, periodMs: 0, slideY: 0, fall: false };
 const MAX_DEGREES = 4;
 const WOBBLE_PERIOD_MS = 900;
-const SLIDE_FRACTION = 0.6;
+export const SLIDE_DOWN = BLOCK_H * 0.5;
 
-/** Pure: how a block should move. Citations slide out instead of tipping; claims and conclusions tip when fallen. */
+/** Pure: how a block should move. Citations slide partly out (down) instead of tipping; claims and conclusions tip when fallen. */
 export function motionFor(result: BlockResult, pulled: boolean, opts: MotionOpts = {}): Motion {
   if (opts.reducedMotion) return { ...STILL };
   const fallen = result.state === "fallen";
-  if (opts.layer === "citation" && (pulled || fallen)) return { ...STILL, slideX: SLIDE_FRACTION * (opts.width ?? 0) };
+  if (opts.layer === "citation" && (pulled || fallen)) return { ...STILL, slideY: SLIDE_DOWN };
   if (fallen) return { ...STILL, fall: opts.layer !== "citation" };
   if (result.state === "wobbling" && result.score !== null) {
     const raw = (MAX_DEGREES * (STABLE_MIN - result.score)) / (STABLE_MIN - WOBBLE_MIN);

@@ -1,8 +1,9 @@
 import { describe, expect, test } from "vitest";
-import { motionFor } from "../lib/motion";
+import { BLOCK_H } from "../lib/layout";
+import { motionFor, SLIDE_DOWN } from "../lib/motion";
 
 const wob = (score: number) => ({ score, state: "wobbling" as const });
-const ZERO = { rotateAmplitude: 0, periodMs: 0, slideX: 0, fall: false };
+const ZERO = { rotateAmplitude: 0, periodMs: 0, slideY: 0, fall: false };
 
 describe("motionFor", () => {
   test("amplitude is 0 at the stable edge, 4 at the wobble floor, ~2 midway", () => {
@@ -20,15 +21,15 @@ describe("motionFor", () => {
     expect(motionFor({ score: 0.1, state: "fallen" }, false, { layer: "claim" })).toEqual({ ...ZERO, fall: true });
   });
 
-  test("pulled citation slides 0.6 of its width and does not fall", () => {
+  test("pulled citation slides down half a block height and does not fall", () => {
     const m = motionFor({ score: 0, state: "fallen" }, true, { layer: "citation", width: 100 });
-    expect(m.slideX).toBeCloseTo(60);
+    expect(m.slideY).toBe(BLOCK_H * 0.5);
     expect(m.fall).toBe(false);
   });
 
   test("fallen citation slides instead of falling", () => {
     const m = motionFor({ score: 0.1, state: "fallen" }, false, { layer: "citation", width: 80 });
-    expect(m.slideX).toBeCloseTo(48);
+    expect(m.slideY).toBe(SLIDE_DOWN);
     expect(m.fall).toBe(false);
   });
 

@@ -62,7 +62,7 @@ export default function Block({
           opacity: 1,
           transition: { rotate: { repeat: Infinity, repeatType: "mirror" as const, duration: m.periodMs / 1000, ease: "easeInOut" as const } },
         }
-      : { rotate: 0, y: 0, x: m.slideX, opacity: 1, transition: { duration: 0.6 } };
+      : { rotate: 0, x: 0, y: m.slideY, opacity: 1, transition: { duration: 0.6 } };
   const pullable = layer !== "conclusion";
 
   return (
@@ -90,7 +90,7 @@ export default function Block({
       onBlur={() => onHover(null)}
     >
       <title>{full}</title>
-      <motion.g initial={false} animate={animate} style={{ transformBox: "fill-box", transformOrigin: "center" }}>
+      <motion.g data-slide={m.slideY} initial={false} animate={animate} style={{ transformBox: "fill-box", transformOrigin: "center" }}>
       {highlighted && (
         <rect
           x={x - 3}
