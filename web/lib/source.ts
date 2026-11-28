@@ -1,0 +1,131 @@
+import { validateGraph, type Graph } from "@jenga/core";
+import type { PipelineEvent } from "./events";
+import type { TowerAction } from "./towerState";
+
+export interface PaperSource {
+  getGraph(id: string): Promise<Graph>;
+  subscribe(id: string, on: (e: PipelineEvent) => void): () => void;
+  upload(input: { file?: File; text?: string; doi?: string }): Promise<{ id: string }>;
+  persist(id: string, a: TowerAction): Promise<void>;
+  reportUrl(id: string, format: "md" | "pdf"): string | null;
+}
+
+export const LOST = "Connection lost — results so far are kept";
+
+export function createFixtureSource(graphs: Record<string, Graph>): PaperSource {
+  return {
+    async getGraph(id) {
+      const g = graphs[id];
+      if (!g) throw new Error("Paper not found");
+      return g;
+    },
+    subscribe(id, on) {
+      let live = true;
+      queueMicrotask(() => {
+        if (!live) return;
+        const graph = graphs[id];
+        on(graph ? { type: "graph", graph } : { type: "error", message: "Paper not found" });
+      });
+      return () => {
+        live = false;
+      };
+    },
+    upload: () => Promise.reject(new Error("Uploads need the pipeline API")),
+    persist: () => Promise.resolve(),
+    reportUrl: () => null,
+  };
+}
+
+async function failure(res: Response): Promise<Error> {
+  const text = await res.text().catch(() => "");
+  let message = "";
+  try {
+    const body = JSON.parse(text);
+    if (typeof body?.detail === "string") message = body.detail;
+    else if (typeof body?.error === "string") message = body.error;
+  } catch {
+    message = text;
+  }
+  return new Error(message || text || `HTTP ${res.status}`);
+}
+
+export function createApiSource(
+  baseUrl: string,
+  deps: { fetch?: typeof fetch; EventSource?: typeof EventSource } = {},
+): PaperSource {
+  const base = baseUrl.replace(/\/$/, "");
+  const doFetch = (...a: Parameters<typeof fetch>) => (deps.fetch ?? fetch)(...a);
+  const json = (body: unknown): RequestInit => ({
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const enc = encodeURIComponent;
+
+  return {
+    async getGraph(id) {
+      const res = await doFetch(`${base}/papers/${enc(id)}/graph`);
+      if (!res.ok) throw await failure(res);
+      const g: unknown = await res.json();
+      validateGraph(g);
+      return g;
+    },
+    subscribe(id, on) {
+      const ES = deps.EventSource ?? EventSource;
+      const es = new ES(`${base}/papers/${enc(id)}/events`);
+      let finished = false;
+      const close = () => {
+        finished = true;
+        es.close();
+      };
+      es.onmessage = (m: MessageEvent) => {
+        if (finished) return;
+        let event: PipelineEvent;
+        try {
+          event = JSON.parse(String(m.data));
+          if (!event || typeof event !== "object" || typeof event.type !== "string") throw new Error("not an event");
+        } catch {
+          on({ type: "error", message: "Received an unreadable update from the server" });
+          return;
+        }
+        on(event);
+        if (event.type === "graph") close();
+      };
+      es.onerror = () => {
+        if (finished) return;
+        close();
+        on({ type: "error", message: LOST });
+      };
+      return close;
+    },
+    async upload({ file, text, doi }) {
+      const given = [file, text, doi].filter((v) => v !== undefined && v !== "");
+      if (given.length !== 1) throw new Error("Provide exactly one of a PDF, pasted text, or a DOI");
+      let init: RequestInit;
+      if (file) {
+        const body = new FormData();
+        body.append("file", file);
+        init = { method: "POST", body };
+      } else init = json(text ? { text } : { doi });
+      const res = await doFetch(`${base}/papers`, init);
+      if (!res.ok) throw await failure(res);
+      const out = await res.json();
+      if (typeof out?.id !== "string") throw new Error("Server did not return a paper id");
+      return { id: out.id };
+    },
+    async persist(id, a) {
+      let path: string;
+      let body: unknown;
+      if (a.type === "pull" || a.type === "restore") {
+        path = "pull";
+        body = { node: a.id, pulled: a.type === "pull" };
+      } else if (a.type === "apply") {
+        path = "override";
+        body = { ops: a.ops };
+      } else return;
+      const res = await doFetch(`${base}/papers/${enc(id)}/${path}`, json(body));
+      if (!res.ok) throw await failure(res);
+    },
+    reportUrl: (id, format) => `${base}/papers/${enc(id)}/report?format=${format}`,
+  };
+}

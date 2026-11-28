@@ -11,6 +11,7 @@ import {
   type Graph,
   type Override,
 } from "@jenga/core";
+import { applyEvent, type PipelineEvent } from "./events";
 
 // No "use client" here: the file has no JSX or server-only code, so a client component can import
 // useTower while server code and plain vitest tests import the pure functions. All scoring and override
@@ -20,7 +21,8 @@ export type TowerAction =
   | { type: "pull"; id: string }
   | { type: "restore"; id: string }
   | { type: "apply"; ops: Override[] }
-  | { type: "load"; graph: Graph };
+  | { type: "load"; graph: Graph }
+  | { type: "event"; event: PipelineEvent };
 
 export interface TowerState {
   graph: Graph;
@@ -44,6 +46,8 @@ function nextGraph(s: TowerState, a: TowerAction): Graph {
       return { ...s.graph, overrides: [...(s.graph.overrides ?? []), ...a.ops] };
     case "load":
       return a.graph;
+    case "event":
+      return applyEvent(s.graph, a.event);
   }
 }
 

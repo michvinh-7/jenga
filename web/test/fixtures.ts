@@ -19,3 +19,17 @@ export function big(refs: number, claims: number, conclusions: number): Graph {
   }
   return { paper: { id: "big" }, integrity: { status: "clean" }, nodes, edges, overrides: [], pulled: [] };
 }
+
+import { emptyGraph as emptyGraphFor, STAGES, type PipelineEvent } from "../lib/events";
+
+export const emptyGraph = () => emptyGraphFor("mock");
+
+/** Stage events, then demo nodes then demo edges. Deliberately no final `graph` event. */
+export const mockEvents: PipelineEvent[] = [
+  ...STAGES.flatMap((stage): PipelineEvent[] => [
+    { type: "stage", stage, status: "start" },
+    { type: "stage", stage, status: "done" },
+  ]),
+  ...demo.nodes.map((node): PipelineEvent => ({ type: "node", node })),
+  ...demo.edges.map((edge): PipelineEvent => ({ type: "edge", edge })),
+];

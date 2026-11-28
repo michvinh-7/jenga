@@ -1,0 +1,78 @@
+import { validateGraph, type Edge, type Graph, type GraphNode } from "@jenga/core";
+
+export type Stage = "parse" | "extract" | "resolve" | "check" | "grade" | "score";
+export const STAGES: Stage[] = ["parse", "extract", "resolve", "check", "grade", "score"];
+
+export type PipelineEvent =
+  | { type: "stage"; stage: Stage; status: "start" | "done" }
+  | { type: "node"; node: GraphNode }
+  | { type: "edge"; edge: Edge }
+  | { type: "graph"; graph: Graph }
+  | { type: "error"; stage?: Stage; message: string };
+
+export type StageStatus = "pending" | "running" | "done" | "failed";
+export interface Progress {
+  stages: Record<Stage, StageStatus>;
+  error: string | null;
+}
+
+export function emptyGraph(id = "pending"): Graph {
+  return { paper: { id }, integrity: { status: "clean" }, nodes: [], edges: [], overrides: [], pulled: [] };
+}
+
+/** Pure. A candidate that fails validateGraph (e.g. an edge before its node) is dropped: `g` is returned. */
+export function applyEvent(g: Graph, e: PipelineEvent): Graph {
+  let next: Graph;
+  switch (e.type) {
+    case "node": {
+      const i = g.nodes.findIndex((n) => n.id === e.node.id);
+      const nodes = i < 0 ? [...g.nodes, e.node] : g.nodes.map((n, j) => (j === i ? e.node : n));
+      next = { ...g, nodes };
+      break;
+    }
+    case "edge": {
+      const same = (x: Edge) => x.from === e.edge.from && x.to === e.edge.to;
+      const i = g.edges.findIndex(same);
+      const edges = i < 0 ? [...g.edges, e.edge] : g.edges.map((x, j) => (j === i ? e.edge : x));
+      next = { ...g, edges };
+      break;
+    }
+    case "graph":
+      next = e.graph;
+      break;
+    default:
+      return g;
+  }
+  try {
+    validateGraph(next);
+  } catch {
+    return g;
+  }
+  return next;
+}
+
+export function initialProgress(): Progress {
+  return {
+    stages: { parse: "pending", extract: "pending", resolve: "pending", check: "pending", grade: "pending", score: "pending" },
+    error: null,
+  };
+}
+
+export function applyProgress(p: Progress, e: PipelineEvent): Progress {
+  const stages = { ...p.stages };
+  switch (e.type) {
+    case "stage":
+      if (stages[e.stage] !== "failed") stages[e.stage] = e.status === "start" ? "running" : "done";
+      return { ...p, stages };
+    case "error": {
+      const failed = e.stage ?? STAGES.find((s) => stages[s] === "running") ?? STAGES.find((s) => stages[s] !== "done");
+      if (failed) stages[failed] = "failed";
+      return { stages, error: e.message };
+    }
+    case "graph":
+      for (const s of STAGES) if (stages[s] !== "failed") stages[s] = "done";
+      return { ...p, stages };
+    default:
+      return p;
+  }
+}
