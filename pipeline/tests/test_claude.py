@@ -210,3 +210,67 @@ async def test_400_no_retry(store):
 def test_repr_hides_key(store):
     cc, _ = make(store, lambda r: ok())
     assert KEY not in repr(cc)
+
+
+def fb_response(iterations, top=(412, 264), stop="tool_use"):
+    usage = {"input_tokens": top[0], "output_tokens": top[1]}
+    if iterations is not None:
+        usage["iterations"] = iterations
+    return httpx.Response(200, json={
+        "stop_reason": stop,
+        "content": [{"type": "tool_use", "id": "t", "name": "emit", "input": {"x": 1}}],
+        "usage": usage,
+    })
+
+
+@pytest.mark.parametrize("stop", ["refusal", "max_tokens"])
+async def test_spend_recorded_on_bad_stop(store, stop):
+    cc, _ = make(store, lambda r: ok(stop=stop, usage=(1_000_000, 0)))
+    with pytest.raises(ClaudeError):
+        await cc.call_tool("claude-sonnet-5-5", "s", "u", TOOL, 10)
+    assert store.spend_on(today()) == pytest.approx(2.0)
+
+
+async def test_spend_recorded_once_across_retry(store):
+    calls = []
+
+    def h(r):
+        calls.append(1)
+        return httpx.Response(503) if len(calls) == 1 else ok(usage=(1_000_000, 0))
+
+    cc, _ = make(store, h)
+    await cc.call_tool("claude-sonnet-5-5", "s", "u", TOOL, 10)
+    assert store.spend_on(today()) == pytest.approx(2.0)
+
+
+async def test_fallback_iterations_metered_per_model(store):
+    iters = [
+        {"type": "message", "model": "claude-sonnet-5-5", "input_tokens": 1_000_000, "output_tokens": 0},
+        {"type": "fallback_message", "model": "claude-opus-4-8", "input_tokens": 1_000_000, "output_tokens": 1_000_000},
+    ]
+    cc, _ = make(store, lambda r: fb_response(iters, top=(1_000_000, 1_000_000)))
+    await cc.call_tool("claude-sonnet-5-5", "s", "u", TOOL, 10)
+    assert store.spend_on(today()) == pytest.approx(2.0 + 5.0 + 25.0)
+
+
+@pytest.mark.parametrize("iters", [None, []])
+async def test_no_iterations_uses_top_level(store, iters):
+    cc, _ = make(store, lambda r: fb_response(iters, top=(1_000_000, 0)))
+    await cc.call_tool("claude-sonnet-5-5", "s", "u", TOOL, 10)
+    assert store.spend_on(today()) == pytest.approx(2.0)
+
+
+async def test_malformed_iterations_do_not_raise(store):
+    iters = [
+        "junk",
+        {"model": "claude-sonnet-5-5", "input_tokens": "many", "output_tokens": 0},
+        {"model": "claude-sonnet-5-5", "input_tokens": 1_000_000, "output_tokens": 0},
+    ]
+    cc, _ = make(store, lambda r: fb_response(iters))
+    assert await cc.call_tool("claude-sonnet-5-5", "s", "u", TOOL, 10) == {"x": 1}
+    assert store.spend_on(today()) == pytest.approx(2.0)
+
+
+async def test_non_numeric_top_level_usage_does_not_raise(store):
+    cc, _ = make(store, lambda r: ok(usage=("x", None)))
+    assert await cc.call_tool("claude-sonnet-5-5", "s", "u", TOOL, 10) == {"x": 1}

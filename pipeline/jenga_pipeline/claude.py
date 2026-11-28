@@ -19,6 +19,9 @@ API_URL = "https://api.anthropic.com/v1/messages"
 PRICES: dict[str, tuple[float, float]] = {
     "claude-sonnet-5-5": (2.0, 10.0),
     "claude-opus-5-5": (4.0, 20.0),
+    # Documented refusal-fallback targets.
+    "claude-opus-4-8": (5.0, 25.0),
+    "claude-opus-5": (5.0, 25.0),
 }
 
 
@@ -91,9 +94,7 @@ class ClaudeClient:
         if not isinstance(data, dict):
             raise ClaudeError("Claude returned an unreadable response")
 
-        # Top-level usage only; a fallback iteration's extra usage is not summed.
-        usage = data.get("usage") or {}
-        self.meter.record(model, int(usage.get("input_tokens") or 0), int(usage.get("output_tokens") or 0))
+        self._meter_usage(model, data.get("usage"))
 
         stop = data.get("stop_reason")
         if stop == "refusal":
@@ -106,6 +107,32 @@ class ClaudeClient:
                 if isinstance(inp, dict):
                     return inp
         raise ClaudeError(f"Claude did not call the {name} tool")
+
+    def _meter_usage(self, model: str, usage: object) -> None:
+        """Record spend for every attempt; never raises (the money is already spent).
+
+        With server-side fallback, `usage.iterations` lists each attempt with its
+        own model and tokens (declined attempts are billed too); top-level usage
+        is only the last attempt, so it is used only when there are no iterations.
+        Cache tokens are ignored (no caching is used). A timeout or 5xx after the
+        server began work may be billed without visible usage, so the daily cap
+        needs a margin.
+        """
+        if not isinstance(usage, dict):
+            log.warning("Claude response had no usable usage; spend not recorded")
+            return
+        iterations = usage.get("iterations")
+        if isinstance(iterations, list) and iterations:
+            entries = [(e.get("model"), e) if isinstance(e, dict) else (None, e) for e in iterations]
+        else:
+            entries = [(model, usage)]
+        for entry_model, entry in entries:
+            try:
+                self.meter.record(
+                    str(entry_model), int(entry["input_tokens"]), int(entry["output_tokens"]),
+                )
+            except Exception:  # noqa: BLE001 - metering must not fail a paid call
+                log.warning("skipping malformed Claude usage entry")
 
     async def _post(self, body: dict, headers: dict, timeout: float) -> httpx.Response:
         reason = ""
