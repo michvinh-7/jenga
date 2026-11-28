@@ -3,17 +3,21 @@
 from __future__ import annotations
 
 import logging
+import unicodedata
 from dataclasses import dataclass, field
 
 from jenga_core.schema import Edge, Node
 
 from jenga_pipeline.claude import ClaudeClient, ClaudeError
 from jenga_pipeline.parse import ParsedDoc
+from jenga_pipeline.prompts import escape_tags
 
 log = logging.getLogger(__name__)
 
 MAX_REFERENCES = 60
 READ_ERROR = "Couldn't read this paper's structure"
+MAX_REF_ITEMS, MAX_CLAIM_ITEMS, MAX_CONCLUSION_ITEMS = 500, 1000, 200
+MAX_TEXT, MAX_RAW, MAX_TITLE, MAX_VENUE = 2000, 1000, 500, 300
 REF_KINDS = ("journal_article", "book", "report", "web", "other")
 CLAIM_KINDS = ("cited", "own_data")
 ROLES = ("central", "context")
@@ -182,20 +186,33 @@ class GraphParts:
     dropped: int
 
 
-def _str(v: object) -> str | None:
+def _clean(v: str) -> str:
+    """Drop NUL/control (except newline, tab) and format characters."""
+    return "".join(
+        ch for ch in v if ch in "\n\t" or unicodedata.category(ch) not in ("Cc", "Cf")
+    )
+
+
+def _str(v: object, limit: int | None = None) -> str | None:
     if isinstance(v, str):
-        v = v.strip()
+        v = _clean(v).strip()
+        if limit is not None:
+            v = v[:limit].strip()
         return v or None
     return None
 
 
 def _int(v: object, minimum: int | None = None) -> int | None:
-    if isinstance(v, bool):
-        return None
-    if isinstance(v, str) and v.strip().isdigit():
-        v = int(v.strip())
-    if isinstance(v, int) and (minimum is None or v >= minimum):
-        return v
+    try:
+        if isinstance(v, bool):
+            return None
+        if isinstance(v, str):
+            v = v.strip()
+            v = int(v) if v.isascii() and v.isdecimal() else None
+        if isinstance(v, int) and (minimum is None or v >= minimum):
+            return v
+    except (ValueError, TypeError, OverflowError):
+        pass
     return None
 
 
@@ -220,29 +237,35 @@ def validate(answer: object) -> Structure | None:
     """Hand-validate the tool input. None when wholly invalid; bad items are dropped."""
     if not isinstance(answer, dict):
         return None
-    if not all(isinstance(answer.get(k), list) for k in ("references", "claims", "conclusions")):
+    lists = ("references", "claims", "conclusions")
+    if not any(k in answer for k in lists):
         return None
+    items = {k: answer[k] if isinstance(answer.get(k), list) else [] for k in lists}
     s = Structure(title=_str(answer.get("title")) or "")
     d = [0]
+    for k, cap in (("references", MAX_REF_ITEMS), ("claims", MAX_CLAIM_ITEMS),
+                   ("conclusions", MAX_CONCLUSION_ITEMS)):
+        d[0] += max(0, len(items[k]) - cap)
+        items[k] = items[k][:cap]
 
     seen: set[str] = set()
-    for item in answer["references"]:
+    for item in items["references"]:
         key = _str(item.get("key")) if isinstance(item, dict) else None
-        raw = _str(item.get("raw")) if isinstance(item, dict) else None
+        raw = _str(item.get("raw"), MAX_RAW) if isinstance(item, dict) else None
         if key is None or raw is None or item.get("kind") not in REF_KINDS or key in seen:
             d[0] += 1
             continue
         seen.add(key)
         s.references.append(Reference(
             key=key, raw=raw, kind=item["kind"], doi=_str(item.get("doi")),
-            pmid=_str(item.get("pmid")), title=_str(item.get("title")),
-            year=_int(item.get("year")), venue=_str(item.get("venue")),
+            pmid=_str(item.get("pmid")), title=_str(item.get("title"), MAX_TITLE),
+            year=_int(item.get("year")), venue=_str(item.get("venue"), MAX_VENUE),
         ))
 
     seen = set()
-    for item in answer["claims"]:
+    for item in items["claims"]:
         key = _str(item.get("key")) if isinstance(item, dict) else None
-        text = _str(item.get("text")) if isinstance(item, dict) else None
+        text = _str(item.get("text"), MAX_TEXT) if isinstance(item, dict) else None
         if key is None or text is None or item.get("kind") not in CLAIM_KINDS or key in seen:
             d[0] += 1
             continue
@@ -253,9 +276,9 @@ def validate(answer: object) -> Structure | None:
         ))
 
     seen = set()
-    for item in answer["conclusions"]:
+    for item in items["conclusions"]:
         key = _str(item.get("key")) if isinstance(item, dict) else None
-        text = _str(item.get("text")) if isinstance(item, dict) else None
+        text = _str(item.get("text"), MAX_TEXT) if isinstance(item, dict) else None
         if key is None or text is None or key in seen:
             d[0] += 1
             continue
@@ -269,7 +292,7 @@ def validate(answer: object) -> Structure | None:
 
 
 async def extract_structure(claude: ClaudeClient, model: str, doc: ParsedDoc) -> Structure:
-    user = f"<paper>\n{doc.text}\n</paper>"
+    user = f"<paper>\n{escape_tags(doc.text, 'paper')}\n</paper>"
     for attempt in range(2):
         try:
             answer = await claude.call_tool(
