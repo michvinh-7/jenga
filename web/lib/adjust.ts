@@ -5,6 +5,11 @@ export const ADJUST_MODEL = "claude-sonnet-5-5";
 // Adaptive thinking counts toward max_tokens on this model, so leave headroom beyond the patch itself.
 export const ADJUST_MAX_TOKENS = 8000;
 export const ADJUST_LIMIT_PER_PAPER = 10;
+export const ADJUST_LIMIT_PER_IP_HOUR = 20;
+/** Default global requests per UTC day; the ADJUST_DAILY_LIMIT env var overrides it. */
+export const ADJUST_DAILY_LIMIT = 200;
+export const LIMITER_MAX_KEYS = 10_000;
+export const PAPER_ID_MAX = 128;
 export const INSTRUCTION_MAX = 1000;
 
 export class AdjustError extends Error {
@@ -23,7 +28,7 @@ You may only propose changes using these seven operations, as a list of override
 - set_role: edge [from, to], role (central | context), reason
 - delete_edge: edge [from, to], reason
 - add_edge: edge [from, to], role, and verdict when the edge starts at a citation, reason
-- reclassify: node (a claim id), value (the new claim kind), reason
+- reclassify: node (a claim id), value: one of cited | own_data | not_claim, reason
 - exclude: node, reason
 - pin: node, value (a number from 0 to 1), reason (required, non-empty)
 Use only node ids and edges that exist in the graph (except for add_edge). Set "by" to "claude".
@@ -93,14 +98,72 @@ export function parseAdjustResponse(graph: Graph, response: unknown): { ops: Ove
   return { ops, note: typeof note === "string" ? note : "" };
 }
 
-/** In-memory per server instance. */
+const HOUR_MS = 60 * 60 * 1000;
+
+export interface AdjustLimits {
+  perPaper?: number;
+  perIpHour?: number;
+  daily?: number;
+  maxKeys?: number;
+}
+
+/** Drop the oldest (first-inserted) keys once a map grows past `max`. */
+function cap<K, V>(m: Map<K, V>, max: number) {
+  for (const k of m.keys()) {
+    if (m.size <= max) break;
+    m.delete(k);
+  }
+}
+
+/**
+ * In-memory per server instance (resets on cold start; instances don't share counts). Three limits:
+ * per (client IP, paperId), per client IP over a rolling hour, and global per UTC day.
+ * A refused request uses no quota.
+ */
 export class AdjustLimiter {
-  private used = new Map<string, number>();
-  constructor(private limit = ADJUST_LIMIT_PER_PAPER) {}
-  take(paperId: string): boolean {
-    const n = this.used.get(paperId) ?? 0;
-    if (n >= this.limit) return false;
-    this.used.set(paperId, n + 1);
-    return true;
+  private perPaperUsed = new Map<string, number>();
+  private ipTimes = new Map<string, number[]>();
+  private day = "";
+  private dayUsed = 0;
+  private readonly perPaper: number;
+  private readonly perIpHour: number;
+  private readonly daily: number;
+  private readonly maxKeys: number;
+
+  constructor(limits: AdjustLimits = {}) {
+    this.perPaper = limits.perPaper ?? ADJUST_LIMIT_PER_PAPER;
+    this.perIpHour = limits.perIpHour ?? ADJUST_LIMIT_PER_IP_HOUR;
+    this.daily = limits.daily ?? ADJUST_DAILY_LIMIT;
+    this.maxKeys = limits.maxKeys ?? LIMITER_MAX_KEYS;
+  }
+
+  /** Count one request, or return the readable reason it is refused. */
+  take(ip: string, paperId: string, now = Date.now()): string | null {
+    const today = new Date(now).toISOString().slice(0, 10);
+    if (today !== this.day) {
+      this.day = today;
+      this.dayUsed = 0;
+    }
+    const paperKey = JSON.stringify([ip, paperId]);
+    const used = this.perPaperUsed.get(paperKey) ?? 0;
+    const recent = (this.ipTimes.get(ip) ?? []).filter((t) => now - t < HOUR_MS);
+
+    if (used >= this.perPaper) return "Adjust limit reached for this paper";
+    if (recent.length >= this.perIpHour) return "Adjust limit reached for this hour. Try again later";
+    if (this.dayUsed >= this.daily) return "Adjust limit reached for today. Try again tomorrow";
+
+    this.dayUsed++;
+    this.perPaperUsed.delete(paperKey); // re-insert so eviction drops the least recently used
+    this.perPaperUsed.set(paperKey, used + 1);
+    this.ipTimes.delete(ip);
+    this.ipTimes.set(ip, [...recent, now]);
+    cap(this.perPaperUsed, this.maxKeys);
+    cap(this.ipTimes, this.maxKeys);
+    return null;
+  }
+
+  /** Keys held across both maps (for tests). */
+  size(): number {
+    return this.perPaperUsed.size + this.ipTimes.size;
   }
 }

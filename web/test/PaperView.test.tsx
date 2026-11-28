@@ -1,0 +1,140 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { act, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, test, vi } from "vitest";
+import type { Graph } from "@jenga/core";
+import PaperView from "../components/PaperView";
+import type { StreamEvent } from "../lib/events";
+import { createFixtureSource, type PaperSource } from "../lib/source";
+import { demo, emptyGraph } from "./fixtures";
+
+const log = () => screen.getByRole("region", { name: "Override log" });
+const undo = () => screen.getByRole("button", { name: "Undo last change" });
+const block = (id: string) => document.querySelector(`svg g[data-id='${id}']`)!;
+
+async function excludeCon1(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(block("con1"));
+  await user.click(screen.getByRole("button", { name: "Exclude from scoring" }));
+  await user.click(screen.getByRole("button", { name: "Confirm" }));
+}
+
+function liveView() {
+  let on: (e: StreamEvent) => void = () => {};
+  const source: PaperSource = {
+    ...createFixtureSource({}),
+    subscribe: (_id, cb) => {
+      on = cb;
+      return () => {};
+    },
+  };
+  render(<PaperView graph={emptyGraph()} live={{ source, paperId: "p_1" }} />);
+  return { emit: (e: StreamEvent) => act(() => on(e)) };
+}
+
+describe("PaperView layout", () => {
+  test("only the tower and the block card share the flex row", async () => {
+    const user = userEvent.setup();
+    const { emit } = liveView();
+    emit({ type: "graph", graph: demo });
+    await user.click(block("ref2"));
+    const row = document.querySelector(".paper-main")!;
+    expect(row).not.toBeNull();
+    const kids = Array.from(row.children).map((c) => c.className);
+    expect(kids).toEqual(["tower", "block-card"]);
+    const view = document.querySelector(".paper-view")!;
+    for (const sel of [".progress-strip", ".adjust-panel"]) {
+      const el = view.querySelector(sel)!;
+      expect(el).not.toBeNull();
+      expect(row.contains(el)).toBe(false);
+    }
+    expect(row.contains(log())).toBe(false);
+  });
+
+  test("CSS: the page is not one flex row and the tower keeps its 960 px", () => {
+    const css = readFileSync(resolve(__dirname, "../app/globals.css"), "utf8");
+    const rule = (sel: string) => css.match(new RegExp(`(^|\\n)${sel.replace(/[.>]/g, "\\$&")}\\s*\\{([^}]*)\\}`))?.[2] ?? "";
+    expect(rule(".paper-view")).not.toMatch(/display:\s*flex/);
+    expect(rule(".paper-main")).toMatch(/display:\s*flex/);
+    expect(rule(".paper-main > .tower")).toMatch(/flex:\s*none|min-width:\s*960px/);
+  });
+});
+
+describe("PaperView Ask Claude", () => {
+  test("a pin from Claude, accepted, rescores the tower and is logged as by Claude", async () => {
+    const user = userEvent.setup();
+    const pin = { op: "pin", by: "claude", node: "ref3", value: 1, reason: "notice is for another paper" };
+    const fetch = vi.fn(async () => new Response(JSON.stringify({ ops: [pin], note: "Pinned Ref 3." }), { status: 200 }));
+    vi.stubGlobal("fetch", fetch);
+    try {
+      render(<PaperView graph={demo} />);
+      expect(screen.getByRole("button", { name: /Conclusion 2 — fallen/ })).toBeInTheDocument();
+      await user.type(screen.getByLabelText("Instruction"), "Ref 3's notice is for another paper");
+      await user.click(screen.getByRole("button", { name: "Ask Claude" }));
+      await user.click(await screen.findByRole("button", { name: "Accept" }));
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole("button", { name: /Conclusion 2 — stable/ })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Ref 3 — stable, pinned/ })).toBeInTheDocument();
+      expect(within(log()).getByText("pin ref3 → 1 by Claude: notice is for another paper")).toBeInTheDocument();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe("PaperView errors", () => {
+  const broken: Graph = { ...demo, overrides: [{ op: "pin", by: "user", node: "ref3", value: 2, reason: "x" }] };
+  const errorAlerts = () => screen.queryAllByRole("alert").filter((a) => /value must be a number/.test(a.textContent ?? ""));
+
+  test("a tower error is shown at page level, once, with or without the card open", async () => {
+    const user = userEvent.setup();
+    const { emit } = liveView();
+    emit({ type: "graph", graph: demo });
+    emit({ type: "graph", graph: broken });
+    expect(errorAlerts()).toHaveLength(1);
+    await user.click(block("ref2"));
+    expect(screen.getByRole("complementary", { name: "Block details" })).toBeInTheDocument();
+    expect(errorAlerts()).toHaveLength(1);
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    expect(errorAlerts()).toHaveLength(1);
+  });
+});
+
+describe("PaperView undo", () => {
+  test("undo is disabled without overrides, and drops the last one", async () => {
+    const user = userEvent.setup();
+    render(<PaperView graph={demo} />);
+    expect(undo()).toBeDisabled();
+    await excludeCon1(user);
+    expect(within(log()).getByText(/^exclude con1 by user/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Conclusion 1 — excluded/ })).toBeInTheDocument();
+    expect(undo()).toBeEnabled();
+    await user.click(undo());
+    expect(within(log()).getByText("No changes yet")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Conclusion 1 — excluded/ })).toBeNull();
+    expect(undo()).toBeDisabled();
+  });
+
+  test("live undo persists the full list after the undo", async () => {
+    const user = userEvent.setup();
+    const persist = vi.fn().mockResolvedValue(undefined);
+    let on: (e: StreamEvent) => void = () => {};
+    const source: PaperSource = {
+      ...createFixtureSource({}),
+      persist,
+      subscribe: (_id, cb) => {
+        on = cb;
+        return () => {};
+      },
+    };
+    render(<PaperView graph={emptyGraph()} live={{ source, paperId: "p_1" }} />);
+    const pinned: Graph = { ...demo, overrides: [{ op: "pin", by: "user", node: "ref3", value: 1, reason: "checked" }] };
+    act(() => on({ type: "graph", graph: pinned }));
+    await excludeCon1(user);
+    await user.click(undo());
+    const [id, action, before] = persist.mock.calls.at(-1)!;
+    expect([id, action]).toEqual(["p_1", { type: "undo" }]);
+    expect((before as Graph).overrides).toHaveLength(2);
+    expect(within(log()).getAllByRole("listitem")).toHaveLength(1);
+  });
+});

@@ -1,12 +1,14 @@
 import { validateGraph, type Graph } from "@jenga/core";
-import { parsePipelineEvent, type PipelineEvent } from "./events";
-import type { TowerAction } from "./towerState";
+import { parsePipelineEvent, type StreamEvent } from "./events";
+import { withoutLastOverride, type TowerAction } from "./towerState";
 
 export interface PaperSource {
   getGraph(id: string): Promise<Graph>;
-  subscribe(id: string, on: (e: PipelineEvent) => void): () => void;
+  /** Delivers server events and client warnings; terminal errors (server `error`, lost connection, invalid final graph) close it. */
+  subscribe(id: string, on: (e: StreamEvent) => void): () => void;
   upload(input: { file?: File; text?: string; doi?: string }): Promise<{ id: string }>;
-  persist(id: string, a: TowerAction): Promise<void>;
+  /** `before` is the graph the action was applied to; an undo needs it to send the list after the undo. */
+  persist(id: string, a: TowerAction, before?: Graph): Promise<void>;
   reportUrl(id: string, format: "md" | "pdf"): string | null;
 }
 
@@ -84,13 +86,13 @@ export function createApiSource(
         try {
           raw = JSON.parse(String(m.data));
         } catch {
-          on({ type: "error", message: "Received an unreadable update from the server" });
+          on({ type: "warning", message: "Received an unreadable update from the server" });
           return;
         }
-        // Malformed node/edge/stage payloads are reported but do not end the stream.
+        // Malformed payloads are counted as warnings; they never fail a stage or end the stream.
         const event = parsePipelineEvent(raw);
         if (!event) {
-          on({ type: "error", message: "Received a malformed event from the pipeline" });
+          on({ type: "warning", message: "Received a malformed event from the pipeline" });
           return;
         }
         if (event.type === "graph") {
@@ -127,17 +129,21 @@ export function createApiSource(
       if (typeof out?.id !== "string") throw new Error("Server did not return a paper id");
       return { id: out.id };
     },
-    async persist(id, a) {
+    async persist(id, a, before) {
       let path: string;
-      let body: unknown;
+      let init: RequestInit;
       if (a.type === "pull" || a.type === "restore") {
         path = "pull";
-        body = { node: a.id, pulled: a.type === "pull" };
+        init = json({ node: a.id, pulled: a.type === "pull" });
       } else if (a.type === "apply") {
         path = "override";
-        body = { ops: a.ops };
+        init = json({ ops: a.ops });
+      } else if (a.type === "undo") {
+        if (!before) throw new Error("Undo needs the graph it was applied to");
+        path = "overrides";
+        init = { ...json({ overrides: withoutLastOverride(before) }), method: "PUT" };
       } else return;
-      const res = await doFetch(`${base}/papers/${enc(id)}/${path}`, json(body));
+      const res = await doFetch(`${base}/papers/${enc(id)}/${path}`, init);
       if (!res.ok) throw await failure(res);
     },
     reportUrl: (id, format) => `${base}/papers/${enc(id)}/report?format=${format}`,

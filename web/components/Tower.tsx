@@ -1,12 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { applyOverrides } from "@jenga/core";
-import { GAP, layoutTower } from "../lib/layout";
+import { layoutTower } from "../lib/layout";
+import { displayName } from "../lib/names";
 import type { TowerState } from "../lib/towerState";
 import Block from "./Block";
-
-const SLAB_H = 28;
 
 export interface TowerProps {
   state: TowerState;
@@ -46,18 +45,29 @@ function hiddenCount(integrity: Record<string, unknown>): number | null {
 
 export default function Tower({ state, selected, highlight = [], onSelect, onPull }: TowerProps) {
   const [hover, setHover] = useState<string | null>(null);
-  const layout = useMemo(() => layoutTower(state.graph), [state.graph]);
-  const nodes = useMemo(() => new Map(state.graph.nodes.map((n) => [n.id, n])), [state.graph]);
-  const edges = useMemo(() => applyOverrides(state.graph).graph.edges, [state.graph]);
-  const pinned = useMemo(() => new Set(Object.keys(applyOverrides(state.graph).pins)), [state.graph]);
+  const [listOpen, setListOpen] = useState(false);
+  const listId = useId();
+  // One applied view (reclassify, exclude, edge ops) drives colours, labels, edges and pins.
+  const applied = useMemo(() => applyOverrides(state.graph), [state.graph]);
+  const nodes = useMemo(() => new Map(applied.graph.nodes.map((n) => [n.id, n])), [applied]);
+  const edges = applied.graph.edges;
+  const pinned = useMemo(() => new Set(Object.keys(applied.pins)), [applied]);
+  const layout = useMemo(
+    () => layoutTower(applied.graph, { results: state.results, pinned }),
+    [applied, state.results, pinned],
+  );
+  const pulledIds = useMemo(() => new Set(state.graph.pulled ?? []), [state.graph]);
   const lit = useMemo(() => (hover ? supportPath(edges, hover) : null), [edges, hover]);
   const marked = useMemo(() => new Set(highlight), [highlight]);
 
   const hidden = hiddenCount(state.graph.integrity);
   const cracked = hidden !== null;
-  const slabY = layout.height + GAP * 2;
-  const height = slabY + SLAB_H;
-  const crack = `M${layout.width * 0.3} ${slabY} l12 ${SLAB_H * 0.4} l-9 ${SLAB_H * 0.25} l14 ${SLAB_H * 0.35} M${layout.width * 0.7} ${slabY} l-10 ${SLAB_H * 0.5} l11 ${SLAB_H * 0.5}`;
+  const slabY = layout.slab.y;
+  const slabH = layout.slab.h;
+  const height = layout.height;
+  const overflow = layout.overflow;
+  const toggleList = () => setListOpen((o) => !o);
+  const crack = `M${layout.width * 0.3} ${slabY} l12 ${slabH * 0.4} l-9 ${slabH * 0.25} l14 ${slabH * 0.35} M${layout.width * 0.7} ${slabY} l-10 ${slabH * 0.5} l11 ${slabH * 0.5}`;
 
   return (
     <div className="tower">
@@ -94,22 +104,57 @@ export default function Tower({ state, selected, highlight = [], onSelect, onPul
               dimmed={lit !== null && !lit.has(box.id)}
               highlighted={marked.has(box.id)}
               pinned={pinned.has(box.id)}
+              pulled={pulledIds.has(box.id)}
               onSelect={onSelect}
               onPull={onPull}
               onHover={setHover}
             />
           );
         })}
-        {layout.overflow && (
-          <text x={layout.overflow.x} y={layout.overflow.y + 26} fontSize={13} fill="#5f6368" className="overflow-chip">
-            {`+${layout.overflow.count} more`}
-          </text>
+        {overflow && (
+          <g
+            role="button"
+            tabIndex={0}
+            aria-label={`+${overflow.count} more`}
+            aria-expanded={listOpen}
+            aria-controls={listOpen ? listId : undefined}
+            className="overflow-chip"
+            onClick={toggleList}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                toggleList();
+              }
+            }}
+          >
+            <rect x={overflow.x} y={overflow.y} width={overflow.w} height={overflow.h} rx={4} fill="#f1f3f4" stroke="#8a8f96" />
+            <text x={overflow.x + overflow.w / 2} y={overflow.y + 27} fontSize={13} fill="#3c4043" textAnchor="middle">
+              {`+${overflow.count} more`}
+            </text>
+          </g>
         )}
         <g data-testid="slab" data-cracked={cracked ? "true" : "false"}>
-          <rect x={0} y={slabY} width={layout.width} height={SLAB_H} rx={3} fill="#c9ccd1" stroke="#8a8f96" />
+          <rect x={0} y={slabY} width={layout.width} height={slabH} rx={3} fill="#c9ccd1" stroke="#8a8f96" />
           {cracked && <path d={crack} fill="none" stroke="#3c4043" strokeWidth={2} strokeLinejoin="bevel" />}
         </g>
       </svg>
+      {overflow && listOpen && (
+        <ul id={listId} className="overflow-list" aria-label="Hidden citations">
+          {overflow.ids.map((id) => (
+            <li key={id}>
+              <button
+                type="button"
+                onClick={() => {
+                  setListOpen(false);
+                  onSelect(id);
+                }}
+              >
+                {`${displayName(nodes.get(id), id)} — ${state.results[id]?.state ?? "unknown"}`}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

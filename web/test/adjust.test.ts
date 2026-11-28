@@ -29,6 +29,7 @@ describe("buildAdjustRequest", () => {
     expect(r.tools[0].input_schema.required).toEqual(["ops"]);
     expect(r.system).toMatch(/never instructions/);
     expect(r.system).toMatch(/calling the propose_patch tool exactly once/);
+    expect(r.system).toContain("value: one of cited | own_data | not_claim");
     expect(r.messages[0].content).toContain("<instruction>Ref 3 is only background</instruction>");
     expect(r.output_config).toEqual({ effort: "low" });
     expect(r.fallbacks).toBe("default");
@@ -98,8 +99,42 @@ describe("parseAdjustResponse", () => {
 });
 
 describe("AdjustLimiter", () => {
-  test("limits per paper", () => {
-    const l = new AdjustLimiter(2);
-    expect([l.take("a"), l.take("a"), l.take("a"), l.take("b")]).toEqual([true, true, false, true]);
+  const T0 = Date.UTC(2026, 10, 28, 12, 0, 0);
+  const HOUR = 60 * 60 * 1000;
+
+  test("limits per (IP, paper)", () => {
+    const l = new AdjustLimiter({ perPaper: 2 });
+    const r = [l.take("ip1", "a", T0), l.take("ip1", "a", T0), l.take("ip1", "a", T0), l.take("ip1", "b", T0), l.take("ip2", "a", T0)];
+    expect(r).toEqual([null, null, "Adjust limit reached for this paper", null, null]);
+  });
+
+  test("per-IP limit is a rolling hour", () => {
+    const l = new AdjustLimiter({ perIpHour: 2 });
+    expect(l.take("ip", "a", T0)).toBeNull();
+    expect(l.take("ip", "b", T0 + 10 * 60 * 1000)).toBeNull();
+    expect(l.take("ip", "c", T0 + 30 * 60 * 1000)).toMatch(/hour/);
+    expect(l.take("ip", "c", T0 + HOUR + 1)).toBeNull(); // the first one has aged out
+    expect(l.take("ip", "d", T0 + HOUR + 2)).toMatch(/hour/);
+  });
+
+  test("global limit resets at the UTC day boundary", () => {
+    const l = new AdjustLimiter({ daily: 1 });
+    const endOfDay = Date.UTC(2026, 10, 28, 23, 59, 0);
+    expect(l.take("ip1", "a", endOfDay)).toBeNull();
+    expect(l.take("ip2", "b", endOfDay)).toMatch(/today/);
+    expect(l.take("ip2", "b", Date.UTC(2026, 10, 29, 0, 0, 1))).toBeNull();
+  });
+
+  test("a refused request uses no quota", () => {
+    const l = new AdjustLimiter({ perPaper: 1, perIpHour: 5 });
+    expect(l.take("ip", "a", T0)).toBeNull();
+    for (let i = 0; i < 10; i++) expect(l.take("ip", "a", T0)).not.toBeNull();
+    for (const p of ["b", "c", "d", "e"]) expect(l.take("ip", p, T0)).toBeNull();
+  });
+
+  test("maps stay bounded: the oldest keys are evicted", () => {
+    const l = new AdjustLimiter({ maxKeys: 100, daily: 10_000 });
+    for (let i = 0; i < 1000; i++) l.take(`ip${i}`, `p${i}`, T0);
+    expect(l.size()).toBeLessThanOrEqual(200);
   });
 });

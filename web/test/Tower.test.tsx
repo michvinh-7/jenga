@@ -1,10 +1,20 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, test, vi } from "vitest";
 import type { Graph } from "@jenga/core";
 import Tower from "../components/Tower";
 import Home from "../app/page";
+import { SLIDE_DOWN } from "../lib/motion";
+import { stateStyle } from "../lib/style";
 import { initTower, useTower } from "../lib/towerState";
-import { demo } from "./fixtures";
+import { big, demo } from "./fixtures";
+
+const SLATE = stateStyle("stable", "own_data").fill;
+/** The block body's fill (the first rect inside the block that has a fill colour). */
+const fill = (id: string) =>
+  Array.from(document.querySelectorAll(`[data-id="${id}"] rect`))
+    .map((r) => r.getAttribute("fill"))
+    .find((f) => f && f !== "none" && !f.startsWith("url("));
 
 function TowerHarness({
   graph,
@@ -102,6 +112,65 @@ describe("Tower", () => {
     expect(screen.getByText("Own data")).toBeTruthy();
   });
 
+  test("reclassify to own data turns the block slate and labels it", () => {
+    const g: Graph = { ...demo, overrides: [{ op: "reclassify", by: "user", node: "claimB", value: "own_data" }] };
+    render(<TowerHarness graph={g} />);
+    expect(fill("claimB")).toBe(SLATE);
+    expect(screen.getByText("Own data")).toBeTruthy();
+  });
+
+  test("reclassify away from own data drops the slate and the label", () => {
+    const g: Graph = {
+      ...demo,
+      nodes: demo.nodes.map((n) => (n.id === "claimB" ? { ...n, kind: "own_data" } : n)),
+      overrides: [{ op: "reclassify", by: "user", node: "claimB", value: "cited" }],
+    };
+    render(<TowerHarness graph={g} />);
+    expect(fill("claimB")).not.toBe(SLATE);
+    expect(screen.queryByText("Own data")).toBeNull();
+  });
+
+  test("a pulled citation's motion wrapper receives the downward slide", () => {
+    render(<TowerHarness graph={{ ...demo, pulled: ["ref2"] }} />);
+    const wrapper = (id: string) => document.querySelector(`[data-id="${id}"] > g`) as SVGGElement;
+    expect(wrapper("ref2").getAttribute("data-slide")).toBe(String(SLIDE_DOWN));
+    expect(wrapper("ref2").style.transform).toContain(`translateY(${SLIDE_DOWN}px)`);
+    expect(wrapper("claimC").getAttribute("data-slide")).toBe("0");
+  });
+
+  test("pulling a citation by double-click slides it", () => {
+    render(<TowerHarness graph={demo} />);
+    const wrapper = () => document.querySelector('[data-id="ref2"] > g') as SVGGElement;
+    expect(wrapper().getAttribute("data-slide")).toBe("0");
+    fireEvent.doubleClick(screen.getByRole("button", { name: /Ref 2/ }));
+    expect(wrapper().getAttribute("data-slide")).toBe(String(SLIDE_DOWN));
+  });
+
+  test("the overflow chip opens a list of hidden citations; choosing one selects it", async () => {
+    const onSelect = vi.fn();
+    render(<TowerHarness graph={big(60, 120, 10)} onSelect={onSelect} />);
+    const chip = screen.getByRole("button", { name: "+36 more" });
+    expect(chip).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("list", { name: "Hidden citations" })).toBeNull();
+    await userEvent.click(chip);
+    expect(chip).toHaveAttribute("aria-expanded", "true");
+    const list = screen.getByRole("list", { name: "Hidden citations" });
+    expect(within(list).getAllByRole("button")).toHaveLength(36);
+    expect(within(list).queryByRole("button", { name: /^r5 —/ })).toBeNull(); // retracted stays in the tower
+    await userEvent.click(within(list).getByRole("button", { name: "r0 — stable" }));
+    expect(onSelect).toHaveBeenCalledWith("r0");
+    expect(screen.queryByRole("list", { name: "Hidden citations" })).toBeNull();
+  });
+
+  test("the overflow chip works from the keyboard", () => {
+    render(<TowerHarness graph={big(60, 120, 10)} />);
+    const chip = screen.getByRole("button", { name: "+36 more" });
+    fireEvent.keyDown(chip, { key: "Enter" });
+    expect(chip).toHaveAttribute("aria-expanded", "true");
+    fireEvent.keyDown(chip, { key: " " });
+    expect(chip).toHaveAttribute("aria-expanded", "false");
+  });
+
   test("clean integrity has no alert; hidden text shows one and a cracked slab", () => {
     const { unmount } = render(<TowerHarness graph={demo} />);
     expect(screen.queryByRole("alert")).toBeNull();
@@ -119,7 +188,7 @@ describe("Home", () => {
     render(await Home());
     expect(screen.getByText("Demo paper")).toBeTruthy();
     expect(screen.getByText("Sample tower (demo)")).toBeTruthy();
-    // 6 blocks + the "Ask Claude" button
-    expect(screen.getAllByRole("button")).toHaveLength(7);
+    // 6 blocks + the "Ask Claude" and "Undo last change" buttons
+    expect(screen.getAllByRole("button")).toHaveLength(8);
   });
 });

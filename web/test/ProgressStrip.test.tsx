@@ -4,7 +4,7 @@ import { expect, test, vi } from "vitest";
 import PaperView from "../components/PaperView";
 import ProgressStrip from "../components/ProgressStrip";
 import UploadForm from "../components/UploadForm";
-import type { PipelineEvent } from "../lib/events";
+import { initialProgress, type StreamEvent } from "../lib/events";
 import { createApiSource, createFixtureSource, LOST, type PaperSource } from "../lib/source";
 import { demo, emptyGraph, mockEvents } from "./fixtures";
 
@@ -20,7 +20,7 @@ test("error event marks the stage failed and keeps the tower", () => {
 });
 
 function liveSource(over: Partial<PaperSource> = {}) {
-  let on: (e: PipelineEvent) => void = () => {};
+  let on: (e: StreamEvent) => void = () => {};
   const unsubscribe = vi.fn();
   const source: PaperSource = {
     ...createFixtureSource({}),
@@ -31,7 +31,7 @@ function liveSource(over: Partial<PaperSource> = {}) {
     reportUrl: (id) => `https://api.test/papers/${id}/report?format=md`,
     ...over,
   };
-  return { source, emit: (e: PipelineEvent) => act(() => on(e)), unsubscribe };
+  return { source, emit: (e: StreamEvent) => act(() => on(e)), unsubscribe };
 }
 
 test("dropped stream shows a reconnect message and keeps the partial tower", () => {
@@ -55,7 +55,7 @@ test("live view links the report, unsubscribes on unmount, and surfaces persist 
   emit({ type: "graph", graph: demo });
   await userEvent.click(document.querySelector("svg g[data-id='ref2']")!);
   await userEvent.click(await screen.findByRole("button", { name: /pull/i }));
-  expect(persist).toHaveBeenCalledWith("p_1", { type: "pull", id: "ref2" });
+  expect(persist).toHaveBeenCalledWith("p_1", { type: "pull", id: "ref2" }, expect.objectContaining({ nodes: demo.nodes }));
   expect(await screen.findByText("Couldn't save change: offline")).toBeInTheDocument();
   unmount();
   expect(unsubscribe).toHaveBeenCalled();
@@ -93,12 +93,46 @@ test("server error then stream end keeps the server message and only that stage 
   expect(screen.getByText(/resolve/i).closest("li")).toHaveAttribute("data-status", "failed");
 });
 
-test("malformed event leaves the page rendered with an error", () => {
+test("malformed event is a warning: the page renders, no stage fails, no alert", () => {
   const { live, send } = apiLive();
   render(<PaperView graph={emptyGraph()} live={live} />);
+  send({ type: "stage", stage: "extract", status: "start" });
   send({ type: "node" });
-  expect(screen.getByRole("alert")).toHaveTextContent("malformed event");
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.getByText("1 pipeline update couldn't be read")).toBeInTheDocument();
+  expect(document.querySelectorAll("li[data-status='failed']")).toHaveLength(0);
   expect(screen.getByText("Override log")).toBeInTheDocument();
+});
+
+test("warnings don't mask the run: done and the final graph still finish every stage", () => {
+  const { live, send } = apiLive();
+  render(<PaperView graph={emptyGraph()} live={live} />);
+  send({ type: "stage", stage: "parse", status: "start" });
+  send({ type: "node" }); // malformed
+  send({ type: "edge", edge: { from: "ref2", to: "claimB", role: "central", verdict: "supported" } }); // before its nodes: dropped
+  send({ type: "stage", stage: "parse", status: "done" });
+  send({ type: "graph", graph: demo });
+  expect(screen.getByText("2 pipeline updates couldn't be read")).toBeInTheDocument();
+  expect(document.querySelectorAll("li[data-status='done']")).toHaveLength(6);
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(blockCount()).toBe(demo.nodes.length);
+});
+
+test("a server error after a malformed event is shown", () => {
+  const { live, send } = apiLive();
+  render(<PaperView graph={emptyGraph()} live={live} />);
+  send({ type: "stage", stage: "extract", status: "start" });
+  send({ type: "node" });
+  send({ type: "stage", stage: "extract", status: "done" });
+  send({ type: "error", stage: "resolve", message: "Crossref timed out" });
+  expect(screen.getByRole("alert")).toHaveTextContent("Crossref timed out");
+  expect(screen.getByText(/^extract$/i).closest("li")).toHaveAttribute("data-status", "done");
+  expect(screen.getByText(/resolve/i).closest("li")).toHaveAttribute("data-status", "failed");
+});
+
+test("strip shows no warning line without warnings", () => {
+  render(<ProgressStrip stages={initialProgress().stages} error={null} warnings={0} />);
+  expect(screen.queryByText(/couldn't be read/)).toBeNull();
 });
 
 test("invalid final graph shows an error, fails score, and keeps the partial tower", () => {

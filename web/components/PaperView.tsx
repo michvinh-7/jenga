@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { applyOverrides, type Graph } from "@jenga/core";
 import { useTower } from "../lib/towerState";
 import { useLiveStream, usePersist, type Live } from "../lib/useLivePaper";
@@ -17,38 +17,54 @@ export default function PaperView({ graph, live }: { graph: Graph; live?: Live }
   const reportHref = live?.source.reportUrl(live.paperId, "md") ?? null;
   const [selected, setSelected] = useState<string | null>(null);
   const [highlight, setHighlight] = useState<string[]>([]);
+  const logHeading = useId();
+  const overrides = tower.graph.overrides ?? [];
+  const cardOpen = selected !== null && applyOverrides(tower.graph).graph.nodes.some((n) => n.id === selected);
   return (
     <div className="paper-view">
-      {live && <ProgressStrip stages={progress.stages} error={progress.error} />}
-      {saveError && <p role="alert">{saveError}</p>}
-      {reportHref && <a href={reportHref}>Download report (Markdown)</a>}
-      <Tower
-        state={tower}
-        selected={selected}
-        highlight={highlight}
-        onSelect={setSelected}
-        onPull={(id) => tower.dispatch({ type: "pull", id })}
-      />
-      {selected && applyOverrides(tower.graph).graph.nodes.some((n) => n.id === selected) && (
-        <BlockCard
-          state={tower}
-          id={selected}
-          sinking={tower.sinking(selected)}
-          onPull={(id) => tower.dispatch({ type: "pull", id })}
-          onRestore={(id) => tower.dispatch({ type: "restore", id })}
-          onClose={() => setSelected(null)}
-          onApply={(ops) => tower.dispatch({ type: "apply", ops })}
-        />
+      {live && (
+        <ProgressStrip stages={progress.stages} error={progress.error} warnings={progress.warnings + tower.dropped} />
       )}
+      {saveError && <p role="alert">{saveError}</p>}
+      {/* The open card shows the same error itself; show it here only when no card is open. */}
+      {tower.error && !cardOpen && <p role="alert">{tower.error}</p>}
+      {reportHref && (
+        <p>
+          <a href={reportHref}>Download report (Markdown)</a>
+        </p>
+      )}
+      <div className="paper-main">
+        <Tower
+          state={tower}
+          selected={selected}
+          highlight={highlight}
+          onSelect={setSelected}
+          onPull={(id) => tower.dispatch({ type: "pull", id })}
+        />
+        {cardOpen && (
+          <BlockCard
+            state={tower}
+            id={selected}
+            sinking={tower.sinking(selected)}
+            onPull={(id) => tower.dispatch({ type: "pull", id })}
+            onRestore={(id) => tower.dispatch({ type: "restore", id })}
+            onClose={() => setSelected(null)}
+            onApply={(ops) => tower.dispatch({ type: "apply", ops })}
+          />
+        )}
+      </div>
       <AdjustPanel
         state={tower}
         paperId={live?.paperId ?? String(tower.graph.paper.id)}
         onAccept={(ops) => tower.dispatch({ type: "apply", ops })}
         onPreview={(changed) => setHighlight(changed ?? [])}
       />
-      <section>
-        <h2>Override log</h2>
-        <OverrideLog overrides={tower.graph.overrides ?? []} />
+      <section aria-labelledby={logHeading}>
+        <h2 id={logHeading}>Override log</h2>
+        <OverrideLog overrides={overrides} />
+        <button type="button" disabled={overrides.length === 0} onClick={() => tower.dispatch({ type: "undo" })}>
+          Undo last change
+        </button>
       </section>
     </div>
   );
