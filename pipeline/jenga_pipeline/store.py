@@ -78,14 +78,34 @@ class PaperRow:
     grade_model: str | None
 
 
+def normalize_database_url(url: str) -> str:
+    """postgres:// and postgresql:// (what Supabase hands out) -> the psycopg 3 driver; others untouched."""
+    for prefix in ("postgres://", "postgresql://"):
+        if url.startswith(prefix):
+            return "postgresql+psycopg://" + url[len(prefix):]
+    return url
+
+
+def engine_kwargs(url: str) -> dict:
+    kwargs: dict = {}
+    parsed = make_url(url)
+    backend = parsed.get_backend_name()
+    if backend == "sqlite":
+        kwargs["connect_args"] = {"check_same_thread": False}
+        if parsed.database in (None, "", ":memory:"):
+            kwargs["poolclass"] = StaticPool
+    elif backend == "postgresql":
+        # Supabase's pooled connection is pgbouncer in transaction mode, which breaks
+        # server-side prepared statements; pre-ping survives connections the pooler dropped.
+        kwargs["pool_pre_ping"] = True
+        kwargs["connect_args"] = {"prepare_threshold": None}
+    return kwargs
+
+
 class Store:
     def __init__(self, url: str):
-        kwargs: dict = {}
-        parsed = make_url(url)
-        if parsed.get_backend_name() == "sqlite":
-            kwargs["connect_args"] = {"check_same_thread": False}
-            if parsed.database in (None, "", ":memory:"):
-                kwargs["poolclass"] = StaticPool
+        url = normalize_database_url(url)
+        kwargs = engine_kwargs(url)
         # StaticPool shares one connection, so serialise access to it.
         self._lock = threading.RLock() if "poolclass" in kwargs else nullcontext()
         self.engine = create_engine(url, **kwargs)

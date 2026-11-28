@@ -8,6 +8,8 @@ Jenga (a working name; "Jenga" is a trademark, used here only as a pitch metapho
 - `core-ts/` - `@jenga/core`, the TypeScript port of the stability engine (vitest).
 - `contract/` - `graph.schema.json` (generated from `core/`) and `events.md` (pipeline event stream).
 - `fixtures/towers/` - shared test towers used by both engines.
+- `pipeline/` - Python `jenga_pipeline`: FastAPI service that builds the graph from a PDF, text or DOI and streams it to the web app (pytest, Dockerfile, [`README`](pipeline/README.md)).
+- `render.yaml` - Render blueprint for the pipeline service.
 - `web/` - Next.js app: demo tower, block cards, overrides, "Ask Claude" adjust, live mode.
 - `docs/superpowers/` - design spec and implementation plans.
 
@@ -23,6 +25,13 @@ pytest
 python -m jenga_core.schema > ../contract/graph.schema.json
 ```
 
+Pipeline (Python 3.12), from the repo root:
+
+```sh
+pip install -e core -e "pipeline[dev]"
+cd pipeline && pytest -q
+```
+
 core-ts and web (Node 22), from the repo root:
 
 ```sh
@@ -33,7 +42,7 @@ npm test -w web
 
 ## Deploy
 
-See [`web/README.md`](web/README.md).
+Web on Vercel: [`web/README.md`](web/README.md). Pipeline on Render (from `render.yaml`) with Supabase Postgres: [`pipeline/README.md`](pipeline/README.md).
 
 ## Docs
 

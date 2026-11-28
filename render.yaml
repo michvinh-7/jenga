@@ -1,0 +1,36 @@
+services:
+  - type: web
+    name: jenga-pipeline
+    runtime: docker
+    dockerfilePath: ./pipeline/Dockerfile
+    dockerContext: .
+    healthCheckPath: /healthz
+    # One instance only: run locks, the event bus and run slots are in process memory.
+    numInstances: 1
+    # The free plan spins down when idle, which kills in-flight runs and cold-starts the next
+    # request. Which plan to pay for is the owner's cost decision.
+    plan: starter
+    envVars:
+      # Secrets and per-deployment values: set in the Render dashboard.
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: DATABASE_URL # Supabase pooled connection string
+        sync: false
+      - key: ALLOWED_ORIGINS # exact Vercel origin(s), comma-separated
+        sync: false
+      - key: CONTACT_EMAIL
+        sync: false
+      - key: EXTRACT_MODEL
+        value: claude-sonnet-5-5
+      - key: GRADE_MODEL_PUBLIC
+        value: claude-sonnet-5-5
+      - key: GRADE_MODEL_DEMO
+        value: claude-opus-5-5
+      - key: DAILY_SPEND_CAP_USD
+        value: "10"
+      - key: RETENTION_DAYS
+        value: "7"
+      - key: TRUSTED_PROXY_HOPS
+        value: "1"
+      - key: UPLOAD_DIR
+        value: /tmp/uploads

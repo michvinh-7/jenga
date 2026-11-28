@@ -27,6 +27,11 @@ jobs:
       - run: pip install "pydantic==2.13.5" -e core -e "pipeline[dev]"
       - run: pytest -q
         working-directory: pipeline
+  pipeline-image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f pipeline/Dockerfile .
   typescript:
     runs-on: ubuntu-latest
     steps:
