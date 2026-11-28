@@ -1,0 +1,134 @@
+import json
+import threading
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+
+import pytest
+from jenga_core.schema import Graph
+from sqlalchemy import insert, update
+
+from jenga_pipeline.config import Settings, get_settings
+from jenga_pipeline.store import Store, papers
+
+MOCK = Path(__file__).resolve().parents[2] / "fixtures" / "towers" / "mock_tower.json"
+
+
+@pytest.fixture
+def graph() -> Graph:
+    return Graph.model_validate(json.loads(MOCK.read_text())["graph"])
+
+
+@pytest.fixture(params=["memory", "file"])
+def store(request, tmp_path) -> Store:
+    url = "sqlite:///:memory:" if request.param == "memory" else f"sqlite:///{tmp_path / 't.db'}"
+    return Store(url)
+
+
+def now():
+    return datetime.now(timezone.utc)
+
+
+def test_round_trip(store, graph):
+    pid = store.create_paper("text", "hello", "1.1.1.1", "m")
+    assert pid.startswith("p_") and len(pid) == 14
+    row = store.get_paper(pid)
+    assert row.status == "queued" and row.graph is None and row.grade_model == "m"
+    store.set_status(pid, "running")
+    assert store.get_paper(pid).status == "running"
+    store.save_graph(pid, graph)
+    assert store.get_paper(pid).graph == graph
+
+
+def test_get_missing(store):
+    assert store.get_paper("nope") is None
+
+
+def test_fail(store):
+    pid = store.create_paper("pdf", "a.pdf", None, "m")
+    store.fail(pid, "extract", "boom")
+    row = store.get_paper(pid)
+    assert (row.status, row.error_stage, row.error_message) == ("failed", "extract", "boom")
+
+
+def test_cache(store):
+    assert store.cache_get("doi", "x") is None
+    store.cache_put("doi", "x", {"a": 1})
+    assert store.cache_get("doi", "x") == {"a": 1}
+    store.cache_put("doi", "x", {"a": 2})
+    assert store.cache_get("doi", "x") == {"a": 2}
+    assert store.cache_get("other", "x") is None
+
+
+def test_spend(store):
+    d = date(2026, 11, 28)
+    assert store.spend_on(d) == 0.0
+    store.add_spend(d, 1.5)
+    store.add_spend(d, 0.25)
+    store.add_spend(date(2026, 11, 29), 3)
+    assert store.spend_on(d) == pytest.approx(1.75)
+    assert store.spend_on(date(2026, 11, 29)) == 3
+
+
+def test_count_recent_papers(store):
+    store.create_paper("text", "a", "1.1.1.1", "m")
+    store.create_paper("text", "b", "1.1.1.1", "m")
+    store.create_paper("text", "c", "2.2.2.2", "m")
+    assert store.count_recent_papers("1.1.1.1", now() - timedelta(hours=1)) == 2
+    assert store.count_recent_papers("1.1.1.1", now() + timedelta(hours=1)) == 0
+    assert store.count_recent_papers("3.3.3.3", now() - timedelta(hours=1)) == 0
+
+
+def _age(store, pid, days):
+    with store.engine.begin() as c:
+        c.execute(update(papers).where(papers.c.id == pid).values(
+            created_at=(now() - timedelta(days=days)).replace(tzinfo=None)))
+
+
+def test_delete_older_than(store):
+    old = store.create_paper("text", "old", "1.1.1.1", "m")
+    new = store.create_paper("text", "new", "1.1.1.1", "m")
+    _age(store, old, 10)
+    assert store.delete_older_than(now() - timedelta(days=7)) == [old]
+    assert store.get_paper(old) is None and store.get_paper(new) is not None
+
+
+def test_demo_paper_survives_cleanup(store):
+    with store.engine.begin() as c:
+        c.execute(insert(papers).values(
+            id="demo", status="done", source_kind="text", source_ref="demo",
+            created_at=datetime(2020, 1, 1)))
+    assert store.delete_older_than(now()) == []
+    assert store.get_paper("demo") is not None
+
+
+def test_thread_safety(store):
+    errors = []
+
+    def work():
+        try:
+            for _ in range(10):
+                pid = store.create_paper("text", "x", "9.9.9.9", "m")
+                store.set_status(pid, "running")
+                assert store.get_paper(pid).status == "running"
+        except Exception as e:  # pragma: no cover
+            errors.append(e)
+
+    ts = [threading.Thread(target=work) for _ in range(4)]
+    [t.start() for t in ts]
+    [t.join() for t in ts]
+    assert not errors
+    assert store.count_recent_papers("9.9.9.9", now() - timedelta(hours=1)) == 40
+
+
+def test_settings_defaults(monkeypatch):
+    for k in ["DATABASE_URL", "ANTHROPIC_API_KEY", "ALLOWED_ORIGINS", "RETENTION_DAYS", "CONTACT_EMAIL"]:
+        monkeypatch.delenv(k, raising=False)
+    s = Settings()
+    assert s.database_url == "sqlite:///./jenga.db" and s.anthropic_api_key is None
+    assert s.allowed_origins == ["http://localhost:3000"] and s.retention_days == 7
+    monkeypatch.setenv("ALLOWED_ORIGINS", "http://a.com, http://b.com")
+    assert Settings().allowed_origins == ["http://a.com", "http://b.com"]
+
+
+def test_get_settings_cached():
+    assert get_settings() is get_settings()

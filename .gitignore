@@ -5,3 +5,6 @@ core-ts/node_modules/
 node_modules/
 web/.next/
 *.tsbuildinfo
+pipeline/*.db
+pipeline/uploads/
+.env

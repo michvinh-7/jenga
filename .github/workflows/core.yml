@@ -17,6 +17,16 @@ jobs:
           python -m jenga_core.schema > ../contract/graph.schema.json
           git diff --exit-code -- ../contract/graph.schema.json
         working-directory: core
+  pipeline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install "pydantic==2.13.5" -e core -e "pipeline[dev]"
+      - run: pytest -q
+        working-directory: pipeline
   typescript:
     runs-on: ubuntu-latest
     steps:

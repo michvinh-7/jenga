@@ -1,0 +1,171 @@
+"""SQLAlchemy Core store for papers, cache and spend.
+
+Timestamps are naive UTC: callers may pass aware or naive datetimes; aware
+ones are converted to UTC, naive ones are assumed to already be UTC.
+Every call opens its own short transaction, so the store is thread-safe.
+"""
+
+from __future__ import annotations
+
+import json
+import secrets
+import threading
+from contextlib import contextmanager, nullcontext
+from dataclasses import dataclass
+from datetime import date, datetime, timezone
+
+from jenga_core.schema import Graph
+from sqlalchemy import (
+    Column, Date, DateTime, Float, MetaData, String, Table, Text,
+    create_engine, delete, func, insert, select, update,
+)
+from sqlalchemy.engine import make_url
+from sqlalchemy.pool import StaticPool
+
+DEMO_ID = "demo"  # never removed by retention cleanup
+
+metadata = MetaData()
+
+papers = Table(
+    "papers", metadata,
+    Column("id", String, primary_key=True),
+    Column("status", String, nullable=False),
+    Column("source_kind", String, nullable=False),
+    Column("source_ref", String, nullable=False),
+    Column("client_ip", String),
+    Column("created_at", DateTime, nullable=False),
+    Column("graph_json", Text),
+    Column("error_stage", String),
+    Column("error_message", Text),
+    Column("grade_model", String),
+)
+cache = Table(
+    "cache", metadata,
+    Column("kind", String, primary_key=True),
+    Column("key", String, primary_key=True),
+    Column("value_json", Text, nullable=False),
+    Column("created_at", DateTime, nullable=False),
+)
+spend = Table(
+    "spend", metadata,
+    Column("day", Date, primary_key=True),
+    Column("usd", Float, nullable=False),
+)
+
+
+def _utc(dt: datetime) -> datetime:
+    if dt.tzinfo is not None:
+        dt = dt.astimezone(timezone.utc).replace(tzinfo=None)
+    return dt
+
+
+def _now() -> datetime:
+    return _utc(datetime.now(timezone.utc))
+
+
+@dataclass
+class PaperRow:
+    id: str
+    status: str
+    source_kind: str
+    source_ref: str
+    client_ip: str | None
+    created_at: datetime
+    graph: Graph | None
+    error_stage: str | None
+    error_message: str | None
+    grade_model: str | None
+
+
+class Store:
+    def __init__(self, url: str):
+        kwargs: dict = {}
+        parsed = make_url(url)
+        if parsed.get_backend_name() == "sqlite":
+            kwargs["connect_args"] = {"check_same_thread": False}
+            if parsed.database in (None, "", ":memory:"):
+                kwargs["poolclass"] = StaticPool
+        # StaticPool shares one connection, so serialise access to it.
+        self._lock = threading.RLock() if "poolclass" in kwargs else nullcontext()
+        self.engine = create_engine(url, **kwargs)
+        metadata.create_all(self.engine)
+
+    @contextmanager
+    def _begin(self):
+        with self._lock, self.engine.begin() as c:
+            yield c
+
+    @contextmanager
+    def _connect(self):
+        with self._lock, self.engine.connect() as c:
+            yield c
+
+    def create_paper(self, source_kind: str, source_ref: str, client_ip: str | None, grade_model: str) -> str:
+        pid = "p_" + secrets.token_urlsafe(9)  # 9 bytes -> 12 url-safe chars
+        with self._begin() as c:
+            c.execute(insert(papers).values(
+                id=pid, status="queued", source_kind=source_kind, source_ref=source_ref,
+                client_ip=client_ip, created_at=_now(), grade_model=grade_model,
+            ))
+        return pid
+
+    def get_paper(self, paper_id: str) -> PaperRow | None:
+        with self._connect() as c:
+            r = c.execute(select(papers).where(papers.c.id == paper_id)).mappings().first()
+        if r is None:
+            return None
+        graph = Graph.model_validate_json(r["graph_json"]) if r["graph_json"] else None
+        return PaperRow(
+            id=r["id"], status=r["status"], source_kind=r["source_kind"], source_ref=r["source_ref"],
+            client_ip=r["client_ip"], created_at=r["created_at"], graph=graph,
+            error_stage=r["error_stage"], error_message=r["error_message"], grade_model=r["grade_model"],
+        )
+
+    def _update(self, paper_id: str, **values) -> None:
+        with self._begin() as c:
+            c.execute(update(papers).where(papers.c.id == paper_id).values(**values))
+
+    def set_status(self, paper_id: str, status: str) -> None:
+        self._update(paper_id, status=status)
+
+    def save_graph(self, paper_id: str, graph: Graph) -> None:
+        self._update(paper_id, graph_json=graph.model_dump_json(by_alias=True))
+
+    def fail(self, paper_id: str, stage: str, message: str) -> None:
+        self._update(paper_id, status="failed", error_stage=stage, error_message=message)
+
+    def cache_get(self, kind: str, key: str) -> dict | None:
+        with self._connect() as c:
+            v = c.execute(select(cache.c.value_json).where(cache.c.kind == kind, cache.c.key == key)).scalar()
+        return None if v is None else json.loads(v)
+
+    def cache_put(self, kind: str, key: str, value: dict) -> None:
+        with self._begin() as c:
+            c.execute(delete(cache).where(cache.c.kind == kind, cache.c.key == key))
+            c.execute(insert(cache).values(kind=kind, key=key, value_json=json.dumps(value), created_at=_now()))
+
+    def add_spend(self, day: date, usd: float) -> None:
+        with self._begin() as c:
+            n = c.execute(update(spend).where(spend.c.day == day).values(usd=spend.c.usd + usd)).rowcount
+            if not n:
+                c.execute(insert(spend).values(day=day, usd=usd))
+
+    def spend_on(self, day: date) -> float:
+        with self._connect() as c:
+            v = c.execute(select(spend.c.usd).where(spend.c.day == day)).scalar()
+        return float(v or 0.0)
+
+    def count_recent_papers(self, ip: str, since: datetime) -> int:
+        with self._connect() as c:
+            return c.execute(
+                select(func.count()).select_from(papers)
+                .where(papers.c.client_ip == ip, papers.c.created_at >= _utc(since))
+            ).scalar_one()
+
+    def delete_older_than(self, cutoff: datetime) -> list[str]:
+        cond = (papers.c.created_at < _utc(cutoff)) & (papers.c.id != DEMO_ID)
+        with self._begin() as c:
+            ids = list(c.execute(select(papers.c.id).where(cond)).scalars())
+            if ids:
+                c.execute(delete(papers).where(papers.c.id.in_(ids)))
+        return ids
