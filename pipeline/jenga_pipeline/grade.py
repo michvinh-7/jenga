@@ -82,26 +82,40 @@ def _strip_control(s: str) -> str:
     return _CONTROL.sub("", s)
 
 
+def _clean(s: str) -> str:
+    """Replace lone surrogates, which cannot be encoded into the request."""
+    return s.encode("utf-8", "replace").decode("utf-8")
+
+
 def _norm(s: str) -> str:
     return _WS.sub(" ", _CONTROL.sub("", unicodedata.normalize("NFKC", s))).strip()
 
 
+_ENTITY = re.compile(r"(?i)&lt;(\s*/?\s*(?:claim|source)\b)")
+
+
 def _check(fragments: list[str], text: str) -> tuple[str | None, list[str]]:
-    """(problem, verified fragments) for one candidate source text."""
+    """(problem, kept fragments) against one normalised candidate text.
+
+    Every fragment with any letter or digit must appear verbatim, in order (a short
+    fragment such as "no" must not be droppable); at least one must be long enough.
+    """
     pos = 0
     total = 0
+    longest = 0
     kept: list[str] = []
     for raw in fragments:
         frag = _norm(raw)
-        if len(frag) < MIN_FRAGMENT:
+        if not any(c.isalnum() for c in frag):
             continue
         i = text.find(frag, pos)
         if i < 0:
             return "Quote not found in source", []
         pos = i + len(frag)
         total += len(frag)
+        longest = max(longest, len(frag))
         kept.append(_WS.sub(" ", raw).strip())
-    if not kept:
+    if longest < MIN_FRAGMENT:
         return "Quote not found in source", []
     if total < MIN_TOTAL:
         return "Quote too short", []
@@ -109,18 +123,25 @@ def _check(fragments: list[str], text: str) -> tuple[str | None, list[str]]:
 
 
 def _verify(quote: str, abstract: str) -> tuple[str | None, str | None]:
-    """(problem, verified quote). The quote holds only verified fragments.
+    """(problem, quote to store). The stored quote is verbatim from the raw abstract.
 
-    Checked against the abstract and against its tag-escaped form (what the model saw).
+    The model saw the tag-escaped abstract, so a quote may match only that form; its
+    entities are then turned back into the real tags and re-verified against the raw text.
     """
     fragments = _GAP.split(_strip_control(quote))
-    problems = []
-    for candidate in (abstract, escape_tags(abstract, "claim", "source")):
-        problem, kept = _check(fragments, _norm(candidate))
-        if problem is None:
-            return None, " … ".join(kept)[:MAX_QUOTE]
-        problems.append(problem)
-    return ("Quote too short" if "Quote too short" in problems else problems[0]), None
+    raw_text = _norm(abstract)
+    problem, kept = _check(fragments, raw_text)
+    problems = [problem]
+    if problem is not None:
+        problem2, kept2 = _check(fragments, _norm(escape_tags(abstract, "claim", "source")))
+        problems.append(problem2)
+        if problem2 is None:
+            problem, kept = _check([_ENTITY.sub(r"<\1", f) for f in kept2], raw_text)
+            problems.append(problem)
+    if problem is None:
+        return None, " \u2026 ".join(kept)[:MAX_QUOTE]
+    return ("Quote not found in source" if "Quote not found in source" in problems
+            else "Quote too short"), None
 
 
 def _to_dict(g: GradeResult) -> dict:
@@ -151,7 +172,7 @@ async def grade_edge(
 
     doi = resolved.doi or resolved.ref_id
     key = hashlib.sha256(
-        json.dumps([model, claim_text, doi], ensure_ascii=False, separators=(",", ":")).encode()
+        json.dumps([model, claim_text, doi], ensure_ascii=True, separators=(",", ":")).encode()
     ).hexdigest()
     try:
         hit = _from_dict(store.cache_get("grade", key))
@@ -161,9 +182,9 @@ async def grade_edge(
     if hit is not None:
         return hit
 
-    abstract = abstract[:MAX_ABSTRACT]
+    abstract = _clean(abstract)[:MAX_ABSTRACT]
     user = (
-        f"<claim>\n{escape_tags(claim_text[:MAX_CLAIM], 'claim', 'source')}\n</claim>\n\n"
+        f"<claim>\n{escape_tags(_clean(claim_text)[:MAX_CLAIM], 'claim', 'source')}\n</claim>\n\n"
         f"<source>\n{escape_tags(abstract, 'claim', 'source')}\n</source>"
     )
     try:

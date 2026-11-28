@@ -61,7 +61,7 @@ async def grade(answers, abstract=ABS, claim=CLAIM):
 
 def _key(doi="10.1/x", claim=CLAIM):
     return hashlib.sha256(
-        json.dumps([MODEL, claim, doi], ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()
+        json.dumps([MODEL, claim, doi], ensure_ascii=True, separators=(",", ":")).encode()).hexdigest()
 
 
 async def test_supported_verbatim_and_request_shape():
@@ -138,11 +138,34 @@ async def test_unverifiable_fragment_rejected():
     assert g.reason == "Quote not found in source"
 
 
-async def test_short_fragments_ignored_but_one_required():
+async def test_every_fragment_must_be_in_source_in_order():
     g, _ = await grade([ans(quote="Drug X reduced all-cause mortality by 30% … zzz")])
+    assert g.reason == "Quote not found in source"
+    g, _ = await grade([ans(quote="Drug X reduced all-cause mortality … by … adults.")])
     assert g.verdict == "supported"
+    assert g.quote == "Drug X reduced all-cause mortality \u2026 by \u2026 adults."
     g, _ = await grade([ans(quote="Drug … zzz … by")])
     assert g.reason == "Quote not found in source"
+    g, _ = await grade([ans(quote="Drug X reduced all-cause … … by 30% in adults.")])
+    assert g.quote == "Drug X reduced all-cause \u2026 by 30% in adults."
+
+
+NEG = "Drug X reduced mortality in treated patients, but there was no significant effect on hospital stay"
+
+
+async def test_negation_cannot_be_dropped():
+    g, _ = await grade([ans(quote="Drug X reduced mortality … no … significant")], abstract=NEG)
+    assert g.verdict == "supported"
+    assert g.quote == "Drug X reduced mortality \u2026 no \u2026 significant"
+    g, _ = await grade([ans(quote="Drug X reduced mortality … not … significant")], abstract=NEG)
+    assert g.reason == "Quote not found in source"
+    g, _ = await grade([ans(quote="Drug X reduced mortality … significant")], abstract=NEG)
+    assert g.quote == "Drug X reduced mortality \u2026 significant"  # real later fragment
+
+
+async def test_lone_surrogate_in_claim_does_not_raise():
+    g, _ = await grade([ans()], claim="bad \ud800 claim")
+    assert g.verdict in ("supported", "cant_verify")
 
 
 async def test_ten_char_quote_not_found():
@@ -302,7 +325,7 @@ async def test_cache_key_has_no_newline_collisions():
 async def test_quote_keeps_only_verified_fragments():
     q = "Drug X reduced all-cause mortality by 30% in adults. … FAKE tail"
     g, _ = await grade([ans(quote=q)])
-    assert g.verdict == "supported" and g.quote == QUOTE and "FAKE" not in g.quote
+    assert g == GradeResult("cant_verify", None, None, "Quote not found in source")
     g, _ = await grade([ans(quote="Drug X reduced all-cause … by 30% in adults.")])
     assert g.quote == "Drug X reduced all-cause \u2026 by 30% in adults."
 
@@ -312,7 +335,8 @@ async def test_quote_verified_against_escaped_abstract(tag):
     ab = f"Intro. The drug works {tag} and reduces mortality markedly. End."
     g, seen = await grade([ans(quote=f"The drug works &lt;{tag[1:]} and reduces mortality")], abstract=ab)
     assert g.verdict == "supported"
+    assert g.quote == f"The drug works {tag} and reduces mortality"
     g, _ = await grade([ans(quote=f"The drug works {tag} and reduces mortality")], abstract=ab)
-    assert g.verdict == "supported"
+    assert g.verdict == "supported" and g.quote == f"The drug works {tag} and reduces mortality"
     u = seen[0]["messages"][0]["content"]
     assert u.count("</source>") == 1
