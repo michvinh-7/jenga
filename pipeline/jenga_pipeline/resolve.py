@@ -13,7 +13,7 @@ import unicodedata
 from dataclasses import asdict, dataclass
 from difflib import SequenceMatcher
 from typing import Literal
-from urllib.parse import quote
+from urllib.parse import quote, unquote, unquote
 
 import httpx
 
@@ -47,10 +47,27 @@ class Resolved:
 
 # ---- small helpers -------------------------------------------------------
 
-def normalise_doi(doi: str) -> str:
-    d = doi.strip()
+_DOI_RE = re.compile(r"^10\.\d{4,9}/\S+$")
+
+
+_DOI_RE = re.compile(r"^10\.\d{4,9}/\S+$")
+
+
+def normalise_doi(doi: str) -> str | None:
+    """Return a clean DOI or None when the string cannot be a DOI."""
+    d = doi.strip().strip("\"'<>,; \t\n").strip()
     d = re.sub(r"^(?:https?://(?:dx\.)?doi\.org/|doi:\s*)", "", d, flags=re.I)
-    return d.strip().rstrip(".,;)").strip()
+    d = unquote(d)
+    d = re.split(r"[?#]", d, maxsplit=1)[0]
+    d = re.sub(r"\s+", "", d)
+    while d:
+        if d[-1] in ".,;":
+            d = d[:-1]
+        elif d[-1] == ")" and d.count(")") > d.count("("):
+            d = d[:-1]
+        else:
+            break
+    return d if _DOI_RE.match(d) else None
 
 
 def _quote(doi: str) -> str:
@@ -114,9 +131,11 @@ def _label(ref: RefInput, surname: str | None, year: int | None) -> str:
 def _from_openalex(ref: RefInput, w: dict, doi_hint: str | None = None) -> Resolved:
     year = _year(w.get("publication_year"))
     auth = w.get("authorships")
-    first = auth[0].get("author", {}).get("display_name") if isinstance(auth, list) and auth and isinstance(auth[0], dict) else None
+    a0 = auth[0] if isinstance(auth, list) and auth else None
+    author = a0.get("author") if isinstance(a0, dict) else None
+    first = author.get("display_name") if isinstance(author, dict) else None
     doi = w.get("doi")
-    doi = normalise_doi(doi) if isinstance(doi, str) and doi else doi_hint
+    doi = (normalise_doi(doi) if isinstance(doi, str) else None) or doi_hint
     ret = w.get("is_retracted")
     return Resolved(
         ref_id=ref.id, found="found", doi=doi.lower() if doi else None,
@@ -136,9 +155,10 @@ def _from_crossref(ref: RefInput, m: dict, doi_hint: str | None = None) -> Resol
     except (KeyError, IndexError, TypeError):
         pass
     authors = m.get("author")
-    fam = authors[0].get("family") if isinstance(authors, list) and authors and isinstance(authors[0], dict) else None
+    a0 = authors[0] if isinstance(authors, list) and authors else None
+    fam = a0.get("family") if isinstance(a0, dict) else None
     doi = m.get("DOI")
-    doi = normalise_doi(doi) if isinstance(doi, str) and doi else doi_hint
+    doi = (normalise_doi(doi) if isinstance(doi, str) else None) or doi_hint
     return Resolved(
         ref_id=ref.id, found="found", doi=doi.lower() if doi else None,
         title=_clean(title, MAX_TITLE), year=year, abstract=_jats_abstract(m.get("abstract")),
@@ -153,21 +173,39 @@ def _plain(ref: RefInput, found: str, doi: str | None = None) -> Resolved:
 
 # ---- lookups -------------------------------------------------------------
 # Each returns (Resolved, cacheable). cacheable is False when an UpstreamError
-# influenced the verdict, so transient failures are retried on the next run.
+# or an unexpected response shape influenced the verdict, so transient failures
+# are retried on the next run. Shape surprises are raised as UpstreamError.
+
+def _oa_work(w: dict | None) -> dict | None:
+    if w is None:
+        return None
+    if not isinstance(w.get("id"), str) and not isinstance(w.get("title"), str):
+        raise UpstreamError("openalex returned an unexpected work shape")
+    return w
+
+
+def _cr_work(c: dict | None) -> dict | None:
+    if c is None:
+        return None
+    m = c.get("message")
+    if not isinstance(m, dict) or not (m.get("DOI") or m.get("title")):
+        raise UpstreamError("crossref returned an unexpected work shape")
+    return m
+
 
 async def _by_doi(client: httpx.AsyncClient, ref: RefInput, doi: str) -> tuple[Resolved, bool]:
     q = _quote(doi)
     upstream_error = False
     try:
-        w = await get_json(client, f"{OPENALEX}/doi:{q}", polite_params())
+        w = _oa_work(await get_json(client, f"{OPENALEX}/doi:{q}", polite_params()))
         if w is not None:
             return _from_openalex(ref, w, doi), True
     except UpstreamError:
         upstream_error = True
     try:
-        c = await get_json(client, f"{CROSSREF}/{q}", polite_params())
-        if c is not None and isinstance(c.get("message"), dict):
-            return _from_crossref(ref, c["message"], doi), True
+        m = _cr_work(await get_json(client, f"{CROSSREF}/{q}", polite_params()))
+        if m is not None:
+            return _from_crossref(ref, m, doi), True
     except UpstreamError:
         upstream_error = True
     if upstream_error:
@@ -199,17 +237,31 @@ async def _by_pmid(client: httpx.AsyncClient, ref: RefInput, pmid: str) -> tuple
     recs = data.get("records") if data else None
     rec = recs[0] if isinstance(recs, list) and recs and isinstance(recs[0], dict) else None
     if rec is None:
-        return _plain(ref, "unresolved"), True
+        return _plain(ref, "unresolved"), False
     if rec.get("status") == "error":
-        return _plain(ref, "not_found"), True
-    doi = rec.get("doi")
-    if not isinstance(doi, str) or not normalise_doi(doi):
+        msg = rec.get("errmsg")
+        if isinstance(msg, str) and "invalid" in msg.lower():
+            return _plain(ref, "not_found"), True
+        # e.g. a valid PMID that is simply not in PMC
         return _plain(ref, "unresolved"), True
-    res, cacheable = await _by_doi(client, ref, normalise_doi(doi).lower())
+    doi = normalise_doi(rec["doi"]) if isinstance(rec.get("doi"), str) else None
+    if doi is None:
+        return _plain(ref, "unresolved"), True
+    res, cacheable = await _by_doi(client, ref, doi.lower())
     if res.found == "not_found":
         # PubMed knows this paper, so a missing DOI record proves nothing.
         res = _plain(ref, "unresolved", res.doi)
     return res, cacheable
+
+
+def _title_ok(t: str) -> bool:
+    """Short or generic titles cannot be verified by title search."""
+    return len(t.split()) >= 4 and len(_norm_title(t)) >= 20
+
+
+def _year_ok(ref: RefInput, y: int | None) -> bool:
+    # A hit with no year is accepted: the 0.9 title match still has to hold.
+    return ref.year is None or y is None or abs(y - ref.year) <= 1
 
 
 async def _by_title(client: httpx.AsyncClient, ref: RefInput, title: str) -> tuple[Resolved, bool]:
@@ -219,62 +271,88 @@ async def _by_title(client: httpx.AsyncClient, ref: RefInput, title: str) -> tup
         params["filter"] = f"publication_year:{ref.year - 1}-{ref.year + 1}"
     try:
         data = await get_json(client, OPENALEX, polite_params(params))
-        for w in (data or {}).get("results") or []:
+        results = data.get("results") if data else None
+        if not isinstance(results, list):
+            raise UpstreamError("openalex search returned no result list")
+        for w in results:
             if isinstance(w, dict) and isinstance(w.get("title"), str) and _similar(title, w["title"]) >= MATCH_THRESHOLD:
-                return _from_openalex(ref, w), True
+                hit = _from_openalex(ref, w)
+                if _year_ok(ref, hit.year):
+                    return hit, True
     except UpstreamError:
         upstream_error = True
     try:
         data = await get_json(client, CROSSREF, polite_params({"query.bibliographic": ref.raw or title, "rows": 3}))
-        items = ((data or {}).get("message") or {}).get("items") or []
+        msg = data.get("message") if data else None
+        items = msg.get("items") if isinstance(msg, dict) else None
+        if not isinstance(items, list):
+            raise UpstreamError("crossref search returned no item list")
         for m in items:
             t = m.get("title") if isinstance(m, dict) else None
             if isinstance(t, list) and t and isinstance(t[0], str) and _similar(title, t[0]) >= MATCH_THRESHOLD:
-                return _from_crossref(ref, m), True
+                hit = _from_crossref(ref, m)
+                if _year_ok(ref, hit.year):
+                    return hit, True
     except UpstreamError:
         upstream_error = True
     if upstream_error:
         return _plain(ref, "unresolved"), False
     if ref.kind == "journal_article" and ref.title and ref.year and ref.venue:
-        return _plain(ref, "not_found"), True
-    return _plain(ref, "unresolved"), True
+        return _plain(ref, "not_found"), False
+    return _plain(ref, "unresolved"), False
 
 
 # ---- entry point ---------------------------------------------------------
 
-def _cache_key(ref: RefInput) -> str | None:
-    if ref.doi and normalise_doi(ref.doi):
-        return normalise_doi(ref.doi).lower()
-    if ref.pmid and ref.pmid.strip():
-        return f"pmid:{ref.pmid.strip()}"
-    if ref.title and _norm_title(ref.title):
-        return f"title:{_norm_title(ref.title)}|{ref.year}"
+def _normalise_pmid(pmid: str) -> str | None:
+    p = re.sub(r"^pmid:?", "", re.sub(r"\s+", "", pmid), flags=re.I)
+    return p if p.isdigit() else None
+
+
+def _target(ref: RefInput) -> tuple[str, str] | None:
+    """(mode, cache key); None when nothing usable can be looked up."""
+    if ref.doi:
+        doi = normalise_doi(ref.doi)
+        if doi:
+            return "doi", doi.lower()
+    if ref.pmid:
+        pmid = _normalise_pmid(ref.pmid)
+        if pmid:
+            return "pmid", f"pmid:{pmid}"
+    if ref.title and _title_ok(ref.title):
+        venue = 1 if ref.venue else 0
+        return "title", f"title:{_norm_title(ref.title)}|{ref.year}|{ref.kind}|{venue}"
     return None
 
 
 async def resolve_reference(client: httpx.AsyncClient, store: Store, ref: RefInput) -> Resolved:
     try:
-        key = _cache_key(ref)
-        if key is None:
+        target = _target(ref)
+        if target is None:
             return _plain(ref, "unresolved")
+        mode, key = target
         hit = store.cache_get("resolve", key)
         if hit is not None:
             try:
                 hit["ref_id"] = ref.id
-                if hit.get("found") != "found":
-                    hit["label"] = ref.raw[:40]
+                hit["label"] = hit.get("label") or ref.raw[:40]
                 return Resolved(**hit)
             except TypeError:
                 log.warning("ignoring malformed resolve cache entry")
-        if key.startswith("pmid:"):
+        if mode == "pmid":
             res, cacheable = await _by_pmid(client, ref, key[5:])
-        elif key.startswith("title:"):
+        elif mode == "title":
             res, cacheable = await _by_title(client, ref, ref.title or "")
         else:
             res, cacheable = await _by_doi(client, ref, key)
         if cacheable:
-            store.cache_put("resolve", key, asdict(res))
+            d = asdict(res)
+            if d["label"] == ref.raw[:40]:
+                d["label"] = None  # raw fallback is per-reference
+            store.cache_put("resolve", key, d)
         return res
     except Exception as e:  # never raise to the caller; log the type only
         log.warning("resolve failed for %s: %s", ref.id, type(e).__name__)
         return _plain(ref, "unresolved")
+
+

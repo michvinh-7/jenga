@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+from urllib.parse import unquote
 
 import httpx
 import pytest
@@ -8,7 +9,7 @@ from jenga_pipeline import http
 from jenga_pipeline.config import get_settings
 from jenga_pipeline.extract import RefInput
 from jenga_pipeline.http import make_client
-from jenga_pipeline.resolve import resolve_reference
+from jenga_pipeline.resolve import normalise_doi, resolve_reference
 from jenga_pipeline.store import Store
 
 DATA = Path(__file__).parent / "http"
@@ -85,8 +86,8 @@ async def test_doi_normalisation_variants():
 
 async def test_doi_path_is_quoted():
     net = Net([("api.openalex.org/works/doi:", ok("openalex_work"))])
-    await resolve_reference(net.client, store(), ref(doi="10.1002/(sici)1097 x#y"))
-    assert "10.1002/(sici)1097%20x%23y" in net.calls[0]
+    await resolve_reference(net.client, store(), ref(doi="10.1002/(sici)1097<x>y"))
+    assert "10.1002/(sici)1097%3Cx%3Ey" in net.calls[0]
 
 
 async def test_crossref_fallback_on_openalex_404():
@@ -256,5 +257,200 @@ async def test_definite_unresolved_is_cached():
 async def test_malformed_payload_never_raises():
     net = Net([("api.openalex.org", httpx.Response(200, json={"abstract_inverted_index": {"a": "bad"}, "title": 5})),
                ("api.crossref.org", NF)])
-    r = await resolve_reference(net.client, store(), ref(doi="10.1/x"))
+    r = await resolve_reference(net.client, store(), ref(doi="10.1234/x"))
     assert r.found in ("found", "unresolved")
+
+
+# ---- fix round 1 ---------------------------------------------------------
+
+SICI = "10.1002/(SICI)1097-0258(19980815/30)17:15/16<1661::AID-SIM968>3.0.CO;2-2"
+
+
+def test_normalise_doi_cases():
+    assert normalise_doi(SICI) == SICI
+    assert normalise_doi("https://doi.org/" + SICI + ".") == SICI
+    assert normalise_doi("10.1016/S0140-6736(20)30183-5)") == "10.1016/S0140-6736(20)30183-5"
+    assert normalise_doi("https://doi.org/10.1234/abc.1?utm_source=x#frag") == "10.1234/abc.1"
+    assert normalise_doi("10.1234/ab c.\n1") == "10.1234/abc.1"
+    assert normalise_doi("10.1234%2Fabc.1") == "10.1234/abc.1"
+    assert normalise_doi('"<doi:10.1234/abc.1>",') == "10.1234/abc.1"
+    for bad in ("not a doi", "11.1234/x", "10.12/x", "", "https://example.org/paper"):
+        assert normalise_doi(bad) is None
+
+
+async def test_sici_doi_survives_lookup():
+    net = Net([("api.openalex.org/works/doi:", ok("openalex_work"))])
+    r = await resolve_reference(net.client, store(), ref(doi=SICI))
+    assert r.found == "found"
+    # lookups use the lowercased DOI (DOIs are case-insensitive); httpx percent-encodes ':' ';' '<' '>'
+    assert unquote(net.calls[0]).endswith("doi:" + SICI.lower())
+
+
+async def test_percent_encoded_doi_not_double_encoded():
+    net = Net([("api.openalex.org/works/doi:", ok("openalex_work"))])
+    await resolve_reference(net.client, store(), ref(doi="10.1234%2Fabc.1"))
+    assert "doi:10.1234/abc.1" in net.calls[0] and "%25" not in net.calls[0]
+
+
+async def test_bad_doi_never_not_found_and_falls_back_to_title():
+    net = Net([])
+    r = await resolve_reference(net.client, store(), ref(doi="garbage text"))
+    assert r.found == "unresolved" and net.calls == []
+    net = Net([("api.openalex.org/works?", ok("openalex_search"))])
+    r = await resolve_reference(net.client, store(), ref(doi="garbage", title=TITLE, year=2020, venue="J"))
+    assert r.found == "found" and "doi:" not in net.calls[0]
+
+
+async def test_pmid_normalised_and_errors():
+    net = Net([("idconv", ok("pubmed_idconv")), ("api.openalex.org", ok("openalex_work"))])
+    await resolve_reference(net.client, store(), ref(pmid=" PMID: 31452104 "))
+    assert "ids=31452104" in net.calls[0]
+    net = Net([])
+    assert (await resolve_reference(net.client, store(), ref(pmid="abc"))).found == "unresolved"
+    assert net.calls == []
+
+
+async def test_pmid_non_invalid_error_and_other_shapes_unresolved():
+    bodies = [
+        {"status": "ok", "records": [{"pmid": "5", "status": "error", "errmsg": "Identifier not found in PMC"}]},
+        {"status": "ok", "records": []},
+        {"status": "ok"},
+    ]
+    for b in bodies:
+        net = Net([("idconv", httpx.Response(200, json=b))])
+        assert (await resolve_reference(net.client, store(), ref(pmid="5"))).found == "unresolved"
+    net = Net([("idconv", NF)])
+    assert (await resolve_reference(net.client, store(), ref(pmid="5"))).found == "unresolved"
+
+
+async def test_malformed_work_answers_are_unresolved_and_uncached():
+    for oa in ({}, {"error": "boom"}):
+        s = store()
+        net = Net([("api.openalex.org", httpx.Response(200, json=oa)), ("api.crossref.org", NF)])
+        assert (await resolve_reference(net.client, s, ref(doi="10.1234/x"))).found == "unresolved"
+        assert not any("handles" in c for c in net.calls)
+        assert s.cache_get("resolve", "10.1234/x") is None
+    net = Net([("api.openalex.org", NF), ("api.crossref.org", httpx.Response(200, json={"status": "ok"}))])
+    assert (await resolve_reference(net.client, store(), ref(doi="10.1234/x"))).found == "unresolved"
+    assert not any("handles" in c for c in net.calls)
+
+
+async def test_search_shape_surprises_are_unresolved():
+    kw = dict(title="Quantum gravity of tulips", year=2020, venue="J")
+    for oa in (NF, httpx.Response(200, json={"meta": {}}), httpx.Response(200, json={"results": {}})):
+        net = Net([("api.openalex.org", oa), ("api.crossref.org", EMPTY_CR)])
+        assert (await resolve_reference(net.client, store(), ref(**kw))).found == "unresolved"
+    for cr in (NF, httpx.Response(200, json={"message": {}}), httpx.Response(200, json={"status": "ok"})):
+        net = Net([("api.openalex.org", httpx.Response(200, json={"results": []})), ("api.crossref.org", cr)])
+        assert (await resolve_reference(net.client, store(), ref(**kw))).found == "unresolved"
+
+
+async def test_honest_empty_results_are_not_found():
+    net = Net([("api.openalex.org", httpx.Response(200, json={"results": []})), ("api.crossref.org", EMPTY_CR)])
+    r = await resolve_reference(net.client, store(), ref(title="Quantum gravity of tulips", year=2020, venue="J"))
+    assert r.found == "not_found"
+
+
+async def test_short_generic_title_zero_calls():
+    net = Net([])
+    for t in ("Introduction", "Sleep memory in adults", "A b c d"):
+        r = await resolve_reference(net.client, store(), ref(title=t, year=2020, venue="J"))
+        assert r.found == "unresolved"
+    assert net.calls == []
+
+
+async def test_title_year_mismatch_is_no_match():
+    net = Net([("api.openalex.org", ok("openalex_search")), ("api.crossref.org", EMPTY_CR)])
+    r = await resolve_reference(net.client, store(), ref(title=TITLE, year=2015, venue="J"))
+    assert r.found == "not_found"  # the OpenAlex hit is 2020, the citation says 2015
+    cr = {"message": {"items": [load("crossref_work")["message"]]}}
+    net = Net([("api.openalex.org", httpx.Response(200, json={"results": []})),
+               ("api.crossref.org", httpx.Response(200, json=cr))])
+    r = await resolve_reference(net.client, store(),
+                                ref(title="Sleep duration and memory consolidation in adults", year=2015, venue="J"))
+    assert r.found == "not_found"
+
+
+async def test_similar_title_boundary_adults_vs_children():
+    # "in adults" vs "in children": ratio 0.885 < 0.9, so a different paper is not matched
+    body = {"results": [{"id": "W9", "title": "Effects of sleep duration on memory consolidation in children",
+                         "publication_year": 2020, "authorships": []}]}
+    net = Net([("api.openalex.org", httpx.Response(200, json=body)), ("api.crossref.org", EMPTY_CR)])
+    r = await resolve_reference(net.client, store(), ref(title=TITLE, year=2020, venue="J"))
+    assert r.found == "not_found"
+    # "adult" vs "adults": ratio 0.99, same paper
+    body["results"][0]["title"] = "Effects of sleep duration on memory consolidation in adult"
+    net = Net([("api.openalex.org", httpx.Response(200, json=body))])
+    assert (await resolve_reference(net.client, store(), ref(title=TITLE, year=2020, venue="J"))).found == "found"
+
+
+async def test_title_cache_key_separates_kinds_and_skips_negative_verdicts():
+    s = store()
+    kw = dict(title="Quantum gravity of tulips", year=2020, venue="J")
+    assert (await resolve_reference(poor_net().client, s, ref(**kw))).found == "not_found"
+    n2 = poor_net()
+    assert (await resolve_reference(n2.client, s, ref(kind="book", **kw))).found == "unresolved"
+    assert n2.calls
+    n3 = poor_net()
+    await resolve_reference(n3.client, s, ref(**kw))
+    assert n3.calls  # not_found is re-evaluated, not served from cache
+
+
+async def test_title_found_is_cached_and_label_recomputed():
+    s = store()
+    body = {"results": [{"id": "W9", "title": TITLE, "publication_year": 2020, "authorships": [{"author": None}]}]}
+    net = Net([("api.openalex.org", httpx.Response(200, json=body))])
+    a = await resolve_reference(net.client, s, ref(title=TITLE, year=2020, venue="J", raw="First raw text of ref one"))
+    assert a.found == "found" and a.label == "First raw text of ref one"
+    n = len(net.calls)
+    b = await resolve_reference(net.client, s, ref(id="cit_2", title=TITLE, year=2020, venue="J",
+                                                   raw="Second raw text for ref two"))
+    assert len(net.calls) == n and b.label == "Second raw text for ref two"
+
+
+async def test_null_author_in_work_stays_found():
+    w = dict(load("openalex_work"), authorships=[{"author": None}])
+    net = Net([("api.openalex.org", httpx.Response(200, json=w))])
+    r = await resolve_reference(net.client, store(), ref(doi="10.1234/abc.2020.1"))
+    assert r.found == "found" and r.label == ref().raw[:40]
+
+
+async def test_exact_urls_and_params(monkeypatch):
+    monkeypatch.setenv("CONTACT_EMAIL", "me@example.org")
+    get_settings.cache_clear()
+    reqs = []
+
+    def handler(request):
+        reqs.append(request)
+        return NF
+
+    client = make_client(httpx.MockTransport(handler))
+    await resolve_reference(client, store(), ref(doi="10.1234/zz"))
+    assert [str(r.url).split("?")[0] for r in reqs] == [
+        "https://api.openalex.org/works/doi:10.1234/zz",
+        "https://api.crossref.org/works/10.1234/zz",
+        "https://doi.org/api/handles/10.1234/zz",
+    ]
+    assert reqs[0].url.params["mailto"] == "me@example.org"
+    assert reqs[1].url.params["mailto"] == "me@example.org"
+    reqs.clear()
+    raw = "Alvarez M. Quantum gravity of tulips. J Odd 2020."
+    await resolve_reference(client, store(), ref(raw=raw, title="Quantum gravity of tulips", year=2020, venue="J Odd"))
+    oa, cr = reqs
+    assert oa.url.host == "api.openalex.org" and oa.url.path == "/works"
+    assert dict(oa.url.params) == {"search": "Quantum gravity of tulips", "per_page": "5",
+                                   "filter": "publication_year:2019-2021", "mailto": "me@example.org"}
+    assert cr.url.host == "api.crossref.org" and cr.url.path == "/works"
+    assert dict(cr.url.params) == {"query.bibliographic": raw, "rows": "3", "mailto": "me@example.org"}
+
+
+async def test_403_and_double_429_unresolved():
+    for resp in (httpx.Response(403), httpx.Response(429)):
+        net = Net([("api.openalex.org", resp), ("api.crossref.org", resp)])
+        assert (await resolve_reference(net.client, store(), ref(doi="10.1234/x"))).found == "unresolved"
+
+
+async def test_crossref_search_error_with_empty_openalex_unresolved():
+    net = Net([("api.openalex.org", httpx.Response(200, json={"results": []})), ("api.crossref.org", E503)])
+    r = await resolve_reference(net.client, store(), ref(title="Quantum gravity of tulips", year=2020, venue="J"))
+    assert r.found == "unresolved"
