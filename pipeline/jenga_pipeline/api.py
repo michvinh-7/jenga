@@ -29,7 +29,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from jenga_pipeline.claude import ClaudeClient, SpendMeter
 from jenga_pipeline.config import Settings
-from jenga_pipeline.doi_input import DoiInputError, fetch_open_pdf
+from jenga_pipeline.doi_input import FETCH_FAILED, DoiInputError, fetch_open_pdf
 from jenga_pipeline.http import make_client
 from jenga_pipeline.resolve import normalise_doi
 from jenga_pipeline.runner import EventBus, Runner
@@ -50,6 +50,7 @@ PDF_CONTENT_TYPES = {"application/pdf", "application/x-pdf", "application/octet-
 RATE_LIMIT = 3
 RATE_WINDOW = timedelta(hours=1)
 MAX_CONCURRENT_RUNS = 3
+GENERIC_ERROR = "Something went wrong while checking this paper"
 RESTART_MESSAGE = "The check was interrupted by a restart"
 
 ID_RE = re.compile(r"(?:p_[A-Za-z0-9_-]{12}|demo)")
@@ -199,7 +200,8 @@ def _validation_message(exc: RequestValidationError) -> str:
     return (f"{loc}: {msg}" if loc else msg)[:300]
 
 
-def create_app(settings: Settings, store: Store | None = None, client: httpx.AsyncClient | None = None) -> FastAPI:
+def create_app(settings: Settings, store: Store | None = None, client: httpx.AsyncClient | None = None,
+               pdf_client: httpx.AsyncClient | None = None) -> FastAPI:
     store = store or Store(settings.database_url)
     own_client = client is None
     client = client or make_client()
@@ -386,7 +388,6 @@ def create_app(settings: Settings, store: Store | None = None, client: httpx.Asy
             log.error("could not record failure for %s: %s", paper_id, type(exc).__name__)
         event: dict = {"type": "error", "message": message}
         if stage:
-            bus.publish(paper_id, {"type": "stage", "stage": stage, "status": "start"})
             event["stage"] = stage
         bus.publish(paper_id, event)
 
@@ -404,22 +405,32 @@ def create_app(settings: Settings, store: Store | None = None, client: httpx.Asy
                         return
                 if kind == "doi":
                     assert isinstance(source, str)
+                    bus.publish(paper_id, {"type": "stage", "stage": "parse", "status": "start"})
                     try:
-                        source = await fetch_open_pdf(client, source)
+                        source = await fetch_open_pdf(client, source, pdf_client=pdf_client)
                     except DoiInputError as e:
                         give_up(paper_id, str(e), "parse")
                         return
-                    try:
-                        await asyncio.to_thread(write_file, upload_dir / f"{paper_id}.pdf", source)
-                    except OSError:
-                        log.error("could not save the fetched PDF for %s", paper_id)
-                        give_up(paper_id, UPLOAD_UNREADABLE, "parse")
+                    except Exception as e:  # noqa: BLE001 - never leave the paper queued
+                        log.error("DOI fetch crashed for %s: %s", paper_id, type(e).__name__)
+                        give_up(paper_id, FETCH_FAILED, "parse")
                         return
+                    try:  # the file is only kept for retention; the run uses the bytes in memory
+                        await asyncio.to_thread(write_file, upload_dir / f"{paper_id}.pdf", source)
+                    except OSError as e:
+                        log.error("could not save the fetched PDF for %s: %s", paper_id, type(e).__name__)
                 await runner.run(paper_id, source, kind, model)
         except asyncio.CancelledError:
             raise
         except Exception:  # noqa: BLE001 - the runner records its own failures
             log.exception("run task crashed for %s", paper_id)
+            try:
+                row = store.get_paper(paper_id)
+                unfinished = row is None or row.status in ("queued", "running")
+            except Exception:  # noqa: BLE001
+                unfinished = True
+            if unfinished:  # a crash outside the runner must not leave viewers waiting forever
+                give_up(paper_id, GENERIC_ERROR)
 
     @app.post("/papers")
     async def create_paper(request: Request):

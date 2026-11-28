@@ -49,7 +49,7 @@ class Rig:
             database_url="sqlite:///:memory:", anthropic_api_key=api_key, upload_dir=str(tmp_path / "up"),
             allowed_origins=[ORIGIN], daily_spend_cap_usd=10.0, **extra)
         self.store = Store(self.settings.database_url)
-        self.app = create_app(self.settings, self.store, self.world.client())
+        self.app = create_app(self.settings, self.store, self.world.client(), pdf_client=self.world.client())
         self.http = None
 
     def client(self):
@@ -230,12 +230,14 @@ def doi_world(work="default", status=200, pdf=None):
     async def handle(request):
         if request.url.host == "api.openalex.org" and "doi:10.1234" in request.url.raw_path.decode():
             world.doi_calls.append(request.url)
+            if status == 404:
+                return httpx.Response(404, json={"error": "Not Found"})
             if status != 200:
                 return httpx.Response(status)
             body = {"best_oa_location": {"pdf_url": f"http://{PUB}/paper.pdf"}} if work == "default" else work
             return httpx.Response(200, json=body)
         if request.url.host == PUB:
-            return httpx.Response(200, content=pdf, headers={"content-type": "application/pdf"})
+            return httpx.Response(200, stream=httpx.ByteStream(pdf), headers={"content-type": "application/pdf"})
         return await orig(request)
 
     world.handle = handle
@@ -323,6 +325,59 @@ async def test_doi_failure_still_publishes_when_store_fail_raises(tmp_path, monk
         events = sse_events((await r.http.get(f"/papers/{pid}/events")).text)
         assert events[-1] == {"type": "error", "stage": "parse", "message": NO_OA}
         await r.http.aclose()
+
+
+async def test_doi_subscriber_sees_exactly_one_parse_start(doi_rig):
+    pid = (await post_doi(doi_rig)).json()["id"]
+    await wait_for(lambda: doi_rig.store.get_paper(pid).status == "done")
+    replay = [e async for e in doi_rig.app.state.bus.subscribe(pid)]
+    assert replay.count({"type": "stage", "stage": "parse", "status": "start"}) == 1
+    assert replay[0] == {"type": "stage", "stage": "parse", "status": "start"}
+
+
+async def test_doi_fetch_crash_fails_the_paper_at_parse(doi_rig, monkeypatch):
+    async def boom(*a, **k):
+        raise RuntimeError("something odd with https://secret.example/?k=1")
+
+    monkeypatch.setattr(api_mod, "fetch_open_pdf", boom)
+    pid = (await post_doi(doi_rig)).json()["id"]
+    events = sse_events((await doi_rig.http.get(f"/papers/{pid}/events")).text)
+    msg = "The open-access PDF could not be fetched — upload the PDF instead"
+    assert events[-1] == {"type": "error", "stage": "parse", "message": msg}
+    row = doi_rig.store.get_paper(pid)
+    assert row.status == "failed" and row.error_stage == "parse" and "secret" not in row.error_message
+
+
+async def test_doi_pdf_save_failure_does_not_stop_the_run(tmp_path):
+    (tmp_path / "up").write_text("a file where the upload directory should be")
+    r = Rig(tmp_path, world=doi_world())
+    async with r.app.router.lifespan_context(r.app):
+        r.http = r.client()
+        pid = (await post_doi(r)).json()["id"]
+        events = sse_events((await r.http.get(f"/papers/{pid}/events")).text)
+        assert events[-1]["type"] == "graph"
+        await r.http.aclose()
+
+
+async def test_unexpected_crash_in_any_run_fails_the_paper_and_tells_viewers(rig, monkeypatch):
+    class Crashing:
+        def __init__(self, *a, **k):
+            pass
+
+        async def run(self, *a):
+            raise RuntimeError("boom")
+
+    monkeypatch.setattr(api_mod, "Runner", Crashing)
+    r2 = Rig(Path(rig.settings.upload_dir).parent / "other")
+    async with r2.app.router.lifespan_context(r2.app):
+        r2.http = r2.client()
+        pid = (await post_text(r2)).json()["id"]
+        events = sse_events((await r2.http.get(f"/papers/{pid}/events")).text)
+        generic = "Something went wrong while checking this paper"
+        assert events[-1] == {"type": "error", "message": generic}
+        row = r2.store.get_paper(pid)
+        assert row.status == "failed" and row.error_message == generic and row.error_stage is None
+        await r2.http.aclose()
 
 
 async def test_doi_submission_runs_inside_the_run_slot(fake_runner, doi_rig):

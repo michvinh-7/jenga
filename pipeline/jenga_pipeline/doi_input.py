@@ -3,29 +3,36 @@
 The PDF URL comes from OpenAlex's `best_oa_location` / `oa_locations`, which is
 third-party-controlled data, so it is untrusted. `_safe_get` therefore only
 follows http/https URLs on ports 80/443 without userinfo, resolves the host
-and refuses any non-global address (private, loopback, link-local, multicast,
-reserved, unspecified, incl. IPv4-mapped/6to4/Teredo/NAT64 forms) before
-connecting and on every redirect hop (followed manually, at most 3), streams
-the body under a hard size cap and a total timeout, and requires the `%PDF-`
-magic. Only the client's default User-Agent goes to the third-party host, never
-the registry `mailto`.
+and refuses any non-global address (private, loopback, link-local, site-local,
+multicast, reserved, unspecified, incl. IPv4-mapped/6to4/Teredo/NAT64 forms)
+before connecting and on every redirect hop (followed manually, at most 3).
+Bodies are read raw (`Accept-Encoding: identity`; any Content-Encoding other
+than identity is refused, so a compression bomb is never decompressed) under a
+hard 20 MB cap on the raw bytes and a 30 s total timeout, and must start with
+`%PDF-`.
 
-Residual risk: DNS rebinding. We resolve and check the host, then httpx resolves
-it again to connect; a hostile DNS server could answer differently the second
-time. Closing that gap needs connecting to the vetted IP directly (custom
-transport); it is not done here. The size cap, the 30 s timeout, the PDF magic
-check and the fact that the body is never echoed to the user bound what such a
-request could leak.
+DNS rebinding: the download uses a dedicated client (`make_pdf_client`) whose
+connection pool uses `GuardedBackend`. At connect time it resolves the host
+again, rejects any non-public answer and connects to the vetted IP literal, so
+the address that was checked is the address that is dialled (TLS keeps using the
+origin hostname for SNI and certificate checks). The remaining window is only
+the policy-level check in `_check_url` versus the connect-time check, which
+both use the same resolver. That client has no env proxies (`trust_env=False`;
+a proxy would resolve the name itself), keeps no cookies and sends only the
+generic `User-Agent: jenga/0.1`, never the registry mailto.
 """
 
 from __future__ import annotations
 
 import asyncio
 import ipaddress
+import http.cookiejar
 import logging
+import socket
 from collections.abc import Awaitable, Callable
 from urllib.parse import quote
 
+import httpcore
 import httpx
 
 from jenga_pipeline.http import UpstreamError, get_json, polite_params
@@ -54,7 +61,7 @@ class _Refused(Exception):
 
 
 async def default_resolver(host: str) -> list[str]:
-    infos = await asyncio.get_running_loop().getaddrinfo(host, None, type=1)  # SOCK_STREAM
+    infos = await asyncio.get_running_loop().getaddrinfo(host, None, type=socket.SOCK_STREAM)
     return [str(i[4][0]).split("%", 1)[0] for i in infos]
 
 
@@ -69,8 +76,66 @@ def _public(addr: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
             return False
     return bool(addr.is_global) and not (
         addr.is_private or addr.is_loopback or addr.is_link_local or addr.is_multicast
-        or addr.is_reserved or addr.is_unspecified
+        or addr.is_reserved or addr.is_unspecified or getattr(addr, "is_site_local", False)
     )
+
+
+async def _vet(host: str, resolver: Resolver) -> list[str]:
+    """The addresses `host` may be dialled at; raises _Refused unless every one is public."""
+    try:
+        addrs = [ipaddress.ip_address(host)]
+    except ValueError:
+        try:
+            addrs = [ipaddress.ip_address(a) for a in await resolver(host)]
+        except (OSError, ValueError) as e:
+            raise _Refused("unresolvable") from e
+    if not addrs or not all(_public(a) for a in addrs):
+        raise _Refused("non-public address")
+    return [str(a) for a in addrs]
+
+
+class GuardedBackend(httpcore.AsyncNetworkBackend):
+    """Resolves at connect time, rejects non-public answers and dials the vetted IP literal."""
+
+    def __init__(self, resolver: Resolver, inner: httpcore.AsyncNetworkBackend | None = None):
+        self._resolver = resolver
+        self._inner = inner or httpcore.AnyIOBackend()
+
+    async def connect_tcp(self, host, port, timeout=None, local_address=None, socket_options=None):
+        try:
+            ips = await _vet(host.rstrip(".").lower(), self._resolver)
+        except _Refused as e:
+            raise httpcore.ConnectError(f"blocked: {e}") from None
+        last: Exception | None = None
+        for ip in ips:
+            try:
+                return await self._inner.connect_tcp(ip, port, timeout=timeout, local_address=local_address,
+                                                     socket_options=socket_options)
+            except httpcore.ConnectError as e:
+                last = e
+        raise last or httpcore.ConnectError("no address")
+
+    async def connect_unix_socket(self, path, timeout=None, socket_options=None):
+        raise httpcore.ConnectError("unix sockets are not allowed")
+
+    async def sleep(self, seconds: float) -> None:
+        await self._inner.sleep(seconds)
+
+
+def make_pdf_client(resolver: Resolver | None = None) -> httpx.AsyncClient:
+    """A dedicated client for third-party PDF hosts: pinned vetted addresses, no env proxies,
+    no cookies, no automatic redirects, identity encoding, generic User-Agent."""
+    transport = httpx.AsyncHTTPTransport(trust_env=False)
+    transport._pool = httpcore.AsyncConnectionPool(  # swap in the guarded network backend
+        ssl_context=httpx.create_ssl_context(trust_env=False), max_connections=4,
+        max_keepalive_connections=0, http2=False, network_backend=GuardedBackend(resolver or default_resolver),
+    )
+    client = httpx.AsyncClient(
+        transport=transport, trust_env=False, follow_redirects=False, timeout=15.0,
+        headers={"User-Agent": "jenga/0.1", "Accept-Encoding": "identity"},
+    )
+    client.cookies.jar.set_policy(http.cookiejar.DefaultCookiePolicy(allowed_domains=[]))
+    return client
 
 
 async def _check_url(url: httpx.URL, resolver: Resolver) -> None:
@@ -83,15 +148,7 @@ async def _check_url(url: httpx.URL, resolver: Resolver) -> None:
     host = url.host.rstrip(".").lower()
     if not host or host == "localhost" or host.endswith(".localhost"):
         raise _Refused("host")
-    try:
-        addrs = [ipaddress.ip_address(host)]
-    except ValueError:
-        try:
-            addrs = [ipaddress.ip_address(a) for a in await resolver(host)]
-        except (OSError, ValueError) as e:
-            raise _Refused("unresolvable") from e
-    if not addrs or not all(_public(a) for a in addrs):
-        raise _Refused("non-public address")
+    await _vet(host, resolver)
 
 
 async def _fetch(client: httpx.AsyncClient, url: str, resolver: Resolver, max_bytes: int,
@@ -100,7 +157,7 @@ async def _fetch(client: httpx.AsyncClient, url: str, resolver: Resolver, max_by
     for hop in range(max_redirects + 1):
         await _check_url(current, resolver)
         async with client.stream("GET", current, follow_redirects=False,
-                                 headers={"Accept": "application/pdf"}) as resp:
+                                 headers={"Accept": "application/pdf", "Accept-Encoding": "identity"}) as resp:
             if resp.status_code in REDIRECTS:
                 loc = resp.headers.get("location")
                 if not loc or hop == max_redirects:
@@ -109,6 +166,9 @@ async def _fetch(client: httpx.AsyncClient, url: str, resolver: Resolver, max_by
                 continue
             if resp.status_code != 200:
                 raise _Refused(f"status {resp.status_code}")
+            encoding = resp.headers.get("content-encoding", "").strip().lower()
+            if encoding and encoding != "identity":  # never decompress third-party bodies
+                raise _Refused("content-encoding")
             ctype = resp.headers.get("content-type", "").lower()
             if "pdf" not in ctype and "octet-stream" not in ctype:
                 raise _Refused("content-type")
@@ -116,7 +176,7 @@ async def _fetch(client: httpx.AsyncClient, url: str, resolver: Resolver, max_by
             if declared.isdigit() and int(declared) > max_bytes:
                 raise _Refused("declared size")
             buf = bytearray()
-            async for chunk in resp.aiter_bytes():
+            async for chunk in resp.aiter_raw():
                 buf += chunk
                 if len(buf) > max_bytes:
                     raise _Refused("size")
@@ -150,17 +210,25 @@ def _pdf_url(work: dict) -> str | None:
     return None
 
 
-async def fetch_open_pdf(client: httpx.AsyncClient, doi: str, *, resolver: Resolver | None = None) -> bytes:
+async def fetch_open_pdf(client: httpx.AsyncClient, doi: str, *, resolver: Resolver | None = None,
+                         pdf_client: httpx.AsyncClient | None = None) -> bytes:
+    """`client` talks to the registry; the PDF download uses `pdf_client` (tests) or a dedicated pinned one."""
     norm = normalise_doi(doi)
-    if norm is None:
+    if norm is None or any(seg in (".", "..") for seg in norm.split("/")):
         raise DoiInputError(NOT_A_DOI)
     try:
-        work = await get_json(client, OPENALEX_WORK + quote(norm, safe="/()"), polite_params())
-    except UpstreamError:
+        work = await get_json(client, OPENALEX_WORK + quote(norm, safe="/()"), polite_params(), json_404=True)
+    except (UpstreamError, httpx.HTTPError):
         raise DoiInputError(REGISTRY_DOWN) from None
     if work is None:
         raise DoiInputError(NOT_FOUND)
     url = _pdf_url(work)
     if url is None:
         raise DoiInputError(NO_OA)
-    return await _safe_get(client, url, resolver=resolver)
+    if pdf_client is not None:
+        return await _safe_get(pdf_client, url, resolver=resolver)
+    dedicated = make_pdf_client(resolver)
+    try:
+        return await _safe_get(dedicated, url, resolver=resolver)
+    finally:
+        await dedicated.aclose()

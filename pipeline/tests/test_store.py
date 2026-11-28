@@ -181,3 +181,14 @@ def test_concurrent_first_writes_file_db(tmp_path):
     assert not errors
     assert store.spend_on(d) == pytest.approx(float(n))
     assert store.cache_get("k", "same") is not None
+
+
+def test_promote_paper_swaps_in_one_transaction():
+    st = Store("sqlite:///:memory:")
+    st.create_paper("pdf", "old", "precompute", "m", paper_id="demo")
+    tmp = st.create_paper("pdf", "new", "precompute", "m")
+    assert st.promote_paper(tmp) is None
+    assert st.get_paper(tmp) is None and st.get_paper("demo").source_ref == "new"
+    with pytest.raises(KeyError):  # nothing to promote: the old row must survive
+        st.promote_paper("p_missingmissi")
+    assert st.get_paper("demo").source_ref == "new"

@@ -196,6 +196,15 @@ class Store:
         with self._begin() as c:
             return c.execute(delete(papers).where(papers.c.id == paper_id)).rowcount > 0
 
+    def promote_paper(self, temp_id: str, target_id: str = DEMO_ID) -> None:
+        """In one transaction: drop the target row and give the temp row the target's id.
+        Raises KeyError (and changes nothing) if the temp row does not exist."""
+        with self._begin() as c:
+            if not c.execute(select(papers.c.id).where(papers.c.id == temp_id)).first():
+                raise KeyError(temp_id)
+            c.execute(delete(papers).where(papers.c.id == target_id))
+            c.execute(update(papers).where(papers.c.id == temp_id).values(id=target_id))
+
     def delete_older_than(self, cutoff: datetime) -> list[str]:
         cond = (papers.c.created_at < _utc(cutoff)) & (papers.c.id != DEMO_ID)
         with self._begin() as c:

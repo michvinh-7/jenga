@@ -38,13 +38,15 @@ class Server:
     def handle(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request.url)
         if request.url.host == "api.openalex.org":
+            if self.openalex_status == 404:
+                return httpx.Response(404, json={"error": "Not Found"})
             if self.openalex_status != 200:
                 return httpx.Response(self.openalex_status)
             return self.work if isinstance(self.work, httpx.Response) else httpx.Response(200, json=self.work)
         r = self.files.get(str(request.url))
         if callable(r):
             return r(request)
-        return r if r is not None else httpx.Response(200, content=PDF, headers={"content-type": "application/pdf"})
+        return r if r is not None else pdf_resp()
 
     def client(self):
         return httpx.AsyncClient(transport=httpx.MockTransport(self.handle))
@@ -53,8 +55,18 @@ class Server:
         return [u.host for u in self.requests]
 
 
+async def fetch(server, doi):
+    """fetch_open_pdf with both the registry and the PDF download going through the fake server."""
+    return await fetch_open_pdf(server.client(), doi, resolver=resolver, pdf_client=server.client())
+
+
+def raw_resp(body: bytes, headers: dict) -> httpx.Response:
+    """A response whose body is still a stream (aiter_raw works; content= would pre-read it)."""
+    return httpx.Response(200, headers=headers, stream=httpx.ByteStream(body))
+
+
 def pdf_resp(body=PDF, ctype="application/pdf"):
-    return httpx.Response(200, content=body, headers={"content-type": ctype})
+    return raw_resp(body, {"content-type": ctype})
 
 
 def redirect(to, status=302):
@@ -63,7 +75,7 @@ def redirect(to, status=302):
 
 async def test_open_pdf_found():
     s = Server()
-    assert await fetch_open_pdf(s.client(), "https://doi.org/10.1234/ABC.", resolver=resolver) == PDF
+    assert await fetch(s, "https://doi.org/10.1234/ABC.") == PDF
     assert str(s.requests[0]).lower().startswith("https://api.openalex.org/works/doi:10.1234/abc")
 
 
@@ -72,7 +84,7 @@ async def test_pdf_host_gets_no_politeness_params(monkeypatch):
     config.get_settings.cache_clear()
     try:
         s = Server()
-        await fetch_open_pdf(s.client(), DOI, resolver=resolver)
+        await fetch(s, DOI)
         assert "mailto" in str(s.requests[0]) and s.requests[1].query == b""
     finally:
         monkeypatch.undo()
@@ -83,57 +95,57 @@ async def test_no_oa_location_message():
     for work in ({}, {"best_oa_location": None, "oa_locations": []},
                  {"best_oa_location": {"pdf_url": None}, "oa_locations": [{"pdf_url": ""}, {"pdf_url": 5}, "x"]}):
         with pytest.raises(DoiInputError) as e:
-            await fetch_open_pdf(Server(work).client(), DOI, resolver=resolver)
+            await fetch(Server(work), DOI)
         assert str(e.value) == NO_OA
 
 
 async def test_openalex_404_is_not_found():
     with pytest.raises(DoiInputError, match="This DOI wasn't found"):
-        await fetch_open_pdf(Server(openalex_status=404).client(), DOI, resolver=resolver)
+        await fetch(Server(openalex_status=404), DOI)
 
 
 async def test_openalex_outage_is_not_not_found():
     with pytest.raises(DoiInputError) as e:
-        await fetch_open_pdf(Server(openalex_status=503).client(), DOI, resolver=resolver)
+        await fetch(Server(openalex_status=503), DOI)
     assert str(e.value) == REGISTRY_DOWN
 
 
 async def test_openalex_non_dict_is_outage():
     s = Server(work=httpx.Response(200, json=[1, 2]))
     with pytest.raises(DoiInputError) as e:
-        await fetch_open_pdf(s.client(), DOI, resolver=resolver)
+        await fetch(s, DOI)
     assert str(e.value) == REGISTRY_DOWN
 
 
 async def test_falls_back_to_oa_locations():
     work = {"best_oa_location": None, "oa_locations": [{"pdf_url": None}, {"pdf_url": f"http://{PUB}/q.pdf"}]}
     s = Server(work)
-    assert await fetch_open_pdf(s.client(), DOI, resolver=resolver) == PDF
+    assert await fetch(s, DOI) == PDF
     assert s.requests[-1].path == "/q.pdf"
 
 
 async def test_html_with_pdf_content_type_is_refused():
     s = Server(files={f"http://{PUB}/p.pdf": pdf_resp(b"<html>nope</html>")})
     with pytest.raises(DoiInputError) as e:
-        await fetch_open_pdf(s.client(), DOI, resolver=resolver)
+        await fetch(s, DOI)
     assert str(e.value) == FETCH_FAILED
 
 
 async def test_octet_stream_accepted_only_with_magic():
     s = Server(files={f"http://{PUB}/p.pdf": pdf_resp(PDF, "application/octet-stream")})
-    assert await fetch_open_pdf(s.client(), DOI, resolver=resolver) == PDF
+    assert await fetch(s, DOI) == PDF
     s = Server(files={f"http://{PUB}/p.pdf": pdf_resp(b"nope", "application/octet-stream")})
     with pytest.raises(DoiInputError):
-        await fetch_open_pdf(s.client(), DOI, resolver=resolver)
+        await fetch(s, DOI)
     s = Server(files={f"http://{PUB}/p.pdf": pdf_resp(PDF, "text/html")})
     with pytest.raises(DoiInputError):
-        await fetch_open_pdf(s.client(), DOI, resolver=resolver)
+        await fetch(s, DOI)
 
 
 async def test_non_200_is_refused():
     s = Server(files={f"http://{PUB}/p.pdf": httpx.Response(404)})
     with pytest.raises(DoiInputError, match="could not be fetched"):
-        await fetch_open_pdf(s.client(), DOI, resolver=resolver)
+        await fetch(s, DOI)
 
 
 async def test_oversize_aborts_early():
@@ -155,7 +167,7 @@ async def test_oversize_aborts_early():
 
 
 async def test_exactly_max_bytes_ok_and_over_refused():
-    s = Server(files={f"http://{PUB}/p.pdf": pdf_resp(b"%PDF-" + b"x" * 95)})
+    s = Server(files={f"http://{PUB}/p.pdf": lambda r: pdf_resp(b"%PDF-" + b"x" * 95)})
     assert len(await _safe_get(s.client(), f"http://{PUB}/p.pdf", resolver=resolver, max_bytes=100)) == 100
     with pytest.raises(DoiInputError):
         await _safe_get(s.client(), f"http://{PUB}/p.pdf", resolver=resolver, max_bytes=99)
@@ -226,7 +238,7 @@ async def test_first_hop_bad_url_refused_without_request(target):
 async def test_bad_url_from_openalex_is_refused_via_fetch_open_pdf():
     s = Server({"best_oa_location": {"pdf_url": "http://169.254.169.254/x.pdf"}})
     with pytest.raises(DoiInputError) as e:
-        await fetch_open_pdf(s.client(), DOI, resolver=resolver)
+        await fetch(s, DOI)
     assert str(e.value) == FETCH_FAILED and "169" not in str(e.value)
     assert s.hosts() == ["api.openalex.org"]
 

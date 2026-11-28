@@ -33,7 +33,9 @@ def polite_params(params: dict | None = None) -> dict:
     return out
 
 
-async def get_json(client: httpx.AsyncClient, url: str, params: dict | None = None) -> dict | None:
+async def get_json(client: httpx.AsyncClient, url: str, params: dict | None = None, *,
+                   json_404: bool = False) -> dict | None:
+    """None on 404. With json_404, a 404 whose body is not JSON (a proxy page) is an UpstreamError instead."""
     # Messages name only the host: the URL may carry query secrets.
     host = httpx.URL(url).host
     reason = ""
@@ -58,6 +60,11 @@ async def get_json(client: httpx.AsyncClient, url: str, params: dict | None = No
                 raise UpstreamError(f"{host} returned an unexpected JSON shape")
             return data
         if status == 404:
+            if json_404:
+                try:
+                    resp.json()
+                except ValueError:
+                    raise UpstreamError(f"{host} answered a non-JSON 404") from None
             return None
         if status == 429 or status >= 500:
             reason = f"{host} answered HTTP {status}"

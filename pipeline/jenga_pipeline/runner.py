@@ -139,6 +139,8 @@ class Runner:
         def begin(name: str) -> None:
             nonlocal stage
             stage = name
+            if name == "parse" and source_kind == "doi":
+                return  # the API announced it before fetching the PDF
             pub({"type": "stage", "stage": name, "status": "start"})
 
         def end(name: str) -> None:

@@ -11,8 +11,11 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import os
 import re
 import sys
+import tempfile
+from contextlib import suppress
 from pathlib import Path
 
 import httpx
@@ -56,29 +59,56 @@ def summarise(graph: Graph) -> str:
     return "\n".join(lines)
 
 
+def _write_atomic(out: Path, text: str) -> None:
+    """Write beside the target, then replace it in one step (a symlink at `out` is replaced, not followed)."""
+    out.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=out.parent, prefix=f".{out.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+        os.replace(tmp, out)
+    except BaseException:
+        with suppress(OSError):
+            os.unlink(tmp)
+        raise
+
+
 async def _precompute(settings: Settings, client: httpx.AsyncClient, pdf: bytes, src: Path, paper_id: str,
-                      title: str | None, out: Path) -> int:
+                      title: str | None, out: Path, force: bool) -> int:
     store = Store(settings.database_url)
+    existing = store.get_paper(paper_id)
+    if existing is not None and existing.client_ip != "precompute" and not force:
+        _err(f"{paper_id} is not a precomputed paper; pass --force to replace it")
+        return 2
     bus = EventBus()
     claude = ClaudeClient(client, settings.anthropic_api_key or "", SpendMeter(store, settings.daily_spend_cap_usd))
     runner = Runner(store, bus, client, claude, settings)
-    store.delete_paper(paper_id)
+    # Run under a temporary id so a failed or interrupted run never touches the live row.
+    temp_id = store.new_paper_id()
     store.create_paper(source_kind="pdf", source_ref=str(src), client_ip="precompute",
-                       grade_model=settings.grade_model_demo, paper_id=paper_id)
-    await runner.run(paper_id, pdf, "pdf", settings.grade_model_demo)
-    bus.close(paper_id)
-    row = store.get_paper(paper_id)
-    if row is None or row.status != "done" or row.graph is None:
-        _err((row.error_message if row else None) or "The run did not finish")
-        return 1
-    graph = row.graph
-    graph.paper["demo"] = True
-    if title:
-        graph.paper["title"] = title
-    store.save_graph(paper_id, graph)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    data = graph.model_dump(by_alias=True, mode="json", exclude_none=True)
-    out.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+                       grade_model=settings.grade_model_demo, paper_id=temp_id)
+    promoted = False
+    try:
+        await runner.run(temp_id, pdf, "pdf", settings.grade_model_demo)
+        bus.close(temp_id)
+        row = store.get_paper(temp_id)
+        if row is None or row.status != "done" or row.graph is None:
+            _err((row.error_message if row else None) or "The run did not finish")
+            return 1
+        graph = row.graph
+        graph.paper["id"] = paper_id
+        graph.paper["demo"] = True
+        if title:
+            graph.paper["title"] = title
+        store.save_graph(temp_id, graph)
+        data = graph.model_dump(by_alias=True, mode="json", exclude_none=True)
+        _write_atomic(out, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+        store.promote_paper(temp_id, paper_id)
+        promoted = True
+    finally:
+        if not promoted:
+            with suppress(Exception):
+                store.delete_paper(temp_id)
     print(summarise(graph))
     print(f"Wrote {out}")
     return 0
@@ -90,6 +120,7 @@ def main(argv: list[str] | None = None, *, client: httpx.AsyncClient | None = No
     ap.add_argument("--id", default="demo", dest="paper_id")
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--title")
+    ap.add_argument("--force", action="store_true", help="replace an existing paper that was not precomputed")
     try:
         args = ap.parse_args(argv)
     except SystemExit as e:  # argparse exits 2 on bad usage (and 0 on --help)
@@ -113,12 +144,20 @@ def main(argv: list[str] | None = None, *, client: httpx.AsyncClient | None = No
     async def go() -> int:
         c = client or make_client()
         try:
-            return await _precompute(settings, c, pdf, args.pdf, args.paper_id, args.title, args.out)
+            return await _precompute(settings, c, pdf, args.pdf, args.paper_id, args.title, args.out, args.force)
         finally:
             if client is None:
                 await c.aclose()
 
-    return asyncio.run(go())
+    try:
+        return asyncio.run(go())
+    except KeyboardInterrupt:
+        _err("Interrupted; the existing paper was left untouched")
+        return 1
+    except Exception as e:  # noqa: BLE001 - readable, and never a URL or credential from the message
+        detail = f": {e.strerror}" if isinstance(e, OSError) and e.strerror else ""
+        _err(f"Could not finish ({type(e).__name__}{detail})")
+        return 1
 
 
 if __name__ == "__main__":
