@@ -109,6 +109,14 @@ def compute_stability(g: Graph) -> dict[str, BlockResult]:
 _TOL = 1e-9
 
 
+def sinking_edges(g: Graph, results: dict[str, BlockResult], node_id: str) -> list:
+    """(citation_id, edge) pairs behind `sinking_sources`: the edge is the one on the walked chain.
+
+    Same rule as `sinking_sources`; sorted by (citation id, claim id), unique.
+    """
+    return _walk_sinking(g, results, node_id)
+
+
 def sinking_sources(g: Graph, results: dict[str, BlockResult], node_id: str) -> list[str]:
     """Citation ids that sank `node_id`, sorted ascending and unique.
 
@@ -121,6 +129,10 @@ def sinking_sources(g: Graph, results: dict[str, BlockResult], node_id: str) -> 
     blocks contribute nothing below themselves (a pinned citation counts as itself).
     Stable, unscored, floating, excluded and pinned blocks, and citations, return [].
     """
+    return sorted({c for c, _ in _walk_sinking(g, results, node_id)})
+
+
+def _walk_sinking(g: Graph, results: dict[str, BlockResult], node_id: str) -> list:
     g, pins = apply_overrides(g)
     pulled = set(g.pulled)
     by_id = {n.id: n for n in g.nodes}
@@ -140,15 +152,15 @@ def sinking_sources(g: Graph, results: dict[str, BlockResult], node_id: str) -> 
             return GRADE[e.verdict] * s_src
         return s_src
 
-    def walk(nid: str) -> set[str]:
+    def walk(nid: str) -> dict[tuple[str, str], object]:
         n = by_id[nid]
         r = results[nid]
         if r.state not in ("wobbling", "fallen") or n.layer == "citation":
-            return set()
+            return {}
         if nid in pins or nid in pulled or n.excluded:
-            return set()
+            return {}
         if n.layer == "claim" and n.kind == "own_data":
-            return set()
+            return {}
         central: list[tuple] = []
         context: list[tuple] = []
         for e in in_edges[nid]:
@@ -165,14 +177,15 @@ def sinking_sources(g: Graph, results: dict[str, BlockResult], node_id: str) -> 
         elif context:
             low = min(s for _, s in context)
             chosen = [(e, s) for e, s in context if s - low <= _TOL]
-        found: set[str] = set()
+        found: dict[tuple[str, str], object] = {}
         for e, _ in chosen:
             if by_id[e.from_].layer == "citation":
-                found.add(e.from_)
+                found[(e.from_, e.to)] = e
             else:
-                found |= walk(e.from_)
+                found.update(walk(e.from_))
         return found
 
     if node_id not in by_id:
         return []
-    return sorted(walk(node_id))
+    walked = walk(node_id)
+    return [(c, walked[(c, t)]) for c, t in sorted(walked)]

@@ -87,3 +87,53 @@ def test_sinking_sources_overrides():
     assert sinking_sources(g, r, "con1") == ["ref2"]  # partly-graded edge is the minimum
     assert sinking_sources(g, r, "con2") == ["ref3"]  # pinned citation counts as itself
     assert sinking_sources(g, r, "ref3") == []  # pinned block itself
+
+
+def _two_edge_graph():
+    from jenga_core.schema import Graph
+
+    return Graph.model_validate({
+        "paper": {"title": "T"}, "integrity": {"status": "clean"},
+        "nodes": [
+            {"id": "r", "layer": "citation", "label": "R", "status": "ok"},
+            {"id": "a", "layer": "claim", "text": "A"},
+            {"id": "b", "layer": "claim", "text": "B"},
+            {"id": "c1", "layer": "conclusion", "text": "C1"},
+            {"id": "c2", "layer": "conclusion", "text": "C2"},
+        ],
+        "edges": [
+            {"from": "r", "to": "a", "role": "central", "verdict": "supported",
+             "evidence": {"quote": "strong quote for A"}},
+            {"from": "r", "to": "b", "role": "central", "verdict": "contradicted",
+             "evidence": {"quote": "contradicting quote for B"}},
+            {"from": "a", "to": "c1", "role": "central"},
+            {"from": "b", "to": "c2", "role": "central"},
+        ],
+    })
+
+
+def test_source_line_uses_edge_on_own_chain():
+    g = _two_edge_graph()
+    md = render_markdown(g)
+    fallen = section(md, "Fallen conclusions")
+    assert "- C2 (c2)\n  - R (r) — contradicted, \"contradicting quote for B\"" in fallen
+    # c1 is stable and must not show the quote from the other chain
+    assert "strong quote for A" not in md
+    # make c1 wobble via a partial grade: its line must carry A's quote, not B's
+    for e in g.edges:
+        if (e.from_, e.to) == ("r", "a"):
+            e.verdict = "partly"
+    md = render_markdown(g)
+    wob = section(md, "Wobbling conclusions")
+    assert '- C1 (c1)\n  - R (r) — partly, "strong quote for A"' in wob
+    assert "contradicting" not in wob
+
+
+def test_overrides_listed_without_conclusions():
+    g = load_graph(FIX / "empty.json")
+    g.nodes = [n for n in load_graph(FIX / "mock_tower.json").nodes if n.layer == "citation"]
+    g.overrides = load_graph(FIX / "overrides.json").overrides[1:]  # the pin on ref3
+    md = render_markdown(g)
+    assert "No conclusions were found in this paper." in md
+    assert "- pin ref3 → 0.5 by user: Notice concerns an erratum" in section(md, "Overrides")
+    assert md.rstrip().endswith("Graded with an unspecified model.")
