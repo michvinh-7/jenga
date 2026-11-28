@@ -16,7 +16,7 @@ from jenga_pipeline.config import Settings, get_settings
 from jenga_pipeline.extract import ExtractError, GraphParts, RefInput, extract_structure, to_graph_parts
 from jenga_pipeline.grade import GradeResult, grade_edge, to_edge
 from jenga_pipeline.hidden import scan_hidden_text
-from jenga_pipeline.notices import check_notices, citation_node
+from jenga_pipeline.notices import NoticeResult, check_notices, citation_node
 from jenga_pipeline.parse import ParseError, ParsedDoc, parse_pdf, parse_text
 from jenga_pipeline.resolve import Resolved, resolve_reference
 from jenga_pipeline.store import Store
@@ -39,8 +39,11 @@ class EventBus:
         self._ttl = ttl
         self._logs: dict[str, list[dict]] = {}
         self._subs: dict[str, list[asyncio.Queue]] = {}
+        self._timers: dict[str, asyncio.TimerHandle] = {}
 
     def has_log(self, paper_id: str) -> bool:
+        """False means no log yet OR already closed: a just-queued paper has no log,
+        so callers must consult the store to tell the cases apart."""
         return paper_id in self._logs
 
     def publish(self, paper_id: str, event: dict) -> None:
@@ -52,13 +55,19 @@ class EventBus:
         for q in list(self._subs.get(paper_id, ())):
             q.put_nowait(event)
         if event.get("type") in TERMINAL:
+            old = self._timers.pop(paper_id, None)
+            if old:
+                old.cancel()
             try:
-                asyncio.get_running_loop().call_later(self._ttl, self.close, paper_id)
+                self._timers[paper_id] = asyncio.get_running_loop().call_later(self._ttl, self.close, paper_id)
             except RuntimeError:  # no running loop: the caller must close() itself
                 pass
 
     def close(self, paper_id: str) -> None:
         self._logs.pop(paper_id, None)
+        timer = self._timers.pop(paper_id, None)
+        if timer:
+            timer.cancel()
         for q in self._subs.pop(paper_id, []):
             q.put_nowait(None)  # end any subscriber still waiting
 
@@ -83,6 +92,8 @@ class EventBus:
             subs = self._subs.get(paper_id)
             if subs and q in subs:
                 subs.remove(q)
+                if not subs:
+                    del self._subs[paper_id]
 
 
 def _node_event(n: Node) -> dict:
@@ -105,7 +116,9 @@ async def _bounded(limit: int, items: list, work: Callable[[int, object], Awaita
         async with sem:
             await work(i, item)
 
-    await asyncio.gather(*(one(i, it) for i, it in enumerate(items)))
+    async with asyncio.TaskGroup() as tg:  # an escaped error cancels the siblings
+        for i, it in enumerate(items):
+            tg.create_task(one(i, it))
 
 
 class Runner:
@@ -135,11 +148,11 @@ class Runner:
             self.store.set_status(paper_id, "running")
 
             begin("parse")
-            if isinstance(source, bytes):
-                doc: ParsedDoc = await asyncio.to_thread(parse_pdf, source)
-            else:
-                doc = await asyncio.to_thread(parse_text, source)
-            integrity = scan_hidden_text(doc)
+            def parse_and_scan() -> tuple[ParsedDoc, dict]:
+                d = parse_pdf(source) if isinstance(source, bytes) else parse_text(source)
+                return d, scan_hidden_text(d)
+
+            doc, integrity = await asyncio.to_thread(parse_and_scan)
             end("parse")
 
             begin("extract")
@@ -171,6 +184,7 @@ class Runner:
             pub({"type": "graph", "graph": graph.model_dump(by_alias=True, mode="json", exclude_none=True)})
         except asyncio.CancelledError:
             self._record_failure(paper_id, stage, INTERRUPTED)
+            self.bus.close(paper_id)  # no wire event; ends live subscribers and frees the log
             raise
         except ParseError as e:
             self._fail(paper_id, "parse", str(e))
@@ -210,7 +224,7 @@ class Runner:
 
     async def _check(self, resolved: list[Resolved], pub: Callable[[dict], None]) -> list[Node]:
         nodes = [citation_node(r, None) for r in resolved]
-        todo = [i for i, r in enumerate(resolved) if r.found == "found" and r.doi]
+        todo = [i for i, r in enumerate(resolved) if r.found == "found"]
 
         async def work(_: int, i: object) -> None:
             assert isinstance(i, int)
@@ -218,9 +232,9 @@ class Runner:
             try:
                 notice = await check_notices(self.client, self.store, r.doi or "", r.openalex_is_retracted)
                 node = citation_node(r, notice)
-            except Exception as e:  # noqa: BLE001 - keep the provisional node
+            except Exception as e:  # noqa: BLE001 - never lose a known retraction flag
                 log.warning("notice check failed for %s: %s", r.ref_id, type(e).__name__)
-                return
+                node = citation_node(r, NoticeResult("retracted" if r.openalex_is_retracted else "ok", None, False))
             if node != nodes[i]:
                 nodes[i] = node
                 pub(_node_event(node))

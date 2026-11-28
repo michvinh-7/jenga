@@ -1,4 +1,5 @@
 import asyncio
+import json
 import logging
 
 import pytest
@@ -10,6 +11,7 @@ from jenga_core.stability import state_for
 from jenga_pipeline import http
 from jenga_pipeline import runner as runner_mod
 from jenga_pipeline.config import Settings
+from jenga_pipeline.resolve import Resolved
 from jenga_pipeline.runner import EventBus, Runner
 from jenga_pipeline.store import Store
 
@@ -126,19 +128,25 @@ async def test_subscriber_joining_mid_run_gets_earlier_then_new_events():
     w = World(three_refs())
     w.delay = 0.03
     rig = Rig(w)
+    seen: list[dict] = []
+
+    async def watcher():
+        async for e in rig.bus.subscribe(rig.pid):
+            seen.append(e)
+
+    watch = asyncio.create_task(watcher())
     task = asyncio.create_task(rig.run())
     for _ in range(200):
         await asyncio.sleep(0.01)
-        if any(e["type"] == "node" for e in rig.bus._logs.get(rig.pid, [])):
+        if any(e["type"] == "node" for e in seen):
             break
-    assert not task.done()
-    early = len(rig.bus._logs[rig.pid])
-    assert early > 0
+    assert not task.done() and rig.bus.has_log(rig.pid)
     events = await asyncio.wait_for(rig.events(), 10)
     await task
+    await watch
     assert events[0] == {"type": "stage", "stage": "parse", "status": "start"}
     assert events[-1]["type"] == "graph"
-    assert events == rig.bus._logs[rig.pid]
+    assert events == seen == await rig.events()
 
 
 async def test_two_concurrent_subscribers_each_get_everything():
@@ -150,7 +158,7 @@ async def test_two_concurrent_subscribers_each_get_everything():
     await asyncio.sleep(0)
     await rig.run()
     ea, eb = await asyncio.wait_for(asyncio.gather(a, b), 10)
-    assert ea == eb == rig.bus._logs[rig.pid]
+    assert ea == eb == await rig.events()
     assert ea[-1]["type"] == "graph"
 
 
@@ -313,8 +321,8 @@ async def test_doi_source_puts_doi_in_paper():
 
 def replay(events: list[dict]) -> None:
     """Apply node/edge events like the web app: every partial graph must validate."""
-    nodes: dict[str, Node] = {}
-    edges: dict[tuple[str, str], Edge] = {}
+    nodes: dict[str, dict] = {}
+    edges: dict[tuple[str, str], dict] = {}
     terminal_seen = False
     for ev in events:
         assert not terminal_seen, "event after a terminal event"
@@ -322,14 +330,16 @@ def replay(events: list[dict]) -> None:
             terminal_seen = True
         if ev["type"] == "node":
             n = Node.model_validate(ev["node"])
-            nodes[n.id] = n
+            nodes[n.id] = ev["node"]
         elif ev["type"] == "edge":
             e = Edge.model_validate(ev["edge"])
             assert e.from_ in nodes and e.to in nodes, "edge before its nodes"
-            edges[(e.from_, e.to)] = e
+            edges[(e.from_, e.to)] = ev["edge"]
         else:
             continue
-        validate_graph(Graph(paper={}, integrity={}, nodes=list(nodes.values()), edges=list(edges.values())))
+        # strict JSON path, mirroring the web app's schema validation
+        partial = {"paper": {}, "integrity": {}, "nodes": list(nodes.values()), "edges": list(edges.values())}
+        parse_graph(json.loads(json.dumps(partial)))
 
 
 async def test_p27_replay_every_partial_graph_validates():
@@ -374,6 +384,13 @@ async def test_cancellation_propagates_marks_failed_and_publishes_nothing():
     w = World(three_refs())
     w.delay = 5
     rig = Rig(w)
+    seen: list[dict] = []
+
+    async def watcher():
+        async for e in rig.bus.subscribe(rig.pid):
+            seen.append(e)
+
+    watch = asyncio.create_task(watcher())
     task = asyncio.create_task(rig.run())
     for _ in range(200):
         await asyncio.sleep(0.01)
@@ -382,10 +399,12 @@ async def test_cancellation_propagates_marks_failed_and_publishes_nothing():
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
         await task
+    await asyncio.wait_for(watch, 1)  # live subscriber ended cleanly
+    assert not rig.bus.has_log(rig.pid)
     row = rig.store.get_paper(rig.pid)
     assert row.status == "failed" and row.error_stage == "extract"
     assert row.error_message == "The check was interrupted"
-    assert all(e["type"] not in ("error", "graph") for e in rig.bus._logs[rig.pid])
+    assert seen and all(e["type"] not in ("error", "graph") for e in seen)
 
 
 async def test_status_is_running_during_run():
@@ -448,3 +467,107 @@ async def test_bus_keeps_papers_separate():
     bus.publish("b", {"type": "error", "message": "m"})
     assert [e async for e in bus.subscribe("a")] == [{"type": "graph", "graph": {"x": 1}}]
     assert [e async for e in bus.subscribe("b")] == [{"type": "error", "message": "m"}]
+
+
+# ---- fix round 1 ----------------------------------------------------------------
+
+def patch_resolve(monkeypatch, retracted, doi=None):
+    real = runner_mod.resolve_reference
+
+    async def fake(client, store, r):
+        if r.id != "cit_2":
+            return await real(client, store, r)
+        return Resolved(r.id, "found", doi, "A title of some length", 2020,
+                        "This study of it found that the treatment clearly improved outcomes in adults.",
+                        "Smith 2020", retracted)
+
+    monkeypatch.setattr(runner_mod, "resolve_reference", fake)
+
+
+async def test_doi_less_found_ref_flagged_by_openalex_is_retracted(monkeypatch):
+    patch_resolve(monkeypatch, True)
+    rig = Rig(World(three_refs()))
+    await rig.run()
+    graph = last_graph(await rig.events())
+    n = {x.id: x for x in graph.nodes}["cit_2"]
+    assert n.status == "retracted" and n.health == 0.0
+    assert state_for(graph.stability["con_1"]) == "fallen"
+    assert state_for(graph.stability["con_2"]) == "stable"
+
+
+async def test_doi_less_found_ref_unflagged_is_ok_but_unchecked(monkeypatch):
+    patch_resolve(monkeypatch, False)
+    rig = Rig(World(three_refs()))
+    await rig.run()
+    n = {x.id: x for x in last_graph(await rig.events()).nodes}["cit_2"]
+    assert n.status == "ok" and n.evidence == {"notice_check": "unavailable"}
+
+
+async def test_check_failure_still_honours_openalex_retraction(monkeypatch):
+    async def boom(*a, **k):
+        raise RuntimeError("nope")
+
+    patch_resolve(monkeypatch, True, doi="10.1001/b")
+    monkeypatch.setattr(runner_mod, "check_notices", boom)
+    rig = Rig(World(three_refs()))
+    await rig.run()
+    events = await rig.events()
+    n = {x.id: x for x in last_graph(events).nodes}["cit_2"]
+    assert n.status == "retracted" and n.health == 0.0
+    replay(events)
+
+
+async def test_taskgroup_escape_cancels_siblings(monkeypatch):
+    refs = [ref(f"R{i}", f"10.1001/r{i}") for i in range(6)]
+    claims = [claim(f"C{i}", f"Claim number {i} is true.", [(f"R{i}", "central")]) for i in range(6)]
+    s = structure(refs, claims, [conclusion("K1", "All true.", [(f"C{i}", "central") for i in range(6)])])
+    w = World(s)
+    w.delay = 0.05
+    rig = Rig(w)
+
+    def bad_to_edge(*a, **k):  # raises outside the per-item try
+        raise RuntimeError("secret-key-xyz")
+
+    monkeypatch.setattr(runner_mod, "to_edge", bad_to_edge)
+    await rig.run()
+    events = await rig.events()
+    assert events[-1] == {"type": "error", "stage": "grade",
+                          "message": "Something went wrong while checking this paper"}
+    assert "secret-key-xyz" not in str(events)
+    n = len(w.calls)
+    await asyncio.sleep(0.2)
+    assert len(w.calls) == n  # nothing keeps running after the failure
+
+
+async def test_bus_drops_empty_subscriber_list():
+    bus = EventBus()
+    bus.publish("p", {"type": "stage", "stage": "parse", "status": "start"})
+
+    gen = bus.subscribe("p")
+    await gen.__anext__()  # registered and replaying
+    assert "p" in bus._subs
+    await gen.aclose()
+    assert "p" not in bus._subs
+
+
+async def test_bus_new_run_after_close_starts_fresh_and_old_timer_is_cancelled():
+    bus = EventBus(ttl=0.1)
+    bus.publish("p", {"type": "graph", "graph": {"n": 1}})
+    bus.close("p")
+    bus.publish("p", {"type": "stage", "stage": "parse", "status": "start"})
+    bus.publish("p", {"type": "graph", "graph": {"n": 2}})  # arms a new timer
+    await asyncio.sleep(0.05)
+    bus.publish("p", {"type": "node"})  # ignored (terminal)
+    await asyncio.sleep(0.03)
+    assert bus.has_log("p")
+    assert [e["type"] async for e in bus.subscribe("p")] == ["stage", "graph"]
+    await asyncio.sleep(0.1)
+    assert not bus.has_log("p")
+
+
+async def test_bus_close_cancels_pending_timer():
+    bus = EventBus(ttl=0.1)
+    bus.publish("p", {"type": "error", "message": "m"})
+    first = bus._timers["p"]
+    bus.close("p")
+    assert first.cancelled() and "p" not in bus._timers
