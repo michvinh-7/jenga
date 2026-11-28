@@ -14,7 +14,7 @@ jobs:
       - name: Fail if contract/graph.schema.json is stale
         run: |
           python -m jenga_core.schema > ../contract/graph.schema.json
-          git diff --exit-code contract/graph.schema.json
+          git diff --exit-code -- ../contract/graph.schema.json
         working-directory: core
   typescript:
     runs-on: ubuntu-latest
