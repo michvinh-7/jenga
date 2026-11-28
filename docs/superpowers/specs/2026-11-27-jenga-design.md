@@ -230,7 +230,7 @@ All lanes start day 1 against hand-built fixture graphs in `fixtures/`. Each lan
 | **core** | schema, `stability.py`, `stability.ts`, parity tests, fixtures, report | Both modules pass shared fixtures; report.md | PDF report |
 | **ingest** | `parse.py`, `hidden_text.py`, extraction prompt | One PDF → claims, conclusions, edges with roles; hidden-text scan on test PDFs | DOI-only input fetching open full text |
 | **sources** | resolve, notices, grading prompt + rubric, caching | 20 DOIs resolved with notice status; edges graded with quotes | Open full-text grading |
-| **tower** | Next.js UI, SSE, cards, pull/restore, overrides, deployment | Static coloured tower from a fixture, cards, pull/restore, built-in overrides, live URL with demo paper | Wobble/fall animation, graph view, "Ask Claude to adjust" |
+| **tower** | Next.js UI, SSE, cards, pull/restore, overrides, deployment | Static coloured tower from a fixture, cards, pull/restore, built-in overrides, "Ask Claude to adjust", live URL with demo paper | Wobble/fall animation, graph view |
 
 The Skill is assembled by whoever finishes first (after core + sources demo floors), mostly packaging. **Solo order:** core → tower (on fixtures; demoable by day 3–4) → sources → ingest → Skill → animation polish.
 
