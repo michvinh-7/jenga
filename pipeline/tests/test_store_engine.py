@@ -14,6 +14,15 @@ from jenga_pipeline.store import engine_kwargs, normalize_database_url, spend
     ("postgresql+psycopg://u:p@h/db", "postgresql+psycopg://u:p@h/db"),
     ("sqlite:///:memory:", "sqlite:///:memory:"),
     ("sqlite:///./x.db", "sqlite:///./x.db"),
+    ("POSTGRES://u:p@h/db", "postgresql+psycopg://u:p@h/db"),
+    ("PostgreSQL://u:p@h/db", "postgresql+psycopg://u:p@h/db"),
+    ("postgresql+asyncpg://u:p@h/db", "postgresql+asyncpg://u:p@h/db"),  # other drivers untouched (unsupported)
+    ("postgres://u:p%40x%3A%2F%23@h:6543/db", "postgresql+psycopg://u:p%40x%3A%2F%23@h:6543/db"),
+    ("postgres://u:p@h:6543/db?pgbouncer=true", "postgresql+psycopg://u:p@h:6543/db"),
+    ("postgres://u:p@h/db?pgbouncer=true&connection_limit=1&sslmode=require&pool_timeout=0&schema=public",
+     "postgresql+psycopg://u:p@h/db?sslmode=require"),
+    ("postgres://u:p@h/db?sslmode=require&connect_timeout=5",
+     "postgresql+psycopg://u:p@h/db?sslmode=require&connect_timeout=5"),
 ])
 def test_database_url_normalisation(url, expected):
     assert normalize_database_url(url) == expected
@@ -38,3 +47,17 @@ def test_sqlite_engine_kwargs():
 def test_spend_column_is_double_precision():
     ddl = str(CreateTable(spend).compile(dialect=postgresql.dialect()))
     assert "FLOAT" in ddl and "REAL" not in ddl  # FLOAT without precision is double precision on Postgres
+
+
+def test_postgres_test_guard_refuses_populated_databases(monkeypatch):
+    from test_store_postgres import refuse_if_populated
+
+    from jenga_pipeline.store import Store
+    monkeypatch.delenv("JENGA_PG_ALLOW_WIPE", raising=False)
+    store = Store("sqlite:///:memory:")
+    refuse_if_populated(store.engine)  # empty papers table: fine
+    store.create_paper("text", "x", None, "m")
+    with pytest.raises(RuntimeError, match="refusing"):
+        refuse_if_populated(store.engine)
+    monkeypatch.setenv("JENGA_PG_ALLOW_WIPE", "1")
+    refuse_if_populated(store.engine)

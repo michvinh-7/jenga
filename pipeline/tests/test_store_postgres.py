@@ -1,6 +1,7 @@
 """Store round-trips against a real Postgres. Skipped unless JENGA_PG_URL is set, e.g.
 JENGA_PG_URL=postgresql://postgres:pw@localhost:55432/postgres pytest -m live tests/test_store_postgres.py
-Drops and recreates the store's tables: point it at a throwaway database only."""
+Drops and recreates the store's tables: point it at a throwaway database only. It refuses to run if
+a `papers` table with rows already exists, unless JENGA_PG_ALLOW_WIPE=1."""
 
 import json
 import os
@@ -9,6 +10,7 @@ from pathlib import Path
 
 import pytest
 from jenga_core.schema import Graph
+from sqlalchemy import inspect, text
 
 from jenga_pipeline.store import DEMO_ID, Store, metadata
 
@@ -18,9 +20,19 @@ pytestmark = [pytest.mark.live, pytest.mark.skipif(not PG_URL, reason="JENGA_PG_
 MOCK = Path(__file__).resolve().parents[2] / "fixtures" / "towers" / "mock_tower.json"
 
 
+def refuse_if_populated(engine) -> None:
+    """Never wipe a database that holds papers (the owner has the production URL) without an explicit opt-in."""
+    if os.environ.get("JENGA_PG_ALLOW_WIPE") == "1" or not inspect(engine).has_table("papers"):
+        return
+    with engine.connect() as c:
+        if c.execute(text("SELECT count(*) FROM papers")).scalar_one():
+            raise RuntimeError("refusing to wipe a database that already has papers; set JENGA_PG_ALLOW_WIPE=1 to override")
+
+
 @pytest.fixture
 def store():
     s = Store(PG_URL)
+    refuse_if_populated(s.engine)
     metadata.drop_all(s.engine)
     metadata.create_all(s.engine)
     yield s

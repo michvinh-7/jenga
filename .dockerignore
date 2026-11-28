@@ -14,10 +14,9 @@ contract
 .venv
 venv
 **/.venv
-*.db
-uploads
-**/uploads
-.env*
+**/*.db
+**/*.db-journal
+**/*.sqlite*
 **/.env*
-!**/.env.example
+**/uploads
 **/tests

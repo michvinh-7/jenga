@@ -8,6 +8,7 @@ Every call opens its own short transaction, so the store is thread-safe.
 from __future__ import annotations
 
 import json
+import re
 import secrets
 import threading
 from contextlib import contextmanager, nullcontext
@@ -78,12 +79,22 @@ class PaperRow:
     grade_model: str | None
 
 
+_POOLER_PARAMS = {"pgbouncer", "connection_limit", "pool_timeout", "schema"}  # Prisma-style, unknown to libpq
+
+
 def normalize_database_url(url: str) -> str:
-    """postgres:// and postgresql:// (what Supabase hands out) -> the psycopg 3 driver; others untouched."""
-    for prefix in ("postgres://", "postgresql://"):
-        if url.startswith(prefix):
-            return "postgresql+psycopg://" + url[len(prefix):]
-    return url
+    """postgres:// and postgresql:// (what Supabase hands out) -> the psycopg 3 driver, dropping
+    query params libpq rejects. Other drivers (postgresql+x://) and sqlite are left alone; only
+    psycopg 3 is supported. String surgery only, so percent-escapes in the password survive."""
+    m = re.match(r"(?i)postgres(?:ql)?://", url)
+    if not m:
+        return url
+    rest = url[m.end():]
+    base, sep, query = rest.partition("?")
+    if sep:
+        kept = [kv for kv in query.split("&") if kv and kv.partition("=")[0].lower() not in _POOLER_PARAMS]
+        base += "?" + "&".join(kept) if kept else ""
+    return "postgresql+psycopg://" + base
 
 
 def engine_kwargs(url: str) -> dict:
