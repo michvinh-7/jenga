@@ -25,8 +25,16 @@ jobs:
         with:
           node-version: 22
       - run: npm ci
-        working-directory: core-ts
-      - run: npm test
-        working-directory: core-ts
-      - run: npm run typecheck
-        working-directory: core-ts
+      - run: npm test -w core-ts
+      - run: npm run typecheck -w core-ts
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm test -w web
+      - run: npm run typecheck -w web
+      - run: npm run build -w web
