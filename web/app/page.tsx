@@ -19,6 +19,9 @@ export default async function Home() {
         <h2>Check your own paper</h2>
         {apiUrl ? <HomeUpload apiUrl={apiUrl} /> : <p>Uploads open when the pipeline is live</p>}
       </section>
+      <footer>
+        <p>Scores test the paper&apos;s sources, not its own experiments.</p>
+      </footer>
     </main>
   );
 }
