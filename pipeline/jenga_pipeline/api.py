@@ -425,12 +425,12 @@ def create_app(settings: Settings, store: Store | None = None, client: httpx.Asy
         except Exception:  # noqa: BLE001 - the runner records its own failures
             log.exception("run task crashed for %s", paper_id)
             try:
-                row = store.get_paper(paper_id)
-                unfinished = row is None or row.status in ("queued", "running")
-            except Exception:  # noqa: BLE001
-                unfinished = True
-            if unfinished:  # a crash outside the runner must not leave viewers waiting forever
-                give_up(paper_id, GENERIC_ERROR)
+                changed = store.fail_if_unfinished(paper_id, None, GENERIC_ERROR)
+            except Exception as e:  # noqa: BLE001 - viewers must still hear about it
+                log.error("could not record failure for %s: %s", paper_id, type(e).__name__)
+                changed = True
+            if changed:  # a crash outside the runner must not leave viewers waiting forever
+                bus.publish(paper_id, {"type": "error", "message": GENERIC_ERROR})
 
     @app.post("/papers")
     async def create_paper(request: Request):

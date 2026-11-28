@@ -192,3 +192,16 @@ def test_promote_paper_swaps_in_one_transaction():
     with pytest.raises(KeyError):  # nothing to promote: the old row must survive
         st.promote_paper("p_missingmissi")
     assert st.get_paper("demo").source_ref == "new"
+
+
+def test_fail_if_unfinished_only_touches_queued_or_running():
+    st = Store("sqlite:///:memory:")
+    q = st.create_paper("text", "r", None, "m")
+    r = st.create_paper("text", "r", None, "m")
+    d = st.create_paper("text", "r", None, "m")
+    st.set_status(r, "running")
+    st.set_status(d, "done")
+    assert st.fail_if_unfinished(q, None, "boom") and st.fail_if_unfinished(r, "parse", "boom")
+    assert not st.fail_if_unfinished(d, None, "boom") and not st.fail_if_unfinished("p_nonenonenone", None, "x")
+    assert st.get_paper(d).status == "done" and st.get_paper(d).error_message is None
+    assert st.get_paper(r).status == "failed" and st.get_paper(r).error_stage == "parse"

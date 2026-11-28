@@ -6,7 +6,7 @@ import pytest
 
 from jenga_pipeline import http
 from jenga_pipeline.doi_input import (
-    DoiInputError, GuardedBackend, _check_url, _safe_get, fetch_open_pdf, make_pdf_client,
+    DoiInputError, GuardedBackend, GuardedTransport, _check_url, _safe_get, fetch_open_pdf, make_pdf_client,
 )
 
 from test_doi_input import (
@@ -156,19 +156,81 @@ async def test_guarded_backend_allows_public_ip_literal():
     assert inner.connected == [(PUB, 80)]
 
 
-async def test_pdf_client_blocks_rebinding_end_to_end_without_a_socket():
+class RefusingBackend(FakeBackend):
+    """Records what is dialled, then fails like a refused connection (so no request ever goes out)."""
+
+    def __init__(self, fail=httpcore.ConnectError):
+        super().__init__()
+        self.fail = fail
+
+    async def connect_tcp(self, host, port, timeout=None, local_address=None, socket_options=None):
+        self.connected.append((host, port))
+        raise self.fail("fake inner backend")
+
+
+async def test_guard_is_in_the_request_path_and_dials_the_ip_literal():
+    calls = []
+
+    async def counting(host):
+        calls.append(host)
+        return ["93.184.216.34"]
+
+    inner = RefusingBackend()
+    c = make_pdf_client(counting, inner_backend=inner)
+    try:
+        with pytest.raises(DoiInputError):  # the fake inner refuses, so the request ends here
+            await _safe_get(c, "http://some.example/x.pdf", resolver=counting)
+    finally:
+        await c.aclose()
+    assert inner.connected == [("93.184.216.34", 80)]  # the IP literal, never the hostname
+    assert calls == ["some.example", "some.example"]  # once for the URL check, once at connect time
+
+
+async def test_rebind_between_check_and_connect_dials_nothing():
     answers = iter([["93.184.216.34"], ["10.0.0.9"]])
+    calls = []
 
     async def rebinding(host):
+        calls.append(host)
         return next(answers)
 
-    c = make_pdf_client(rebinding)
+    inner = RefusingBackend()
+    c = make_pdf_client(rebinding, inner_backend=inner)
     try:
         with pytest.raises(DoiInputError) as e:
             await _safe_get(c, "http://rebind.example/x.pdf", resolver=rebinding)
         assert str(e.value) == FETCH_FAILED
     finally:
         await c.aclose()
+    assert inner.connected == [] and len(calls) == 2  # the second, connect-time answer was refused
+
+
+@pytest.mark.parametrize("name", ["mixed.example", "mapped.example", "empty.example"])
+async def test_unvettable_names_never_reach_the_inner_backend(name):
+    inner = RefusingBackend()
+    c = make_pdf_client(resolver, inner_backend=inner)
+    try:
+        with pytest.raises(DoiInputError):
+            await _safe_get(c, f"http://{name}/x.pdf", resolver=resolver)
+    finally:
+        await c.aclose()
+    assert inner.connected == []
+
+
+async def test_guarded_backend_falls_back_to_the_next_vetted_address_on_timeout():
+    async def two(host):
+        return ["93.184.216.34", "93.184.216.35"]
+
+    class FlakyBackend(FakeBackend):
+        async def connect_tcp(self, host, port, **k):
+            self.connected.append((host, port))
+            if len(self.connected) == 1:
+                raise httpcore.ConnectTimeout("slow")
+            return object()
+
+    inner = FlakyBackend()
+    await GuardedBackend(two, inner).connect_tcp("two.example", 80)
+    assert inner.connected == [("93.184.216.34", 80), ("93.184.216.35", 80)]
 
 
 async def test_pdf_client_settings():
@@ -176,5 +238,6 @@ async def test_pdf_client_settings():
     try:
         assert c.headers["user-agent"] == "jenga/0.1" and c.headers["accept-encoding"] == "identity"
         assert c.follow_redirects is False and c.trust_env is False
+        assert isinstance(c._transport, GuardedTransport)
     finally:
         await c.aclose()

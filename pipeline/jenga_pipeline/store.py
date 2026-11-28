@@ -140,6 +140,14 @@ class Store:
     def fail(self, paper_id: str, stage: str, message: str) -> None:
         self._update(paper_id, status="failed", error_stage=stage, error_message=message)
 
+    def fail_if_unfinished(self, paper_id: str, stage: str | None, message: str) -> bool:
+        """Fail the paper only while it is queued or running; True if it was changed."""
+        with self._begin() as c:
+            return c.execute(
+                update(papers).where(papers.c.id == paper_id, papers.c.status.in_(("queued", "running")))
+                .values(status="failed", error_stage=stage, error_message=message)
+            ).rowcount > 0
+
     def fail_unfinished(self, message: str) -> int:
         """Mark every queued/running paper failed (their run died with the process)."""
         with self._begin() as c:

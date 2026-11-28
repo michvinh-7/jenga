@@ -380,6 +380,31 @@ async def test_unexpected_crash_in_any_run_fails_the_paper_and_tells_viewers(rig
         await r2.http.aclose()
 
 
+async def test_crash_after_the_paper_finished_does_not_flip_it_or_send_an_error(rig, monkeypatch):
+    class LateCrash:
+        def __init__(self, store, bus, *a, **k):
+            self.store, self.bus = store, bus
+
+        async def run(self, paper_id, *a):
+            self.store.save_graph(paper_id, mock_graph())
+            self.store.set_status(paper_id, "done")
+            self.bus.publish(paper_id, {"type": "graph", "graph": mock_graph().model_dump(
+                by_alias=True, mode="json", exclude_none=True)})
+            raise RuntimeError("late boom")
+
+    monkeypatch.setattr(api_mod, "Runner", LateCrash)
+    r2 = Rig(Path(rig.settings.upload_dir).parent / "late")
+    async with r2.app.router.lifespan_context(r2.app):
+        r2.http = r2.client()
+        pid = (await post_text(r2)).json()["id"]
+        await wait_for(lambda: not r2.app.state.tasks)
+        row = r2.store.get_paper(pid)
+        assert row.status == "done" and row.error_message is None
+        replay = [e async for e in r2.app.state.bus.subscribe(pid)]
+        assert [e["type"] for e in replay] == ["graph"]
+        await r2.http.aclose()
+
+
 async def test_doi_submission_runs_inside_the_run_slot(fake_runner, doi_rig):
     fake_runner.gate = asyncio.Event()
     for i in range(3):

@@ -25,6 +25,7 @@ generic `User-Agent: jenga/0.1`, never the registry mailto.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import ipaddress
 import http.cookiejar
 import logging
@@ -111,7 +112,7 @@ class GuardedBackend(httpcore.AsyncNetworkBackend):
             try:
                 return await self._inner.connect_tcp(ip, port, timeout=timeout, local_address=local_address,
                                                      socket_options=socket_options)
-            except httpcore.ConnectError as e:
+            except (httpcore.ConnectError, httpcore.ConnectTimeout) as e:  # next vetted address
                 last = e
         raise last or httpcore.ConnectError("no address")
 
@@ -122,16 +123,78 @@ class GuardedBackend(httpcore.AsyncNetworkBackend):
         await self._inner.sleep(seconds)
 
 
-def make_pdf_client(resolver: Resolver | None = None) -> httpx.AsyncClient:
+_EXC_MAP: list[tuple[type[Exception], type[httpx.HTTPError]]] = [  # most specific first
+    (httpcore.ConnectTimeout, httpx.ConnectTimeout), (httpcore.ReadTimeout, httpx.ReadTimeout),
+    (httpcore.WriteTimeout, httpx.WriteTimeout), (httpcore.PoolTimeout, httpx.PoolTimeout),
+    (httpcore.TimeoutException, httpx.TimeoutException), (httpcore.ConnectError, httpx.ConnectError),
+    (httpcore.ReadError, httpx.ReadError), (httpcore.WriteError, httpx.WriteError),
+    (httpcore.NetworkError, httpx.NetworkError), (httpcore.UnsupportedProtocol, httpx.UnsupportedProtocol),
+    (httpcore.LocalProtocolError, httpx.LocalProtocolError),
+    (httpcore.RemoteProtocolError, httpx.RemoteProtocolError),
+    (httpcore.ProtocolError, httpx.ProtocolError),
+]
+
+
+@contextlib.contextmanager
+def _map_exceptions():
+    try:
+        yield
+    except Exception as exc:
+        for src, dst in _EXC_MAP:
+            if isinstance(exc, src):
+                raise dst(str(exc)) from exc
+        raise
+
+
+class _ResponseStream(httpx.AsyncByteStream):
+    def __init__(self, inner):
+        self._inner = inner
+
+    async def __aiter__(self):
+        with _map_exceptions():
+            async for part in self._inner:
+                yield part
+
+    async def aclose(self) -> None:
+        if hasattr(self._inner, "aclose"):
+            await self._inner.aclose()
+
+
+class GuardedTransport(httpx.AsyncBaseTransport):
+    """An httpx transport whose only way to the network is a pool using GuardedBackend.
+    Built on public httpx/httpcore API only, so it cannot silently fall back to an unguarded pool."""
+
+    def __init__(self, resolver: Resolver, inner_backend: httpcore.AsyncNetworkBackend | None = None):
+        self._pool = httpcore.AsyncConnectionPool(
+            ssl_context=httpx.create_ssl_context(trust_env=False), max_connections=4,
+            max_keepalive_connections=0, http2=False,
+            network_backend=GuardedBackend(resolver, inner_backend),
+        )
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        assert isinstance(request.stream, httpx.AsyncByteStream)
+        req = httpcore.Request(
+            method=request.method,
+            url=httpcore.URL(scheme=request.url.raw_scheme, host=request.url.raw_host,
+                             port=request.url.port, target=request.url.raw_path),
+            headers=request.headers.raw, content=request.stream, extensions=request.extensions,
+        )
+        with _map_exceptions():
+            resp = await self._pool.handle_async_request(req)
+        return httpx.Response(status_code=resp.status, headers=resp.headers,
+                              stream=_ResponseStream(resp.stream), extensions=resp.extensions)
+
+    async def aclose(self) -> None:
+        await self._pool.aclose()
+
+
+def make_pdf_client(resolver: Resolver | None = None,
+                    inner_backend: httpcore.AsyncNetworkBackend | None = None) -> httpx.AsyncClient:
     """A dedicated client for third-party PDF hosts: pinned vetted addresses, no env proxies,
     no cookies, no automatic redirects, identity encoding, generic User-Agent."""
-    transport = httpx.AsyncHTTPTransport(trust_env=False)
-    transport._pool = httpcore.AsyncConnectionPool(  # swap in the guarded network backend
-        ssl_context=httpx.create_ssl_context(trust_env=False), max_connections=4,
-        max_keepalive_connections=0, http2=False, network_backend=GuardedBackend(resolver or default_resolver),
-    )
     client = httpx.AsyncClient(
-        transport=transport, trust_env=False, follow_redirects=False, timeout=15.0,
+        transport=GuardedTransport(resolver or default_resolver, inner_backend), trust_env=False,
+        follow_redirects=False, timeout=15.0,
         headers={"User-Agent": "jenga/0.1", "Accept-Encoding": "identity"},
     )
     client.cookies.jar.set_policy(http.cookiejar.DefaultCookiePolicy(allowed_domains=[]))
