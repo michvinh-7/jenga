@@ -1,0 +1,3 @@
+{"meta":{"count":2},"results":[
+{"id":"https://openalex.org/W1","doi":"https://doi.org/10.1/other","title":"Completely different paper about soil","publication_year":2019,"is_retracted":false,"authorships":[{"author":{"display_name":"Ann Bee"}}],"abstract_inverted_index":null},
+{"id":"https://openalex.org/W2","doi":"https://doi.org/10.1234/match","title":"Effects of Sleep Duration on Memory Consolidation in Adults","publication_year":2020,"is_retracted":true,"authorships":[{"author":{"display_name":"Maria Alvarez"}}],"abstract_inverted_index":{"Short":[0],"abstract.":[1]}}]}
