@@ -1,0 +1,43 @@
+{
+  "graph": {
+    "paper": {
+      "id": "floating",
+      "title": "floating"
+    },
+    "integrity": {
+      "hidden_text": [],
+      "status": "clean"
+    },
+    "nodes": [
+      {
+        "id": "claimF",
+        "layer": "claim",
+        "text": "claimF",
+        "page": 1,
+        "kind": "cited"
+      },
+      {
+        "id": "conF",
+        "layer": "conclusion",
+        "text": "conF"
+      }
+    ],
+    "edges": [
+      {
+        "from": "claimF",
+        "to": "conF",
+        "role": "central"
+      }
+    ]
+  },
+  "expected": {
+    "claimF": {
+      "score": null,
+      "state": "floating"
+    },
+    "conF": {
+      "score": null,
+      "state": "unscored"
+    }
+  }
+}

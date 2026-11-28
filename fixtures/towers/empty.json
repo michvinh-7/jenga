@@ -1,0 +1,15 @@
+{
+  "graph": {
+    "paper": {
+      "id": "empty",
+      "title": "empty"
+    },
+    "integrity": {
+      "hidden_text": [],
+      "status": "clean"
+    },
+    "nodes": [],
+    "edges": []
+  },
+  "expected": {}
+}

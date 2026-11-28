@@ -1,0 +1,243 @@
+{
+  "graph": {
+    "paper": {
+      "id": "sinking_dented_chain",
+      "title": "Wobbling conclusions always name a cause"
+    },
+    "integrity": {
+      "hidden_text": [],
+      "status": "clean"
+    },
+    "nodes": [
+      {
+        "id": "refOk",
+        "layer": "citation",
+        "label": "refOk",
+        "status": "ok"
+      },
+      {
+        "id": "refConcern",
+        "layer": "citation",
+        "label": "refConcern",
+        "status": "concern"
+      },
+      {
+        "id": "refY",
+        "layer": "citation",
+        "label": "refY",
+        "status": "concern"
+      },
+      {
+        "id": "x",
+        "layer": "claim",
+        "text": "x",
+        "page": 1,
+        "kind": "cited"
+      },
+      {
+        "id": "y",
+        "layer": "claim",
+        "text": "y",
+        "page": 1,
+        "kind": "cited"
+      },
+      {
+        "id": "p",
+        "layer": "claim",
+        "text": "p",
+        "page": 1,
+        "kind": "cited"
+      },
+      {
+        "id": "q",
+        "layer": "claim",
+        "text": "q",
+        "page": 1,
+        "kind": "cited"
+      },
+      {
+        "id": "own",
+        "layer": "claim",
+        "text": "own",
+        "page": 1,
+        "kind": "own_data"
+      },
+      {
+        "id": "c",
+        "layer": "conclusion",
+        "text": "c"
+      },
+      {
+        "id": "c2",
+        "layer": "conclusion",
+        "text": "c2"
+      },
+      {
+        "id": "c3",
+        "layer": "conclusion",
+        "text": "c3"
+      },
+      {
+        "id": "c4",
+        "layer": "conclusion",
+        "text": "c4"
+      }
+    ],
+    "edges": [
+      {
+        "from": "refOk",
+        "to": "x",
+        "role": "central",
+        "verdict": "supported"
+      },
+      {
+        "from": "refConcern",
+        "to": "x",
+        "role": "context",
+        "verdict": "supported"
+      },
+      {
+        "from": "refY",
+        "to": "y",
+        "role": "central",
+        "verdict": "supported"
+      },
+      {
+        "from": "refOk",
+        "to": "p",
+        "role": "central",
+        "verdict": "supported"
+      },
+      {
+        "from": "refOk",
+        "to": "q",
+        "role": "central",
+        "verdict": "supported"
+      },
+      {
+        "from": "x",
+        "to": "c",
+        "role": "central"
+      },
+      {
+        "from": "y",
+        "to": "c",
+        "role": "context"
+      },
+      {
+        "from": "p",
+        "to": "c2",
+        "role": "central"
+      },
+      {
+        "from": "q",
+        "to": "c3",
+        "role": "central"
+      },
+      {
+        "from": "own",
+        "to": "c4",
+        "role": "central"
+      },
+      {
+        "from": "y",
+        "to": "c4",
+        "role": "context"
+      },
+      {
+        "from": "q",
+        "to": "c4",
+        "role": "context"
+      }
+    ],
+    "overrides": [
+      {
+        "op": "pin",
+        "by": "user",
+        "node": "p",
+        "value": 0.6,
+        "reason": "fixture: pinned cause"
+      }
+    ],
+    "pulled": [
+      "q"
+    ]
+  },
+  "expected": {
+    "refOk": {
+      "score": 1.0,
+      "state": "stable"
+    },
+    "refConcern": {
+      "score": 0.5,
+      "state": "wobbling"
+    },
+    "refY": {
+      "score": 0.5,
+      "state": "wobbling"
+    },
+    "x": {
+      "score": 0.8,
+      "state": "stable"
+    },
+    "y": {
+      "score": 0.5,
+      "state": "wobbling"
+    },
+    "p": {
+      "score": 0.6,
+      "state": "wobbling"
+    },
+    "q": {
+      "score": 0.0,
+      "state": "fallen"
+    },
+    "own": {
+      "score": 1.0,
+      "state": "stable"
+    },
+    "c": {
+      "score": 0.6400000000000001,
+      "state": "wobbling"
+    },
+    "c2": {
+      "score": 0.6,
+      "state": "wobbling"
+    },
+    "c3": {
+      "score": 0.0,
+      "state": "fallen"
+    },
+    "c4": {
+      "score": 0.7,
+      "state": "wobbling"
+    }
+  },
+  "expected_sinking": {
+    "c": [
+      "refConcern"
+    ],
+    "x": [],
+    "y": [
+      "refY"
+    ],
+    "c2": [
+      "p"
+    ],
+    "p": [
+      "p"
+    ],
+    "c3": [
+      "q"
+    ],
+    "q": [
+      "q"
+    ],
+    "c4": [
+      "q",
+      "refY"
+    ],
+    "own": [],
+    "refY": []
+  }
+}

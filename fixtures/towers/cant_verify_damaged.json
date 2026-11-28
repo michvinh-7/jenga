@@ -1,0 +1,72 @@
+{
+  "graph": {
+    "paper": {
+      "id": "cant_verify_damaged",
+      "title": "cant_verify_damaged"
+    },
+    "integrity": {
+      "hidden_text": [],
+      "status": "clean"
+    },
+    "nodes": [
+      {
+        "id": "refBad",
+        "layer": "citation",
+        "label": "refBad",
+        "status": "not_found"
+      },
+      {
+        "id": "refOk",
+        "layer": "citation",
+        "label": "refOk",
+        "status": "ok"
+      },
+      {
+        "id": "claimDamaged",
+        "layer": "claim",
+        "text": "claimDamaged",
+        "page": 1,
+        "kind": "cited"
+      },
+      {
+        "id": "claimSkipped",
+        "layer": "claim",
+        "text": "claimSkipped",
+        "page": 1,
+        "kind": "cited"
+      }
+    ],
+    "edges": [
+      {
+        "from": "refBad",
+        "to": "claimDamaged",
+        "role": "central",
+        "verdict": "cant_verify"
+      },
+      {
+        "from": "refOk",
+        "to": "claimSkipped",
+        "role": "central",
+        "verdict": "cant_verify"
+      }
+    ]
+  },
+  "expected": {
+    "refBad": {
+      "score": 0.0,
+      "state": "fallen"
+    },
+    "refOk": {
+      "score": 1.0,
+      "state": "stable"
+    },
+    "claimDamaged": {
+      "score": 0.0,
+      "state": "fallen"
+    },
+    "claimSkipped": {
+      "score": null,
+      "state": "unscored"
+    }
+  }
+}

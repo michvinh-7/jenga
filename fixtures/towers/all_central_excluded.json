@@ -1,0 +1,61 @@
+{
+  "graph": {
+    "paper": {
+      "id": "all_central_excluded",
+      "title": "all_central_excluded"
+    },
+    "integrity": {
+      "hidden_text": [],
+      "status": "clean"
+    },
+    "nodes": [
+      {
+        "id": "refOk",
+        "layer": "citation",
+        "label": "refOk",
+        "status": "ok"
+      },
+      {
+        "id": "refRet",
+        "layer": "citation",
+        "label": "refRet",
+        "status": "retracted"
+      },
+      {
+        "id": "claimX",
+        "layer": "claim",
+        "text": "claimX",
+        "page": 1,
+        "kind": "cited"
+      }
+    ],
+    "edges": [
+      {
+        "from": "refOk",
+        "to": "claimX",
+        "role": "central",
+        "verdict": "cant_verify"
+      },
+      {
+        "from": "refRet",
+        "to": "claimX",
+        "role": "context",
+        "verdict": "supported"
+      }
+    ]
+  },
+  "expected": {
+    "refOk": {
+      "score": 1.0,
+      "state": "stable"
+    },
+    "refRet": {
+      "score": 0.0,
+      "state": "fallen"
+    },
+    "claimX": {
+      "score": null,
+      "state": "unscored"
+    }
+  }
+}

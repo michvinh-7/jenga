@@ -1,0 +1,173 @@
+{
+  "graph": {
+    "paper": {
+      "id": "pin_precedence",
+      "title": "pin_precedence"
+    },
+    "integrity": {
+      "hidden_text": [],
+      "status": "clean"
+    },
+    "nodes": [
+      {
+        "id": "refA",
+        "layer": "citation",
+        "label": "refA",
+        "status": "ok"
+      },
+      {
+        "id": "claimA",
+        "layer": "claim",
+        "text": "claimA",
+        "page": 1,
+        "kind": "cited"
+      },
+      {
+        "id": "refB",
+        "layer": "citation",
+        "label": "refB",
+        "status": "retracted"
+      },
+      {
+        "id": "claimB",
+        "layer": "claim",
+        "text": "claimB",
+        "page": 1,
+        "kind": "cited"
+      },
+      {
+        "id": "refC",
+        "layer": "citation",
+        "label": "refC",
+        "status": "retracted"
+      },
+      {
+        "id": "claimC",
+        "layer": "claim",
+        "text": "claimC",
+        "page": 1,
+        "kind": "cited"
+      },
+      {
+        "id": "refD",
+        "layer": "citation",
+        "label": "refD",
+        "status": "ok"
+      },
+      {
+        "id": "claimD",
+        "layer": "claim",
+        "text": "claimD",
+        "page": 1,
+        "kind": "cited"
+      }
+    ],
+    "edges": [
+      {
+        "from": "refA",
+        "to": "claimA",
+        "role": "central",
+        "verdict": "supported"
+      },
+      {
+        "from": "refB",
+        "to": "claimB",
+        "role": "central",
+        "verdict": "cant_verify"
+      },
+      {
+        "from": "refC",
+        "to": "claimC",
+        "role": "central",
+        "verdict": "cant_verify"
+      },
+      {
+        "from": "refD",
+        "to": "claimD",
+        "role": "central",
+        "verdict": "supported"
+      }
+    ],
+    "overrides": [
+      {
+        "op": "pin",
+        "by": "user",
+        "node": "claimA",
+        "value": 0.9,
+        "reason": "precedence fixture"
+      },
+      {
+        "op": "pin",
+        "by": "user",
+        "node": "refB",
+        "value": 0.5,
+        "reason": "precedence fixture"
+      },
+      {
+        "op": "pin",
+        "by": "user",
+        "node": "refC",
+        "value": 1.0,
+        "reason": "precedence fixture"
+      },
+      {
+        "op": "pin",
+        "by": "user",
+        "node": "refD",
+        "value": 1.0,
+        "reason": "precedence fixture"
+      }
+    ],
+    "pulled": [
+      "claimA",
+      "refD"
+    ]
+  },
+  "expected": {
+    "refA": {
+      "score": 1.0,
+      "state": "stable"
+    },
+    "claimA": {
+      "score": 0.0,
+      "state": "fallen"
+    },
+    "refB": {
+      "score": 0.5,
+      "state": "wobbling"
+    },
+    "claimB": {
+      "score": 0.5,
+      "state": "wobbling"
+    },
+    "refC": {
+      "score": 1.0,
+      "state": "stable"
+    },
+    "claimC": {
+      "score": null,
+      "state": "unscored"
+    },
+    "refD": {
+      "score": 0.0,
+      "state": "fallen"
+    },
+    "claimD": {
+      "score": 0.0,
+      "state": "fallen"
+    }
+  },
+  "expected_sinking": {
+    "claimA": [
+      "claimA"
+    ],
+    "claimB": [
+      "refB"
+    ],
+    "claimC": [],
+    "claimD": [
+      "refD"
+    ],
+    "refD": []
+  }
+}
