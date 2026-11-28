@@ -19,31 +19,40 @@ export default function PaperView({ graph, live }: { graph: Graph; live?: Live }
   const [highlight, setHighlight] = useState<string[]>([]);
   const logHeading = useId();
   const overrides = tower.graph.overrides ?? [];
+  const cardOpen = selected !== null && applyOverrides(tower.graph).graph.nodes.some((n) => n.id === selected);
   return (
     <div className="paper-view">
       {live && (
         <ProgressStrip stages={progress.stages} error={progress.error} warnings={progress.warnings + tower.dropped} />
       )}
       {saveError && <p role="alert">{saveError}</p>}
-      {reportHref && <a href={reportHref}>Download report (Markdown)</a>}
-      <Tower
-        state={tower}
-        selected={selected}
-        highlight={highlight}
-        onSelect={setSelected}
-        onPull={(id) => tower.dispatch({ type: "pull", id })}
-      />
-      {selected && applyOverrides(tower.graph).graph.nodes.some((n) => n.id === selected) && (
-        <BlockCard
-          state={tower}
-          id={selected}
-          sinking={tower.sinking(selected)}
-          onPull={(id) => tower.dispatch({ type: "pull", id })}
-          onRestore={(id) => tower.dispatch({ type: "restore", id })}
-          onClose={() => setSelected(null)}
-          onApply={(ops) => tower.dispatch({ type: "apply", ops })}
-        />
+      {/* The open card shows the same error itself; show it here only when no card is open. */}
+      {tower.error && !cardOpen && <p role="alert">{tower.error}</p>}
+      {reportHref && (
+        <p>
+          <a href={reportHref}>Download report (Markdown)</a>
+        </p>
       )}
+      <div className="paper-main">
+        <Tower
+          state={tower}
+          selected={selected}
+          highlight={highlight}
+          onSelect={setSelected}
+          onPull={(id) => tower.dispatch({ type: "pull", id })}
+        />
+        {cardOpen && (
+          <BlockCard
+            state={tower}
+            id={selected}
+            sinking={tower.sinking(selected)}
+            onPull={(id) => tower.dispatch({ type: "pull", id })}
+            onRestore={(id) => tower.dispatch({ type: "restore", id })}
+            onClose={() => setSelected(null)}
+            onApply={(ops) => tower.dispatch({ type: "apply", ops })}
+          />
+        )}
+      </div>
       <AdjustPanel
         state={tower}
         paperId={live?.paperId ?? String(tower.graph.paper.id)}
