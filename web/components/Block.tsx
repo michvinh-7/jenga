@@ -1,9 +1,11 @@
 "use client";
 
 import type { BlockResult, GraphNode } from "@jenga/core";
+import { motion, useReducedMotion } from "framer-motion";
 import type { BlockBox } from "../lib/layout";
 import { stateStyle } from "../lib/style";
 import { displayName } from "../lib/names";
+import { motionFor } from "../lib/motion";
 
 const CHAR_W = 7; // approximate glyph width at 12px
 const PAD = 8;
@@ -21,6 +23,7 @@ export interface BlockProps {
   dimmed: boolean;
   highlighted: boolean;
   pinned?: boolean;
+  pulled?: boolean;
   onSelect(id: string): void;
   onPull(id: string): void;
   onHover(id: string | null): void;
@@ -34,6 +37,7 @@ export default function Block({
   dimmed,
   highlighted,
   pinned = false,
+  pulled = false,
   onSelect,
   onPull,
   onHover,
@@ -46,6 +50,19 @@ export default function Block({
   const solid = style.pattern === "none" && !style.outline;
   const lightText = solid && style.fill !== "#e0b023" && style.fill !== "#9aa0a6";
   const textFill = lightText ? "#fff" : "#1c1f23";
+  const reducedMotion = useReducedMotion() ?? false;
+  const m = motionFor(result, pulled, { layer, width: w, reducedMotion });
+  const animate = m.fall
+    ? { rotate: 12, y: 10, x: 0, opacity: 0.6, transition: { duration: 0.6 } }
+    : m.rotateAmplitude > 0
+      ? {
+          rotate: [-m.rotateAmplitude, m.rotateAmplitude],
+          x: 0,
+          y: 0,
+          opacity: 1,
+          transition: { rotate: { repeat: Infinity, repeatType: "mirror" as const, duration: m.periodMs / 1000, ease: "easeInOut" as const } },
+        }
+      : { rotate: 0, y: 0, x: m.slideX, opacity: 1, transition: { duration: 0.6 } };
   const pullable = layer !== "conclusion";
 
   return (
@@ -73,6 +90,7 @@ export default function Block({
       onBlur={() => onHover(null)}
     >
       <title>{full}</title>
+      <motion.g initial={false} animate={animate} style={{ transformBox: "fill-box", transformOrigin: "center" }}>
       {highlighted && (
         <rect
           x={x - 3}
@@ -120,6 +138,7 @@ export default function Block({
           Own data
         </text>
       )}
+      </motion.g>
     </g>
   );
 }
