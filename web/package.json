@@ -11,20 +11,22 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@jenga/core": "file:../core-ts",
     "next": "16.4.6",
     "react": "19.3.0",
-    "react-dom": "19.3.0",
-    "@jenga/core": "file:../core-ts"
+    "react-dom": "19.3.0"
   },
   "devDependencies": {
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.3.0",
+    "@testing-library/user-event": "^14.6.13",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
-    "typescript": "^5",
-    "vitest": "^5.1.2",
     "jsdom": "^31.0.1",
-    "@testing-library/react": "^16.3.0"
+    "typescript": "^5",
+    "vitest": "^5.1.2"
   }
 }

@@ -3,17 +3,30 @@
 import { useState } from "react";
 import type { Graph } from "@jenga/core";
 import { useTower } from "../lib/towerState";
+import BlockCard from "./BlockCard";
 import Tower from "./Tower";
 
 export default function PaperView({ graph }: { graph: Graph }) {
   const tower = useTower(graph);
   const [selected, setSelected] = useState<string | null>(null);
   return (
-    <Tower
-      state={tower}
-      selected={selected}
-      onSelect={setSelected}
-      onPull={(id) => tower.dispatch({ type: "pull", id })}
-    />
+    <div className="paper-view">
+      <Tower
+        state={tower}
+        selected={selected}
+        onSelect={setSelected}
+        onPull={(id) => tower.dispatch({ type: "pull", id })}
+      />
+      {selected && (
+        <BlockCard
+          state={tower}
+          id={selected}
+          sinking={tower.sinking(selected)}
+          onPull={(id) => tower.dispatch({ type: "pull", id })}
+          onRestore={(id) => tower.dispatch({ type: "restore", id })}
+          onClose={() => setSelected(null)}
+        />
+      )}
+    </div>
   );
 }
