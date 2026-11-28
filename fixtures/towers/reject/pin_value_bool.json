@@ -1,0 +1,90 @@
+{
+  "graph": {
+    "paper": {
+      "id": "mock",
+      "title": "Mock tower (UI mock worked example)"
+    },
+    "integrity": {
+      "hidden_text": [],
+      "status": "clean"
+    },
+    "nodes": [
+      {
+        "id": "ref2",
+        "layer": "citation",
+        "label": "Ref 2",
+        "status": "ok"
+      },
+      {
+        "id": "ref3",
+        "layer": "citation",
+        "label": "Ref 3",
+        "status": "retracted"
+      },
+      {
+        "id": "claimB",
+        "layer": "claim",
+        "text": "Claim B",
+        "page": 1,
+        "kind": "cited"
+      },
+      {
+        "id": "claimC",
+        "layer": "claim",
+        "text": "Claim C",
+        "page": 2,
+        "kind": "cited"
+      },
+      {
+        "id": "con1",
+        "layer": "conclusion",
+        "text": "Conclusion 1"
+      },
+      {
+        "id": "con2",
+        "layer": "conclusion",
+        "text": "Conclusion 2"
+      }
+    ],
+    "edges": [
+      {
+        "from": "ref2",
+        "to": "claimB",
+        "role": "central",
+        "verdict": "supported"
+      },
+      {
+        "from": "ref3",
+        "to": "claimB",
+        "role": "context",
+        "verdict": "supported"
+      },
+      {
+        "from": "ref3",
+        "to": "claimC",
+        "role": "central",
+        "verdict": "supported"
+      },
+      {
+        "from": "claimB",
+        "to": "con1",
+        "role": "central"
+      },
+      {
+        "from": "claimC",
+        "to": "con2",
+        "role": "central"
+      }
+    ],
+    "overrides": [
+      {
+        "op": "pin",
+        "by": "user",
+        "node": "ref3",
+        "value": true,
+        "reason": "bool pin"
+      }
+    ]
+  },
+  "reject": true
+}

@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
 import Ajv2020 from "ajv/dist/2020";
 import {
-  OverrideError, applyOverrides, computeStability, pull, restore, sinkingSources, stateFor,
+  GraphError, OverrideError, applyOverrides, computeStability, pull, restore, sinkingSources, stateFor,
   type Graph, type State,
 } from "../src/index";
 
@@ -17,6 +17,8 @@ type Expected = Record<string, { score: number | null; state: State }>;
 const load = (f: string) =>
   JSON.parse(readFileSync(join(fixDir, f), "utf8")) as { graph: Graph; expected: Expected };
 const fixtureFiles = readdirSync(fixDir).filter((f) => f.endsWith(".json")).sort();
+const rejectFiles = readdirSync(join(fixDir, "reject")).filter((f) => f.endsWith(".json")).sort();
+const isContractError = (err: unknown) => err instanceof GraphError || err instanceof OverrideError;
 
 describe("fixtures", () => {
   for (const f of fixtureFiles) {
@@ -32,6 +34,36 @@ describe("fixtures", () => {
       }
     });
   }
+});
+
+describe("reject fixtures", () => {
+  test("required cases present", () => {
+    for (const n of ["pin_value_bool", "unknown_op", "bad_by", "verdict_casing", "status_casing"]) {
+      expect(rejectFiles).toContain(`${n}.json`);
+    }
+  });
+  for (const f of rejectFiles) {
+    test(f, () => {
+      const { graph, reject } = JSON.parse(readFileSync(join(fixDir, "reject", f), "utf8"));
+      expect(reject).toBe(true);
+      let thrown: unknown;
+      try {
+        computeStability(graph);
+      } catch (err) {
+        thrown = err;
+      }
+      expect(isContractError(thrown), String(thrown)).toBe(true);
+      expect(() => applyOverrides(graph)).toThrow();
+    });
+  }
+});
+
+test("prototype-named ids are ordinary keys", () => {
+  const { graph } = load("prototype_ids.json");
+  const r = computeStability(graph);
+  expect(Object.hasOwn(r, "__proto__")).toBe(true);
+  expect(r["__proto__"]).toEqual({ score: 0.5, state: "wobbling" });
+  expect(applyOverrides(graph).pins["hasOwnProperty"]).toBe(0.3);
 });
 
 test("thresholds", () => {
@@ -70,11 +102,25 @@ describe("overrides", () => {
     const id = base().nodes[0].id;
     const bad = (value: unknown, reason = "r") =>
       withOps({ op: "pin", by: "user", node: id, value, reason });
-    expect(() => applyOverrides(bad(true))).toThrow(OverrideError);
+    expect(() => applyOverrides(bad(true))).toThrow(GraphError); // schema: bools are not numbers
     expect(() => applyOverrides(bad(NaN))).toThrow(/override 0/);
     expect(() => applyOverrides(bad(1.5))).toThrow(OverrideError);
     expect(() => applyOverrides(bad(0.5, "  "))).toThrow(OverrideError);
     expect(applyOverrides(bad(0.5)).pins[id]).toBe(0.5);
+  });
+  test("output-only fields are accepted and ignored", () => {
+    const g = base();
+    g.nodes[0].health = 0.1;
+    g.stability = { [g.nodes[0].id]: 0.1 };
+    expect(computeStability(g)).toEqual(computeStability(base()));
+  });
+  test("citation status required, forbidden elsewhere", () => {
+    const g = base();
+    delete g.nodes.find((n) => n.layer === "citation")!.status;
+    expect(() => computeStability(g)).toThrow(GraphError);
+    const h = base();
+    h.nodes.find((n) => n.layer === "claim")!.status = "ok";
+    expect(() => computeStability(h)).toThrow(GraphError);
   });
   test("reclassify claims only", () => {
     const cit = base().nodes.find((n) => n.layer === "citation")!.id;

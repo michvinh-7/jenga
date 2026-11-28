@@ -126,3 +126,40 @@ def test_contract_file_current():
 def test_contract_uses_from_not_from_underscore():
     props = export_json_schema()["$defs"]["Edge"]["properties"]
     assert "from" in props and "from_" not in props
+
+
+def _node(d, nid):
+    return next(n for n in d["nodes"] if n["id"] == nid)
+
+
+def test_citation_requires_status():
+    d = base_dict()
+    del _node(d, "ref2")["status"]
+    with pytest.raises(GraphError, match="ref2.*status"):
+        validate_graph(Graph.model_validate(d))
+
+
+def test_status_forbidden_on_claims_and_conclusions():
+    for nid in ("claimB", "con1"):
+        d = base_dict()
+        _node(d, nid)["status"] = "ok"
+        with pytest.raises(GraphError, match=f"{nid}.*status"):
+            validate_graph(Graph.model_validate(d))
+
+
+def test_output_only_fields_parse_and_are_ignored():
+    from jenga_core.stability import compute_stability
+
+    d = base_dict()
+    _node(d, "ref3")["health"] = 0.9  # engine must not read this
+    d["stability"] = {"ref3": 0.9, "claimC": None}
+    g = Graph.model_validate(d)
+    assert g.nodes[1].health == 0.9 and g.stability == {"ref3": 0.9, "claimC": None}
+    assert compute_stability(g) == compute_stability(load_graph(FIX / "mock_tower.json"))
+
+
+def test_contract_documents_output_only_fields():
+    s = export_json_schema()
+    for prop in (s["$defs"]["Node"]["properties"]["health"], s["properties"]["stability"]):
+        assert "output only; ignored by the engine" in prop["description"]
+    assert s["$defs"]["Override"]["additionalProperties"] is False

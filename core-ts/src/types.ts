@@ -18,6 +18,8 @@ export interface GraphNode {
   kind?: ClaimKind | null;
   evidence?: Record<string, unknown> | null;
   excluded?: boolean;
+  /** Output only; ignored by the engine. */
+  health?: number | null;
 }
 
 export interface Edge {
@@ -47,6 +49,8 @@ export interface Graph {
   overrides?: Override[];
   pulled?: string[];
   model?: string | null;
+  /** Output only; ignored by the engine. */
+  stability?: Record<string, number | null> | null;
 }
 
 export interface BlockResult {

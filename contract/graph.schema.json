@@ -90,6 +90,19 @@
           "title": "Excluded",
           "type": "boolean"
         },
+        "health": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Citation health (output only; ignored by the engine).",
+          "title": "Health"
+        },
         "id": {
           "title": "Id",
           "type": "string"
@@ -185,6 +198,7 @@
       "type": "object"
     },
     "Override": {
+      "additionalProperties": false,
       "properties": {
         "by": {
           "enum": [
@@ -272,10 +286,10 @@
         "value": {
           "anyOf": [
             {
-              "type": "string"
+              "type": "number"
             },
             {
-              "type": "number"
+              "type": "string"
             },
             {
               "type": "null"
@@ -363,6 +377,29 @@
       },
       "title": "Pulled",
       "type": "array"
+    },
+    "stability": {
+      "anyOf": [
+        {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Block scores by node id (output only; ignored by the engine).",
+      "title": "Stability"
     }
   },
   "required": [

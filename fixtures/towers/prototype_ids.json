@@ -1,0 +1,84 @@
+{
+  "graph": {
+    "paper": {
+      "id": "prototype_ids",
+      "title": "Node ids that collide with Object.prototype members"
+    },
+    "integrity": {
+      "hidden_text": [],
+      "status": "clean"
+    },
+    "nodes": [
+      {
+        "id": "constructor",
+        "layer": "citation",
+        "label": "constructor",
+        "status": "concern"
+      },
+      {
+        "id": "__proto__",
+        "layer": "claim",
+        "text": "__proto__",
+        "page": 1,
+        "kind": "cited"
+      },
+      {
+        "id": "hasOwnProperty",
+        "layer": "claim",
+        "text": "hasOwnProperty",
+        "page": 1,
+        "kind": "cited"
+      },
+      {
+        "id": "toString",
+        "layer": "conclusion",
+        "text": "toString"
+      }
+    ],
+    "edges": [
+      {
+        "from": "constructor",
+        "to": "__proto__",
+        "role": "central",
+        "verdict": "supported"
+      },
+      {
+        "from": "__proto__",
+        "to": "toString",
+        "role": "central"
+      },
+      {
+        "from": "hasOwnProperty",
+        "to": "toString",
+        "role": "context"
+      }
+    ],
+    "overrides": [
+      {
+        "op": "pin",
+        "by": "user",
+        "node": "hasOwnProperty",
+        "value": 0.3,
+        "reason": "prototype-key fixture"
+      }
+    ]
+  },
+  "expected": {
+    "constructor": {
+      "score": 0.5,
+      "state": "wobbling"
+    },
+    "__proto__": {
+      "score": 0.5,
+      "state": "wobbling"
+    },
+    "hasOwnProperty": {
+      "score": 0.3,
+      "state": "fallen"
+    },
+    "toString": {
+      "score": 0.36,
+      "state": "fallen"
+    }
+  }
+}

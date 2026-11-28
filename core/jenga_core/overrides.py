@@ -19,7 +19,9 @@ def apply_overrides(g: Graph) -> tuple[Graph, dict[str, float]]:
     """Return (new graph with structural ops applied, pins {node_id: score}).
 
     The input is never mutated. `overrides` is kept on the result so it can be replayed.
+    Raises GraphError if the input graph is invalid, OverrideError if an op cannot apply.
     """
+    validate_graph(g)
     out = g.model_copy(deep=True)
     nodes = {n.id: n for n in out.nodes}
     pins: dict[str, float] = {}

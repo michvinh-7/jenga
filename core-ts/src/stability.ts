@@ -23,7 +23,8 @@ export function computeStability(input: Graph): Record<string, BlockResult> {
   for (const e of g.edges) inEdges.get(e.to)!.push(e);
   const pinned = (id: string): number | undefined => (Object.hasOwn(pins, id) ? pins[id] : undefined);
 
-  const res: Record<string, BlockResult> = {};
+  // Null prototype: node ids such as "__proto__" must be ordinary keys, as in Python dicts.
+  const res: Record<string, BlockResult> = Object.create(null);
 
   // Layer 1: citations.
   for (const n of g.nodes) {

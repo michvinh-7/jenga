@@ -172,3 +172,17 @@ def test_result_keeps_overrides_for_replay():
     g = with_ops(MOCK, [set_verdict(("ref2", "claimB"), "partly")])
     g2, _ = apply_overrides(g)
     assert g2.overrides == g.overrides
+
+
+def test_pin_rejects_bool_at_parse():
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError):
+        Override(op="pin", by="user", node="ref3", value=True, reason="r")
+
+
+def test_override_rejects_unknown_field():
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError):
+        Override.model_validate({"op": "exclude", "by": "user", "node": "ref3", "note": "x"})

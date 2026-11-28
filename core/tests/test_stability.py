@@ -4,7 +4,10 @@ from pathlib import Path
 
 import pytest
 
-from jenga_core.schema import Graph
+from pydantic import ValidationError
+
+from jenga_core.overrides import OverrideError
+from jenga_core.schema import Graph, GraphError
 from jenga_core.stability import BlockResult, compute_stability, state_for
 
 FIX = Path(__file__).resolve().parents[2] / "fixtures/towers"
@@ -43,11 +46,24 @@ def test_pulled_blocks_score_zero_and_propagate():
     assert compute_stability(Graph.model_validate(d))["ref2"] == BlockResult(0.0, "fallen")
 
 
-def test_citation_without_status_is_unresolved():
+def test_citation_without_status_is_rejected():
     d = _mock()
     for n in d["nodes"]:
         if n["id"] == "ref2":
             n["status"] = None
-    res = compute_stability(Graph.model_validate(d))
-    assert res["ref2"] == BlockResult(None, "unresolved")
+    with pytest.raises(GraphError, match="ref2"):
+        compute_stability(Graph.model_validate(d))
+
+
+@pytest.mark.parametrize("path", sorted((FIX / "reject").glob("*.json")), ids=lambda p: p.stem)
+def test_reject_fixture(path):
+    data = json.loads(path.read_text())
+    assert data["reject"] is True
+    with pytest.raises((ValidationError, GraphError, OverrideError)):
+        compute_stability(Graph.model_validate(data["graph"]))
+
+
+def test_reject_fixtures_present():
+    names = {p.stem for p in (FIX / "reject").glob("*.json")}
+    assert {"pin_value_bool", "unknown_op", "bad_by", "verdict_casing", "status_casing"} <= names
 

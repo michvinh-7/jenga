@@ -1,4 +1,5 @@
 import type { Edge, Graph, GraphNode, Override } from "./types";
+import { validateGraph } from "./validate";
 
 const KINDS = ["cited", "own_data", "not_claim"];
 
@@ -9,39 +10,14 @@ export class OverrideError extends Error {
   }
 }
 
-/** Port of schema.validate_graph; throws OverrideError (the only caller is applyOverrides). */
-function validateGraph(g: Graph): void {
-  const bad = (m: string) => new OverrideError(`overrides produce an invalid graph: ${m}`);
-  const layers = new Map<string, string>();
-  for (const n of g.nodes) {
-    if (layers.has(n.id)) throw bad(`duplicate node id '${n.id}'`);
-    layers.set(n.id, n.layer);
-  }
-  const seen = new Set<string>();
-  for (const e of g.edges) {
-    const name = `${e.from}->${e.to}`;
-    for (const end of [e.from, e.to]) {
-      if (!layers.has(end)) throw bad(`edge ${name} references missing node '${end}'`);
-    }
-    const a = layers.get(e.from)!;
-    const b = layers.get(e.to)!;
-    if (!((a === "citation" && b === "claim") || (a === "claim" && b === "conclusion"))) {
-      throw bad(`edge ${name} goes ${a}->${b}; only citation->claim and claim->conclusion are allowed`);
-    }
-    const key = JSON.stringify([e.from, e.to]);
-    if (seen.has(key)) throw bad(`duplicate edge ${name}`);
-    seen.add(key);
-    const hasVerdict = e.verdict !== undefined && e.verdict !== null;
-    if (a === "citation" && !hasVerdict) throw bad(`edge ${name} from a citation requires a verdict`);
-    if (a !== "citation" && hasVerdict) throw bad(`edge ${name} must not have a verdict (source is not a citation)`);
-  }
-}
-
 /**
  * Replay the ordered override list. Returns a new graph with structural ops applied and the
  * pins {node_id: score}. The input is never mutated; `overrides` is kept on the result.
+ * Throws GraphError if the input breaks the contract, OverrideError if an op cannot apply.
+ * `pins` has a null prototype so ids such as "__proto__" are ordinary keys.
  */
 export function applyOverrides(g: Graph): { graph: Graph; pins: Record<string, number> } {
+  validateGraph(g);
   const out: Graph = structuredClone(g);
   out.overrides = out.overrides ?? [];
   out.pulled = out.pulled ?? [];
@@ -49,7 +25,7 @@ export function applyOverrides(g: Graph): { graph: Graph; pins: Record<string, n
     if (n.layer === "claim" && (n.kind === undefined || n.kind === null)) n.kind = "cited";
   }
   const nodes = new Map<string, GraphNode>(out.nodes.map((n) => [n.id, n]));
-  const pins: Record<string, number> = {};
+  const pins: Record<string, number> = Object.create(null);
 
   const fail = (i: number, o: Override, msg: string) =>
     new OverrideError(`override ${i} (${JSON.stringify(o)}): ${msg}`);
@@ -116,9 +92,11 @@ export function applyOverrides(g: Graph): { graph: Graph; pins: Record<string, n
         pins[o.node!] = v;
         break;
       }
+      default:
+        throw fail(i, o, `unknown op '${(o as { op: unknown }).op}'`);
     }
   });
 
-  validateGraph(out);
+  validateGraph(out, (m) => new OverrideError(`overrides produce an invalid graph: ${m}`));
   return { graph: out, pins };
 }

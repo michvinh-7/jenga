@@ -7,7 +7,15 @@ import sys
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictFloat,
+    StrictStr,
+    ValidationError,
+    model_validator,
+)
 
 Layer = Literal["citation", "claim", "conclusion"]
 CitationStatus = Literal["ok", "corrected", "concern", "retracted", "not_found", "unresolved"]
@@ -19,6 +27,7 @@ Op = Literal[
 ]
 
 _CONFIG = ConfigDict(populate_by_name=True, serialize_by_alias=True)
+_OUTPUT_ONLY = "output only; ignored by the engine"
 
 # Allowed edge directions: (source layer, target layer).
 _ALLOWED = {("citation", "claim"), ("claim", "conclusion")}
@@ -41,6 +50,7 @@ class Node(BaseModel):
     kind: ClaimKind | None = None
     evidence: dict | None = None
     excluded: bool = False
+    health: float | None = Field(default=None, description=f"Citation health ({_OUTPUT_ONLY}).")
 
     @model_validator(mode="after")
     def _default_kind(self) -> Node:
@@ -60,13 +70,13 @@ class Edge(BaseModel):
 
 
 class Override(BaseModel):
-    model_config = _CONFIG
+    model_config = ConfigDict(**_CONFIG, extra="forbid")
 
     op: Op
     by: Literal["user", "claude"]
     node: str | None = None
     edge: tuple[str, str] | None = None
-    value: str | float | None = None
+    value: StrictFloat | StrictStr | None = None  # bools rejected, as in JSON Schema
     role: Role | None = None
     verdict: Verdict | None = None
     reason: str | None = None
@@ -82,6 +92,9 @@ class Graph(BaseModel):
     overrides: list[Override] = []
     pulled: list[str] = []
     model: str | None = None
+    stability: dict[str, float | None] | None = Field(
+        default=None, description=f"Block scores by node id ({_OUTPUT_ONLY})."
+    )
 
 
 def validate_graph(g: Graph) -> None:
@@ -91,6 +104,10 @@ def validate_graph(g: Graph) -> None:
         if n.id in layers:
             raise GraphError(f"duplicate node id {n.id!r}")
         layers[n.id] = n.layer
+        if n.layer == "citation" and n.status is None:
+            raise GraphError(f"citation {n.id!r} requires a status")
+        if n.layer != "citation" and n.status is not None:
+            raise GraphError(f"{n.layer} {n.id!r} must not have a status (only citations do)")
 
     seen: set[tuple[str, str]] = set()
     for e in g.edges:
