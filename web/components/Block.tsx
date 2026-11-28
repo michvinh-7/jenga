@@ -1,0 +1,125 @@
+"use client";
+
+import type { BlockResult, GraphNode } from "@jenga/core";
+import type { BlockBox } from "../lib/layout";
+import { stateStyle } from "../lib/style";
+import { displayName } from "../lib/names";
+
+const CHAR_W = 7; // approximate glyph width at 12px
+const PAD = 8;
+
+function truncate(text: string, w: number): string {
+  const max = Math.max(1, Math.floor((w - 2 * PAD) / CHAR_W));
+  return text.length <= max ? text : `${text.slice(0, Math.max(0, max - 1))}…`;
+}
+
+export interface BlockProps {
+  box: BlockBox;
+  node: GraphNode;
+  result: BlockResult;
+  selected: boolean;
+  dimmed: boolean;
+  highlighted: boolean;
+  pinned?: boolean;
+  onSelect(id: string): void;
+  onPull(id: string): void;
+  onHover(id: string | null): void;
+}
+
+export default function Block({
+  box,
+  node,
+  result,
+  selected,
+  dimmed,
+  highlighted,
+  pinned = false,
+  onSelect,
+  onPull,
+  onHover,
+}: BlockProps) {
+  const { id, x, y, w, h, layer } = box;
+  const style = stateStyle(result.state, node.kind ?? undefined);
+  const full = displayName(node);
+  const ownData = layer === "claim" && node.kind === "own_data";
+  // Light text only on the saturated solid fills; the yellow, grey and unfilled bodies need dark text.
+  const solid = style.pattern === "none" && !style.outline;
+  const lightText = solid && style.fill !== "#e0b023" && style.fill !== "#9aa0a6";
+  const textFill = lightText ? "#fff" : "#1c1f23";
+  const pullable = layer !== "conclusion";
+
+  return (
+    <g
+      data-id={id}
+      data-dimmed={dimmed ? "true" : undefined}
+      data-highlight={highlighted ? "true" : undefined}
+      role="button"
+      tabIndex={0}
+      aria-label={`${full} — ${result.state}${pinned ? ", pinned" : ""}`}
+      aria-pressed={selected}
+      opacity={style.opacity * (dimmed ? 0.3 : 1)}
+      className="block"
+      onClick={() => onSelect(id)}
+      onDoubleClick={pullable ? () => onPull(id) : undefined}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onSelect(id);
+        }
+      }}
+      onMouseEnter={() => onHover(id)}
+      onMouseLeave={() => onHover(null)}
+      onFocus={() => onHover(id)}
+      onBlur={() => onHover(null)}
+    >
+      <title>{full}</title>
+      {highlighted && (
+        <rect
+          x={x - 3}
+          y={y - 3}
+          width={w + 6}
+          height={h + 6}
+          rx={7}
+          fill="none"
+          stroke="#2563eb"
+          strokeWidth={3}
+          strokeOpacity={0.7}
+        />
+      )}
+      {style.outline ? (
+        <rect
+          x={x}
+          y={y}
+          width={w}
+          height={h}
+          rx={4}
+          fill="none"
+          stroke={style.fill}
+          strokeWidth={2}
+          strokeDasharray="5 3"
+        />
+      ) : (
+        <>
+          <rect x={x} y={y} width={w} height={h} rx={4} fill={style.fill} fillOpacity={style.pattern === "hatch" ? 0.2 : 1} />
+          {style.pattern === "hatch" && <rect x={x} y={y} width={w} height={h} rx={4} fill="url(#hatch)" />}
+        </>
+      )}
+      {selected && (
+        <rect x={x - 1} y={y - 1} width={w + 2} height={h + 2} rx={5} fill="none" stroke="#111" strokeWidth={3} />
+      )}
+      <text x={x + PAD} y={y + (ownData ? 19 : 27)} fontSize={12} fill={textFill}>
+        {truncate(full, w)}
+      </text>
+      {pinned && (
+        <text x={x + w - 18} y={y + 16} fontSize={12} aria-hidden="true">
+          📌
+        </text>
+      )}
+      {ownData && (
+        <text x={x + PAD} y={y + 35} fontSize={10} fontWeight={700} fill={textFill}>
+          Own data
+        </text>
+      )}
+    </g>
+  );
+}

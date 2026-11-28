@@ -1,0 +1,131 @@
+# Pipeline event stream
+
+The pipeline (FastAPI) reports progress to the web UI as a Server-Sent Events stream at
+`GET /papers/{id}/events`. The UI (`web/lib/events.ts`, `web/lib/source.ts`) consumes exactly this.
+
+## Framing
+
+- `Content-Type: text/event-stream`. Each event is one SSE message: `data: <json>\n\n`.
+- The JSON is a single line (no embedded newlines) and one event per message. No `event:` or `id:` fields are used.
+- The client does not auto-reconnect. If the connection drops before a `graph` event, the UI shows
+  "Connection lost — results so far are kept" and keeps the partial tower.
+
+## Event types
+
+```ts
+type Stage = "parse" | "extract" | "resolve" | "check" | "grade" | "score";
+type PipelineEvent =
+  | { type: "stage"; stage: Stage; status: "start" | "done" }
+  | { type: "node"; node: GraphNode }
+  | { type: "edge"; edge: Edge }
+  | { type: "graph"; graph: Graph }
+  | { type: "error"; stage?: Stage; message: string };
+```
+
+`GraphNode`, `Edge` and `Graph` are the shapes in `contract/graph.schema.json`.
+
+### Stage order
+
+`parse`, `extract`, `resolve`, `check`, `grade`, `score`. A stage emits `start` then `done`. Stages run in this
+order; the UI marks `start` as running and `done` as done.
+
+### Nodes and edges
+
+- `node` adds a node, or replaces the node with the same `id`.
+- `edge` adds an edge, or replaces the edge with the same `(from, to)` pair.
+- **The pipeline must emit a node before any edge that references it.** The UI validates the graph after each
+  event (`validateGraph`); an event whose result is invalid (for example an edge whose endpoint is not yet
+  known, or a citation node without `status`) is dropped, not queued. Emit complete, schema-valid nodes
+  (a citation node needs `status`; an edge from a citation needs `verdict`).
+
+### Errors
+
+- `error` carries a human-readable `message`. With `stage`, that stage is marked failed. Without `stage`, the UI
+  marks the currently running stage (else the first stage not done) as failed.
+- The message is shown verbatim as plain text. The server closes the stream after an `error` event, and clients
+  treat `error` as terminal: they close the connection and do not report a lost connection afterwards. Results
+  streamed so far stay on screen. If several errors arrive, the first one is kept.
+- Malformed events (a known `type` with a missing or wrongly typed payload) and an invalid final `graph` are
+  reported by the client as errors (an invalid `graph` fails the `score` stage and is not applied).
+
+### Final graph
+
+- `graph` carries the complete, authoritative `Graph` (including `overrides` and `pulled`). It replaces everything
+  the client built from `node`/`edge` events, marks every stage that did not fail as done, and **ends the stream**:
+  the client closes the connection after it. Send it last on success.
+- Connecting to a paper that already finished yields a single `graph` event and then the stream ends.
+- Connecting to a paper that failed earlier should yield an `error` event.
+
+## Example stream
+
+Built from the demo graph (`web/public/papers/demo.json`); `graph` payload abbreviated here, in a real stream it is
+the whole graph on one line.
+
+```
+data: {"type":"stage","stage":"parse","status":"start"}
+
+data: {"type":"stage","stage":"parse","status":"done"}
+
+data: {"type":"stage","stage":"extract","status":"start"}
+
+data: {"type":"node","node":{"id":"claimB","layer":"claim","text":"Claim B","page":1,"kind":"cited"}}
+
+data: {"type":"node","node":{"id":"claimC","layer":"claim","text":"Claim C","page":2,"kind":"cited"}}
+
+data: {"type":"node","node":{"id":"con1","layer":"conclusion","text":"Conclusion 1"}}
+
+data: {"type":"node","node":{"id":"con2","layer":"conclusion","text":"Conclusion 2"}}
+
+data: {"type":"edge","edge":{"from":"claimB","to":"con1","role":"central"}}
+
+data: {"type":"edge","edge":{"from":"claimC","to":"con2","role":"central"}}
+
+data: {"type":"stage","stage":"extract","status":"done"}
+
+data: {"type":"stage","stage":"resolve","status":"start"}
+
+data: {"type":"node","node":{"id":"ref2","layer":"citation","label":"Ref 2","status":"ok"}}
+
+data: {"type":"node","node":{"id":"ref3","layer":"citation","label":"Ref 3","status":"retracted"}}
+
+data: {"type":"stage","stage":"resolve","status":"done"}
+
+data: {"type":"stage","stage":"check","status":"start"}
+
+data: {"type":"edge","edge":{"from":"ref2","to":"claimB","role":"central","verdict":"supported"}}
+
+data: {"type":"edge","edge":{"from":"ref3","to":"claimB","role":"context","verdict":"supported"}}
+
+data: {"type":"edge","edge":{"from":"ref3","to":"claimC","role":"central","verdict":"supported"}}
+
+data: {"type":"stage","stage":"check","status":"done"}
+
+data: {"type":"stage","stage":"grade","status":"start"}
+
+data: {"type":"stage","stage":"grade","status":"done"}
+
+data: {"type":"stage","stage":"score","status":"start"}
+
+data: {"type":"stage","stage":"score","status":"done"}
+
+data: {"type":"graph","graph":{"paper":{"id":"mock","title":"Sample tower (demo)"},"integrity":{"hidden_text":[],"status":"clean"},"nodes":[...],"edges":[...]}}
+
+```
+
+A failing run instead ends with, for example:
+
+```
+data: {"type":"error","stage":"resolve","message":"Crossref timed out"}
+
+```
+
+## Related endpoints the UI calls
+
+- `POST /papers` with multipart field `file` (PDF, at most 20 MB), or JSON `{"text": "..."}`, or JSON `{"doi": "..."}`
+  (exactly one) returns `{"id": "..."}`.
+- `GET /papers/{id}/graph` returns the full `Graph`.
+- `POST /papers/{id}/pull` with `{"node": "<id>", "pulled": true|false}`.
+- `POST /papers/{id}/override` with `{"ops": [Override, ...]}`.
+- `GET /papers/{id}/report?format=md|pdf`.
+- Non-2xx responses should carry a JSON body `{"detail": "<message>"}`; the UI shows that message (falling back to
+  an `error` field, the response text, then `HTTP <status>`).

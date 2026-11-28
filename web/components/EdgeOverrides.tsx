@@ -1,0 +1,58 @@
+"use client";
+
+import { useState } from "react";
+import type { Edge, GraphNode, Override, Verdict } from "@jenga/core";
+
+const VERDICTS: [Verdict, string][] = [
+  ["supported", "Supported"],
+  ["partly", "Partly"],
+  ["contradicted", "Contradicted"],
+  ["cant_verify", "Can't verify"],
+];
+
+export interface EdgeOverridesProps {
+  edge: Edge;
+  source: GraphNode | undefined;
+  onApply(ops: Override[]): void;
+}
+
+/** Override options for one incoming edge row in the card. */
+export default function EdgeOverrides({ edge, source, onApply }: EdgeOverridesProps) {
+  const [choosing, setChoosing] = useState(false);
+  const pair: [string, string] = [edge.from, edge.to];
+  return (
+    <div className="edge-overrides">
+      {source?.layer === "citation" && (
+        <>
+          <button type="button" onClick={() => setChoosing(!choosing)}>
+            Change verdict
+          </button>
+          {choosing &&
+            VERDICTS.map(([verdict, label]) => (
+              <button
+                key={verdict}
+                type="button"
+                onClick={() => {
+                  onApply([{ op: "set_verdict", by: "user", edge: pair, verdict }]);
+                  setChoosing(false);
+                }}
+              >
+                {label}
+              </button>
+            ))}
+        </>
+      )}
+      <button
+        type="button"
+        onClick={() =>
+          onApply([{ op: "set_role", by: "user", edge: pair, role: edge.role === "central" ? "context" : "central" }])
+        }
+      >
+        {edge.role === "central" ? "Make context" : "Make central"}
+      </button>
+      <button type="button" onClick={() => onApply([{ op: "delete_edge", by: "user", edge: pair }])}>
+        Delete link
+      </button>
+    </div>
+  );
+}
