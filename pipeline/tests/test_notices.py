@@ -47,8 +47,9 @@ def store():
     return Store("sqlite:///:memory:")
 
 
-def body(items):
-    return httpx.Response(200, json={"status": "ok", "message": {"total-results": len(items), "items": items}})
+def body(items, total=None):
+    total = len(items) if total is None else total
+    return httpx.Response(200, json={"status": "ok", "message": {"total-results": total, "items": items}})
 
 
 def notice(ndoi, typ, target=DOI):
@@ -151,7 +152,7 @@ async def test_request_url_and_params(monkeypatch):
     u = net.requests[0].url
     assert f"{u.scheme}://{u.host}{u.path}" == "https://api.crossref.org/works"
     q = parse_qs(urlparse(str(u)).query)
-    assert q == {"filter": ["updates:10.1234/abc.2020.1"], "rows": ["20"], "mailto": ["me@example.org"]}
+    assert q == {"filter": ["updates:10.1234/abc.2020.1"], "rows": ["100"], "mailto": ["me@example.org"]}
 
 
 @pytest.mark.parametrize("resp", [
@@ -218,6 +219,85 @@ async def test_unusable_doi_no_request():
     res = await check_notices(net.client, store(), "not a doi")
     assert res == NoticeResult("ok", None, False)
     assert net.requests == []
+
+
+@pytest.mark.parametrize("typ,expected", [
+    ("removal", "retracted"), ("partial_retraction", "concern"),
+    ("retraction", "retracted"), ("withdrawal", "retracted"),
+    ("expression_of_concern", "concern"), ("correction", "corrected"),
+])
+async def test_type_mapping(typ, expected):
+    res, _ = await run(body([notice("10.1/n", typ)]))
+    assert res == NoticeResult(expected, "https://doi.org/10.1/n", True)
+
+
+async def test_self_updating_removal():
+    res, _ = await run(body([notice(DOI, "removal")]))
+    assert res == NoticeResult("retracted", f"https://doi.org/{DOI}", True)
+
+
+async def test_top_level_type_ignored():
+    item = {"DOI": "10.1/n", "type": "retraction", "update-to": [{"DOI": DOI, "type": "correction"}]}
+    res, _ = await run(body([item]))
+    assert res.status == "corrected"
+    item = {"DOI": "10.1/n", "type": "journal-article", "update-to": [{"DOI": DOI, "type": "retraction"}]}
+    res, _ = await run(body([item]))
+    assert res.status == "retracted"
+
+
+def filler(n):
+    return [notice(f"10.1/f{i}", "correction", target=f"10.9/o{i}") for i in range(n)]
+
+
+async def test_truncated_page_without_retraction_is_unchecked():
+    st = store()
+    res, net = await run(body(filler(99) + [notice("10.1/c", "correction")], total=150), st=st)
+    assert res == NoticeResult("corrected", "https://doi.org/10.1/c", False)
+    assert st.cache_get("notices", DOI) is None
+
+
+async def test_truncated_page_with_retraction_is_decisive():
+    res, _ = await run(body(filler(99) + [notice("10.1/r", "removal")], total=150))
+    assert res == NoticeResult("retracted", "https://doi.org/10.1/r", True)
+
+
+async def test_complete_page_is_checked():
+    res, _ = await run(body(filler(100), total=100))
+    assert res == NoticeResult("ok", None, True)
+
+
+async def test_missing_total_checked_only_when_page_not_full():
+    full = httpx.Response(200, json={"message": {"items": filler(100)}})
+    res, _ = await run(full)
+    assert res.checked is False
+    short = httpx.Response(200, json={"message": {"items": filler(3)}})
+    res, _ = await run(short)
+    assert res.checked is True
+    odd = httpx.Response(200, json={"message": {"total-results": "9", "items": filler(100)}})
+    res, _ = await run(odd)
+    assert res.checked is False
+
+
+async def test_catch_all_degrades(monkeypatch):
+    class Boom:
+        def cache_get(self, *a):
+            raise RuntimeError("db down")
+    net = Net(body([]))
+    assert await check_notices(net.client, Boom(), DOI) == NoticeResult("ok", None, False)
+    assert await check_notices(net.client, Boom(), DOI, True) == NoticeResult("retracted", None, False)
+
+
+@pytest.mark.parametrize("cached_at", [
+    "2026-11-28T11:00:00", "garbage", None, 5,
+    "2026-11-28T13:00:00+00:00",  # future
+    "2026-11-27T12:00:00+00:00",  # exactly 24 h
+])
+async def test_notices_cache_bad_cached_at_is_miss(monkeypatch, cached_at):
+    monkeypatch.setattr(resolve, "utcnow", lambda: T0)
+    st = store()
+    st.cache_put("notices", DOI, {"status": "ok", "notice_url": None, "checked": True, "cached_at": cached_at})
+    res, net = await run(body([notice("10.1/r", "retraction")]), st=st)
+    assert res.status == "retracted" and len(net.requests) == 1
 
 
 # ---- cache ---------------------------------------------------------------

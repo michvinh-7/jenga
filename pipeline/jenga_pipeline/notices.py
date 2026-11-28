@@ -3,6 +3,9 @@
 Hard rules: a known retraction is never hidden (OpenAlex's flag survives a
 Crossref outage), and a paper is only marked retracted/concern/corrected on
 positive evidence from a well-formed answer.
+
+Known limit: a later reinstatement, or a retracted retraction notice, is not
+tracked; a retraction notice found in Crossref always counts.
 """
 
 from __future__ import annotations
@@ -23,11 +26,14 @@ from jenga_pipeline.store import Store
 log = logging.getLogger(__name__)
 
 CROSSREF = "https://api.crossref.org/works"
+ROWS = 100
 Status = Literal["ok", "corrected", "concern", "retracted"]
 _RANK: dict[str, int] = {"ok": 0, "corrected": 1, "concern": 2, "retracted": 3}
 _TYPES: dict[str, Status] = {
     "retraction": "retracted",
     "withdrawal": "retracted",
+    "removal": "retracted",
+    "partial_retraction": "concern",
     "expression_of_concern": "concern",
     "expression-of-concern": "concern",
     "correction": "corrected",
@@ -73,13 +79,21 @@ def _worst(items: list, doi: str) -> tuple[Status, str | None]:
     return best, url
 
 
-async def _crossref(client: httpx.AsyncClient, doi: str) -> tuple[Status, str | None]:
-    data = await get_json(client, CROSSREF, polite_params({"filter": f"updates:{doi}", "rows": 20}))
+async def _crossref(client: httpx.AsyncClient, doi: str) -> tuple[Status, str | None, bool]:
+    """(status, notice_url, complete). An incomplete page can only be decisive
+    when it already shows a retraction."""
+    data = await get_json(client, CROSSREF, polite_params({"filter": f"updates:{doi}", "rows": ROWS}))
     msg = data.get("message") if isinstance(data, dict) else None
     items = msg.get("items") if isinstance(msg, dict) else None
     if not isinstance(items, list):
         raise _Shape("crossref notices response has no item list")
-    return _worst(items, doi)
+    status, url = _worst(items, doi)
+    total = msg.get("total-results")
+    if isinstance(total, int) and not isinstance(total, bool):
+        complete = total <= len(items)
+    else:
+        complete = len(items) < ROWS
+    return status, url, complete or status == "retracted"
 
 
 def _cached(value: dict | None) -> tuple[Status, str | None] | None:
@@ -103,6 +117,16 @@ async def check_notices(
     client: httpx.AsyncClient, store: Store, doi: str, openalex_is_retracted: bool | None = None
 ) -> NoticeResult:
     oa = openalex_is_retracted
+    try:
+        return await _check(client, store, doi, oa)
+    except Exception as e:  # never raise; log the type only
+        log.warning("notice check failed: %s", type(e).__name__)
+        return _with_openalex("ok", None, False, oa)
+
+
+async def _check(
+    client: httpx.AsyncClient, store: Store, doi: str, oa: bool | None
+) -> NoticeResult:
     clean = normalise_doi(doi) if isinstance(doi, str) else None
     # A comma separates Crossref filters, so such a DOI cannot be queried (P20).
     if clean is None or "," in clean:
@@ -112,13 +136,14 @@ async def check_notices(
     if hit is not None:
         return _with_openalex(hit[0], hit[1], True, oa)
     try:
-        status, url = await _crossref(client, key)
+        status, url, complete = await _crossref(client, key)
     except (UpstreamError, _Shape) as e:
         log.warning("notice check unavailable: %s", type(e).__name__)
         return _with_openalex("ok", None, False, oa)
-    store.cache_put("notices", key, {"status": status, "notice_url": url, "checked": True,
-                                     "cached_at": _resolve.utcnow().isoformat()})
-    return _with_openalex(status, url, True, oa)
+    if complete:
+        store.cache_put("notices", key, {"status": status, "notice_url": url, "checked": True,
+                                         "cached_at": _resolve.utcnow().isoformat()})
+    return _with_openalex(status, url, complete, oa)
 
 
 def citation_node(resolved: Resolved, notice: NoticeResult | None) -> Node:
