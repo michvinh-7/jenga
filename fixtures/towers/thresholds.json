@@ -1,0 +1,238 @@
+{
+  "graph": {
+    "paper": {
+      "id": "thresholds",
+      "title": "thresholds"
+    },
+    "integrity": {
+      "hidden_text": [],
+      "status": "clean"
+    },
+    "nodes": [
+      {
+        "id": "t1c",
+        "layer": "citation",
+        "label": "t1c",
+        "status": "corrected"
+      },
+      {
+        "id": "t1x",
+        "layer": "citation",
+        "label": "t1x",
+        "status": "ok"
+      },
+      {
+        "id": "claimT1",
+        "layer": "claim",
+        "text": "claimT1",
+        "page": 1,
+        "kind": "cited"
+      },
+      {
+        "id": "t2c",
+        "layer": "citation",
+        "label": "t2c",
+        "status": "ok"
+      },
+      {
+        "id": "t2x",
+        "layer": "citation",
+        "label": "t2x",
+        "status": "corrected"
+      },
+      {
+        "id": "claimT2",
+        "layer": "claim",
+        "text": "claimT2",
+        "page": 1,
+        "kind": "cited"
+      },
+      {
+        "id": "t3c",
+        "layer": "citation",
+        "label": "t3c",
+        "status": "ok"
+      },
+      {
+        "id": "t3a",
+        "layer": "citation",
+        "label": "t3a",
+        "status": "ok"
+      },
+      {
+        "id": "t3b",
+        "layer": "citation",
+        "label": "t3b",
+        "status": "concern"
+      },
+      {
+        "id": "t3d",
+        "layer": "citation",
+        "label": "t3d",
+        "status": "ok"
+      },
+      {
+        "id": "t3e",
+        "layer": "citation",
+        "label": "t3e",
+        "status": "retracted"
+      },
+      {
+        "id": "claimT3",
+        "layer": "claim",
+        "text": "claimT3",
+        "page": 1,
+        "kind": "cited"
+      },
+      {
+        "id": "t4c",
+        "layer": "citation",
+        "label": "t4c",
+        "status": "concern"
+      },
+      {
+        "id": "t4x",
+        "layer": "citation",
+        "label": "t4x",
+        "status": "concern"
+      },
+      {
+        "id": "claimT4",
+        "layer": "claim",
+        "text": "claimT4",
+        "page": 1,
+        "kind": "cited"
+      }
+    ],
+    "edges": [
+      {
+        "from": "t1c",
+        "to": "claimT1",
+        "role": "central",
+        "verdict": "supported"
+      },
+      {
+        "from": "t1x",
+        "to": "claimT1",
+        "role": "context",
+        "verdict": "supported"
+      },
+      {
+        "from": "t2c",
+        "to": "claimT2",
+        "role": "central",
+        "verdict": "partly"
+      },
+      {
+        "from": "t2x",
+        "to": "claimT2",
+        "role": "context",
+        "verdict": "supported"
+      },
+      {
+        "from": "t3c",
+        "to": "claimT3",
+        "role": "central",
+        "verdict": "supported"
+      },
+      {
+        "from": "t3a",
+        "to": "claimT3",
+        "role": "context",
+        "verdict": "supported"
+      },
+      {
+        "from": "t3b",
+        "to": "claimT3",
+        "role": "context",
+        "verdict": "supported"
+      },
+      {
+        "from": "t3d",
+        "to": "claimT3",
+        "role": "context",
+        "verdict": "contradicted"
+      },
+      {
+        "from": "t3e",
+        "to": "claimT3",
+        "role": "context",
+        "verdict": "supported"
+      },
+      {
+        "from": "t4c",
+        "to": "claimT4",
+        "role": "central",
+        "verdict": "supported"
+      },
+      {
+        "from": "t4x",
+        "to": "claimT4",
+        "role": "context",
+        "verdict": "supported"
+      }
+    ]
+  },
+  "expected": {
+    "t1c": {
+      "score": 0.7,
+      "state": "wobbling"
+    },
+    "t1x": {
+      "score": 1.0,
+      "state": "stable"
+    },
+    "claimT1": {
+      "score": 0.7,
+      "state": "wobbling"
+    },
+    "t2c": {
+      "score": 1.0,
+      "state": "stable"
+    },
+    "t2x": {
+      "score": 0.7,
+      "state": "wobbling"
+    },
+    "claimT2": {
+      "score": 0.528,
+      "state": "wobbling"
+    },
+    "t3c": {
+      "score": 1.0,
+      "state": "stable"
+    },
+    "t3a": {
+      "score": 1.0,
+      "state": "stable"
+    },
+    "t3b": {
+      "score": 0.5,
+      "state": "wobbling"
+    },
+    "t3d": {
+      "score": 1.0,
+      "state": "stable"
+    },
+    "t3e": {
+      "score": 0.0,
+      "state": "fallen"
+    },
+    "claimT3": {
+      "score": 0.75,
+      "state": "stable"
+    },
+    "t4c": {
+      "score": 0.5,
+      "state": "wobbling"
+    },
+    "t4x": {
+      "score": 0.5,
+      "state": "wobbling"
+    },
+    "claimT4": {
+      "score": 0.4,
+      "state": "wobbling"
+    }
+  }
+}

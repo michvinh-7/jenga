@@ -1,0 +1,61 @@
+{
+  "graph": {
+    "paper": {
+      "id": "context_only",
+      "title": "context_only"
+    },
+    "integrity": {
+      "hidden_text": [],
+      "status": "clean"
+    },
+    "nodes": [
+      {
+        "id": "r1",
+        "layer": "citation",
+        "label": "r1",
+        "status": "ok"
+      },
+      {
+        "id": "r2",
+        "layer": "citation",
+        "label": "r2",
+        "status": "ok"
+      },
+      {
+        "id": "claimCtx",
+        "layer": "claim",
+        "text": "claimCtx",
+        "page": 1,
+        "kind": "cited"
+      }
+    ],
+    "edges": [
+      {
+        "from": "r1",
+        "to": "claimCtx",
+        "role": "context",
+        "verdict": "supported"
+      },
+      {
+        "from": "r2",
+        "to": "claimCtx",
+        "role": "context",
+        "verdict": "partly"
+      }
+    ]
+  },
+  "expected": {
+    "r1": {
+      "score": 1.0,
+      "state": "stable"
+    },
+    "r2": {
+      "score": 1.0,
+      "state": "stable"
+    },
+    "claimCtx": {
+      "score": 0.8,
+      "state": "stable"
+    }
+  }
+}

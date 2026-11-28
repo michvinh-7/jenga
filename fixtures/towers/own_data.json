@@ -1,0 +1,75 @@
+{
+  "graph": {
+    "paper": {
+      "id": "own_data",
+      "title": "own_data"
+    },
+    "integrity": {
+      "hidden_text": [],
+      "status": "clean"
+    },
+    "nodes": [
+      {
+        "id": "refRet",
+        "layer": "citation",
+        "label": "refRet",
+        "status": "retracted"
+      },
+      {
+        "id": "own",
+        "layer": "claim",
+        "text": "own",
+        "page": 1,
+        "kind": "own_data"
+      },
+      {
+        "id": "weak",
+        "layer": "claim",
+        "text": "weak",
+        "page": 1,
+        "kind": "cited"
+      },
+      {
+        "id": "conO",
+        "layer": "conclusion",
+        "text": "conO"
+      }
+    ],
+    "edges": [
+      {
+        "from": "refRet",
+        "to": "weak",
+        "role": "central",
+        "verdict": "supported"
+      },
+      {
+        "from": "own",
+        "to": "conO",
+        "role": "central"
+      },
+      {
+        "from": "weak",
+        "to": "conO",
+        "role": "central"
+      }
+    ]
+  },
+  "expected": {
+    "refRet": {
+      "score": 0.0,
+      "state": "fallen"
+    },
+    "own": {
+      "score": 1.0,
+      "state": "stable"
+    },
+    "weak": {
+      "score": 0.0,
+      "state": "fallen"
+    },
+    "conO": {
+      "score": 0.0,
+      "state": "fallen"
+    }
+  }
+}

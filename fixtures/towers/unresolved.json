@@ -1,0 +1,45 @@
+{
+  "graph": {
+    "paper": {
+      "id": "unresolved",
+      "title": "unresolved"
+    },
+    "integrity": {
+      "hidden_text": [],
+      "status": "clean"
+    },
+    "nodes": [
+      {
+        "id": "refU",
+        "layer": "citation",
+        "label": "refU",
+        "status": "unresolved"
+      },
+      {
+        "id": "claimU",
+        "layer": "claim",
+        "text": "claimU",
+        "page": 1,
+        "kind": "cited"
+      }
+    ],
+    "edges": [
+      {
+        "from": "refU",
+        "to": "claimU",
+        "role": "central",
+        "verdict": "supported"
+      }
+    ]
+  },
+  "expected": {
+    "refU": {
+      "score": null,
+      "state": "unresolved"
+    },
+    "claimU": {
+      "score": null,
+      "state": "unscored"
+    }
+  }
+}
