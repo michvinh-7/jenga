@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "jenga-core"
+version = "0.1.0"
+description = "Jenga core: graph contract, validation and stability scoring"
+requires-python = ">=3.12"
+dependencies = ["pydantic>=2.11"]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[tool.setuptools.packages.find]
+include = ["jenga_core*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
