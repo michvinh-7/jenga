@@ -148,14 +148,37 @@ async def _precompute(settings: Settings, client: httpx.AsyncClient, pdf: bytes,
     return 0
 
 
-def main(argv: list[str] | None = None, *, client: httpx.AsyncClient | None = None) -> int:
+PRECOMPUTE_HELP = """\
+Run one paper through the whole check and save the result as the demo.
+
+This spends real Claude money (the demo is graded with the strongest model) and
+can take several minutes. Your existing demo is only replaced if the run succeeds.
+"""
+
+PRECOMPUTE_EXAMPLES = """\
+examples:
+  jenga precompute paper.pdf --out web/public/papers/demo.json
+      check paper.pdf and write the demo file the web app ships with
+  jenga precompute paper.pdf --out demo.json --run-budget 10
+      stop spending at $10 for this paper
+  jenga precompute paper.pdf --out demo.json --allow-ungraded
+      accept a demo where some links were left ungraded (it still warns)
+
+then: commit the --out file and redeploy the web app.
+To put the demo on the live site as well, run this with DATABASE_URL set to the production database.
+Exit codes: 0 ok, 1 the run failed, 2 bad usage or setup, 3 links left ungraded (demo not replaced).
+"""
+
+
+def main(argv: list[str] | None = None, *, client: httpx.AsyncClient | None = None,
+         prog: str = "jenga_pipeline.precompute") -> int:
     ap = argparse.ArgumentParser(
-        prog="jenga_pipeline.precompute", description=__doc__.split("\n")[0],
-        epilog="Exit codes: 0 ok, 1 the run failed, 2 bad usage or setup, 3 links left ungraded (demo not replaced).")
-    ap.add_argument("pdf", type=Path)
-    ap.add_argument("--id", default="demo", dest="paper_id")
-    ap.add_argument("--out", type=Path, required=True)
-    ap.add_argument("--title")
+        prog=prog, description=PRECOMPUTE_HELP, epilog=PRECOMPUTE_EXAMPLES,
+        formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("pdf", type=Path, help="the paper to check (a PDF file)")
+    ap.add_argument("--id", default="demo", dest="paper_id", help="paper id to save as (default: demo)")
+    ap.add_argument("--out", type=Path, required=True, help="where to write the demo file, e.g. web/public/papers/demo.json")
+    ap.add_argument("--title", help="paper title to show (default: read from the PDF)")
     ap.add_argument("--force", action="store_true", help="replace an existing paper that was not precomputed")
     ap.add_argument("--run-budget", type=float, default=DEMO_RUN_BUDGET, metavar="USD",
                     help=f"Claude spend this run may use (default {DEMO_RUN_BUDGET}); overrides the public "

@@ -30,6 +30,20 @@ See `.env.example`. Secrets are marked; set them in the host's dashboard, never 
 | `TRUSTED_PROXY_HOPS` | `1` | no | Proxies in front of the service that append to `X-Forwarded-For`. See operating notes. |
 | `PORT` | `8000` (image) | no | Listen port used by the Docker `CMD`; Render sets it. |
 
+## The `jenga` command
+
+After `pip install -e pipeline` there is a `jenga` command with plain-language help:
+
+```
+jenga               what you can do, and a first-time checklist
+jenga doctor        check your setup (free, offline)
+jenga serve         start the API server (--port, --reload)
+jenga precompute    build the demo paper (spends Claude money)
+jenga eval          measure accuracy on your labelled examples (spends Claude money)
+```
+
+Add `--help` to any command for examples. The older `python -m jenga_pipeline.precompute` and `python -m jenga_pipeline.eval` forms still work.
+
 ## Run locally
 
 From the repo root, in a Python 3.12+ venv (`core` is installed separately; `pipeline` does not depend on it in its metadata). Only psycopg 3 is supported as the Postgres driver.

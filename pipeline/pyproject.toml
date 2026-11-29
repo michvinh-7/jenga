@@ -19,6 +19,9 @@ dependencies = [
   "python-multipart",
 ]
 
+[project.scripts]
+jenga = "jenga_pipeline.cli:main"
+
 [project.optional-dependencies]
 dev = ["pytest", "pytest-asyncio"]
 
