@@ -1,4 +1,4 @@
-# Jenga pipeline
+# Topple pipeline
 
 FastAPI service that turns an uploaded paper (PDF, pasted text or a DOI) into a citation graph: it extracts claims and conclusions with Claude, resolves and checks each reference against Crossref/OpenAlex (retractions, abstracts), has Claude grade whether each source supports the claim citing it, and streams the result to the web app. Scoring itself is the sibling `core/` package (`jenga_core`).
 
@@ -30,16 +30,16 @@ See `.env.example`. Secrets are marked; set them in the host's dashboard, never 
 | `TRUSTED_PROXY_HOPS` | `1` | no | Proxies in front of the service that append to `X-Forwarded-For`. See operating notes. |
 | `PORT` | `8000` (image) | no | Listen port used by the Docker `CMD`; Render sets it. |
 
-## The `jenga` command
+## The `topple` command
 
-After `pip install -e pipeline` there is a `jenga` command with plain-language help:
+After `pip install -e pipeline` there is a `topple` command with plain-language help:
 
 ```
-jenga               what you can do, and a first-time checklist
-jenga doctor        check your setup (free, offline)
-jenga serve         start the API server (--port, --reload)
-jenga precompute    build the demo paper (spends Claude money)
-jenga eval          measure accuracy on your labelled examples (spends Claude money)
+topple               what you can do, and a first-time checklist
+topple doctor        check your setup (free, offline)
+topple serve         start the API server (--port, --reload)
+topple precompute    build the demo paper (spends Claude money)
+topple eval          measure accuracy on your labelled examples (spends Claude money)
 ```
 
 Add `--help` to any command for examples. The older `python -m jenga_pipeline.precompute` and `python -m jenga_pipeline.eval` forms still work.

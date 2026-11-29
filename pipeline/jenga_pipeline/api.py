@@ -273,7 +273,7 @@ def create_app(settings: Settings, store: Store | None = None, client: httpx.Asy
             if own_client:
                 await client.aclose()
 
-    app = FastAPI(title="Jenga pipeline", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+    app = FastAPI(title="Topple pipeline", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.store, app.state.bus, app.state.tasks = store, bus, tasks
     app.state.paper_locks = paper_locks
     app.add_middleware(_BodyLimit)

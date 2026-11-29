@@ -1,4 +1,4 @@
-# Jenga web
+# Topple web
 
 Next.js app that shows a paper as a tower of citations, claims and conclusions with stability scores. It ships a demo paper, block cards, overrides, and an "Ask Claude" adjust flow (`/api/adjust`). With a pipeline API configured it also accepts uploads (live mode).
 

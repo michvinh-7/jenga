@@ -14,7 +14,7 @@ const serif = Instrument_Serif({
 });
 
 export const metadata: Metadata = {
-  title: "Jenga",
+  title: "Topple",
   description: "A research paper as a tower of evidence",
 };
 

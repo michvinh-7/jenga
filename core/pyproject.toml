@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "jenga-core"
 version = "0.1.0"
-description = "Jenga core: graph contract, validation and stability scoring"
+description = "Topple core: graph contract, validation and stability scoring"
 requires-python = ">=3.12"
 # contract/graph.schema.json is generated with pydantic 2.13.5 (pinned exactly in CI).
 dependencies = ["pydantic>=2.11,<3"]

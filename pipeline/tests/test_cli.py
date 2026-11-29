@@ -23,7 +23,7 @@ def test_each_command_has_friendly_help(cmd, needle, capsys):
         code = e.code
     assert code == 0
     out = capsys.readouterr().out
-    assert needle in out and f"jenga {cmd}" in out
+    assert needle in out and f"topple {cmd}" in out
 
 
 def test_doctor_flags_a_missing_key_then_passes(monkeypatch, capsys):

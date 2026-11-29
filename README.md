@@ -1,8 +1,10 @@
-# Jenga
+# Topple
 
-Jenga (a working name; "Jenga" is a trademark, used here only as a pitch metaphor until a product name is chosen) turns a research paper into a tower of citations, claims and conclusions, then stress-tests it: pull out a source and see which conclusions fall. Scores test the paper's sources, not its own experiments.
+Topple turns a research paper into a tower of citations, claims and conclusions, then stress-tests it: pull out a source and see which conclusions fall. Scores test the paper's sources, not its own experiments.
 
 ## Repo layout
+
+(Code packages keep their original names, `jenga_core`, `jenga_pipeline` and `@jenga/core`, so imports and lockfiles don't change. Only the product name is Topple.)
 
 - `core/` - Python `jenga_core`: graph schema, stability scoring, overrides, report (pytest).
 - `core-ts/` - `@jenga/core`, the TypeScript port of the stability engine (vitest).

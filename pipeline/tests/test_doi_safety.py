@@ -236,7 +236,7 @@ async def test_guarded_backend_falls_back_to_the_next_vetted_address_on_timeout(
 async def test_pdf_client_settings():
     c = make_pdf_client(resolver)
     try:
-        assert c.headers["user-agent"] == "jenga/0.1" and c.headers["accept-encoding"] == "identity"
+        assert c.headers["user-agent"] == "topple/0.1" and c.headers["accept-encoding"] == "identity"
         assert c.follow_redirects is False and c.trust_env is False
         assert isinstance(c._transport, GuardedTransport)
     finally:

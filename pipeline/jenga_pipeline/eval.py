@@ -470,7 +470,7 @@ def tool_version() -> str:
 
 def render(run: Run, model: str, counts: dict[str, int]) -> str:
     head = [
-        "# Jenga eval results", "",
+        "# Topple eval results", "",
         f"- Date: {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}",
         f"- Model (edge grading): {model}",
         f"- Inputs: {counts['edges']} edges, {counts['citations']} citations, "
