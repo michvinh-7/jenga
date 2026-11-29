@@ -320,6 +320,36 @@ async def test_non_numeric_top_level_usage_does_not_raise(store):
     assert await cc.call_tool("claude-sonnet-5-5", "s", "u", TOOL, 10) == {"x": 1}
 
 
+@pytest.mark.parametrize("status,header,delay", [(429, "4", 4.0), (503, "90", 30.0), (529, "4", 0.25),
+                                                 (429, None, 0.25)])
+async def test_retry_after_is_honoured(store, monkeypatch, status, header, delay):
+    slept = []
+
+    async def fake_sleep(seconds):
+        slept.append(seconds)
+
+    monkeypatch.setattr(http, "retry_sleep", fake_sleep)
+    monkeypatch.setattr(http, "RETRY_DELAY", 0.25)
+    calls = []
+
+    def h(r):
+        calls.append(1)
+        if len(calls) == 1:
+            return httpx.Response(status, headers={"Retry-After": header} if header else {})
+        return ok()
+
+    cc, _ = make(store, h)
+    assert await cc.call_tool("claude-sonnet-5-5", "s", "u", TOOL, 10) == {"x": 1}
+    assert len(calls) == 2 and slept == [delay]
+
+
+async def test_all_malformed_iterations_fall_back_to_top_level_usage(store):
+    iters = ["junk", {"model": "claude-sonnet-5-5", "input_tokens": "many", "output_tokens": 0}]
+    cc, _ = make(store, lambda r: fb_response(iters, top=(1_000_000, 0)))
+    assert await cc.call_tool("claude-sonnet-5-5", "s", "u", TOOL, 10) == {"x": 1}
+    assert store.spend_on(today()) == pytest.approx(2.0)  # not 0: the call was paid for
+
+
 # ---- per-run spend (final review C2) ----------------------------------------------------------
 
 def test_run_spent_is_zero_outside_a_run(store):

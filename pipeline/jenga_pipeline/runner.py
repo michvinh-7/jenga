@@ -199,8 +199,10 @@ class Runner:
             self._fail(paper_id, "parse", str(e))
         except ExtractError as e:
             self._fail(paper_id, "extract", str(e))
-        except Exception:  # noqa: BLE001 - the user gets a generic message, the log gets the traceback
-            log.exception("pipeline failed for %s in stage %s", paper_id, stage)
+        except Exception as e:  # noqa: BLE001 - the user gets a generic message
+            # Type and stage only: an exception's message (e.g. a pydantic validation error) can
+            # embed paper text, so neither it nor the traceback is logged.
+            log.error("pipeline failed for %s in stage %s: %s", paper_id, stage, type(e).__name__)
             self._fail(paper_id, stage, GENERIC_ERROR)
 
     # ---- failure handling ---------------------------------------------------

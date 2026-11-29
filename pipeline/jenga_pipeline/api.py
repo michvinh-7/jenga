@@ -31,7 +31,7 @@ from jenga_pipeline.claude import ClaudeClient, SpendMeter
 from jenga_pipeline.config import Settings
 from jenga_pipeline.doi_input import FETCH_FAILED, DoiInputError, fetch_open_pdf
 from jenga_pipeline.http import make_client
-from jenga_pipeline.resolve import normalise_doi
+from jenga_pipeline.resolve import CACHE_TTL, normalise_doi
 from jenga_pipeline.runner import EventBus, Runner
 from jenga_pipeline.store import DEMO_ID, PaperRow, Store
 
@@ -39,6 +39,7 @@ log = logging.getLogger(__name__)
 
 PING_INTERVAL = 15.0
 CLEANUP_INTERVAL = 6 * 3600
+REGISTRY_CACHE_TTL = CACHE_TTL  # resolve and notices cache rows are only trusted this long
 MAX_PDF_BYTES = 20 * 1024 * 1024
 MAX_UPLOAD_BODY = MAX_PDF_BYTES + 64 * 1024  # multipart framing around the file
 MAX_JSON_BODY = 1024 * 1024
@@ -226,6 +227,8 @@ def create_app(settings: Settings, store: Store | None = None, client: httpx.Asy
     # ---- retention -----------------------------------------------------------
 
     def cleanup() -> None:
+        # Registry lookups and notice checks are only trusted for 24 h anyway; grades do not expire.
+        store.delete_cache_older_than(("resolve", "notices"), datetime.now(timezone.utc) - REGISTRY_CACHE_TTL)
         cutoff = datetime.now(timezone.utc) - timedelta(days=settings.retention_days)
         for pid in store.delete_older_than(cutoff):
             paper_locks.pop(pid, None)
@@ -394,7 +397,8 @@ def create_app(settings: Settings, store: Store | None = None, client: httpx.Asy
     async def run_paper(paper_id: str, source: bytes | str | Path, kind: str, model: str) -> None:
         try:
             async with run_slots:
-                if meter.cap_reached():  # the budget may have run out while this paper waited
+                # the budget may have run out while this paper waited
+                if await asyncio.to_thread(meter.cap_reached):
                     give_up(paper_id, SPEND_FULL)
                     return
                 if isinstance(source, Path):  # kept on disk, not in memory, while queued
@@ -436,7 +440,7 @@ def create_app(settings: Settings, store: Store | None = None, client: httpx.Asy
     async def create_paper(request: Request):
         if not settings.anthropic_api_key:
             raise HTTPException(503, "Checking isn't available right now")
-        if meter.cap_reached():
+        if await asyncio.to_thread(meter.cap_reached):
             raise HTTPException(503, SPEND_FULL)
         if len(tasks) >= MAX_PENDING_RUNS:
             raise HTTPException(503, BUSY)
@@ -482,10 +486,10 @@ def create_app(settings: Settings, store: Store | None = None, client: httpx.Asy
 
     @app.get("/papers/{paper_id}/events")
     async def get_events(paper_id: str, request: Request):
-        load(paper_id)
+        await asyncio.to_thread(load, paper_id)  # store reads stay off the event loop
 
         async def stream() -> AsyncIterator[str]:
-            terminal = _terminal_event(store.get_paper(paper_id))
+            terminal = _terminal_event(await asyncio.to_thread(store.get_paper, paper_id))
             if terminal:
                 yield _frame(terminal)
                 return
@@ -507,7 +511,7 @@ def create_app(settings: Settings, store: Store | None = None, client: httpx.Asy
                         if await request.is_disconnected():
                             return
                         # the run may have ended without this subscriber seeing it
-                        terminal = _terminal_event(store.get_paper(paper_id))
+                        terminal = _terminal_event(await asyncio.to_thread(store.get_paper, paper_id))
                         if terminal:
                             yield _frame(terminal)
                             return
@@ -515,7 +519,7 @@ def create_app(settings: Settings, store: Store | None = None, client: httpx.Asy
                         continue
                     event, pending = pending.result(), None
                     if event is None:  # the bus closed the log: fall back to the store
-                        terminal = _terminal_event(store.get_paper(paper_id))
+                        terminal = _terminal_event(await asyncio.to_thread(store.get_paper, paper_id))
                         if terminal:
                             yield _frame(terminal)
                         return

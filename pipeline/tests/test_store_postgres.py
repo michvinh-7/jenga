@@ -1,7 +1,7 @@
 """Store round-trips against a real Postgres. Skipped unless JENGA_PG_URL is set, e.g.
 JENGA_PG_URL=postgresql://postgres:pw@localhost:55432/postgres pytest -m live tests/test_store_postgres.py
 Drops and recreates the store's tables: point it at a throwaway database only. It refuses to run if
-a `papers` table with rows already exists, unless JENGA_PG_ALLOW_WIPE=1."""
+any of its tables (papers, cache, spend) already has rows, unless JENGA_PG_ALLOW_WIPE=1."""
 
 import json
 import os
@@ -21,12 +21,16 @@ MOCK = Path(__file__).resolve().parents[2] / "fixtures" / "towers" / "mock_tower
 
 
 def refuse_if_populated(engine) -> None:
-    """Never wipe a database that holds papers (the owner has the production URL) without an explicit opt-in."""
-    if os.environ.get("JENGA_PG_ALLOW_WIPE") == "1" or not inspect(engine).has_table("papers"):
+    """Never wipe a database that holds any of the store's data (the owner has the production URL:
+    papers, cached lookups and the spend history all matter) without an explicit opt-in."""
+    if os.environ.get("JENGA_PG_ALLOW_WIPE") == "1":
         return
+    present = inspect(engine)
     with engine.connect() as c:
-        if c.execute(text("SELECT count(*) FROM papers")).scalar_one():
-            raise RuntimeError("refusing to wipe a database that already has papers; set JENGA_PG_ALLOW_WIPE=1 to override")
+        for table in ("papers", "cache", "spend"):
+            if present.has_table(table) and c.execute(text(f"SELECT count(*) FROM {table}")).scalar_one():
+                raise RuntimeError(f"refusing to wipe a database whose {table} table has rows; "
+                                   "set JENGA_PG_ALLOW_WIPE=1 to override")
 
 
 @pytest.fixture

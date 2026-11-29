@@ -207,6 +207,13 @@ class Store:
                 continue  # a concurrent insert won; retry as an update
         raise RuntimeError("cache_put failed after retry")
 
+    def delete_cache_older_than(self, kinds: tuple[str, ...], cutoff: datetime) -> int:
+        """Drop cache rows of these kinds written before `cutoff`; the number removed."""
+        with self._begin() as c:
+            return c.execute(
+                delete(cache).where(cache.c.kind.in_(kinds), cache.c.created_at < _utc(cutoff))
+            ).rowcount
+
     def add_spend(self, day: date, usd: float) -> None:
         for _ in range(2):
             try:

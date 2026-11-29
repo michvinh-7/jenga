@@ -1,5 +1,6 @@
 import asyncio
 import json
+import threading
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -874,6 +875,42 @@ async def test_stream_ends_with_store_state_if_bus_has_nothing(rig, monkeypatch)
     assert sse_events(body())[-1]["type"] == "graph"
 
 
+def record_store_threads(monkeypatch, store, *names):
+    """Which threads call these Store methods: the event loop's thread must not."""
+    seen: list[tuple[str, bool]] = []
+    for name in names:
+        real = getattr(store, name)
+
+        def spy(*a, _real=real, _name=name, **k):
+            seen.append((_name, threading.current_thread() is threading.main_thread()))
+            return _real(*a, **k)
+
+        monkeypatch.setattr(store, name, spy)
+    return seen
+
+
+async def test_sse_store_reads_run_off_the_event_loop(rig, monkeypatch):
+    monkeypatch.setattr(api_mod, "PING_INTERVAL", 0.05)
+    pid = rig.seed("running", graph=False)
+    seen = record_store_threads(monkeypatch, rig.store, "get_paper")
+    task, body, _ = await open_stream(rig.app, f"/papers/{pid}/events")
+    await wait_for(lambda: body().count(": ping") >= 2)
+    rig.store.save_graph(pid, mock_graph())
+    rig.store.set_status(pid, "done")
+    await asyncio.wait_for(task, 2)
+    stream_reads = [on_loop for name, on_loop in seen if name == "get_paper"]
+    assert len(stream_reads) >= 3 and not any(stream_reads)
+
+
+async def test_spend_cap_reads_run_off_the_event_loop(fake_runner, rig, monkeypatch):
+    seen = record_store_threads(monkeypatch, rig.store, "spend_on")
+    r = await post_text(rig)
+    assert r.status_code == 200
+    await wait_for(lambda: rig.store.get_paper(r.json()["id"]).status == "done")
+    reads = [on_loop for name, on_loop in seen if name == "spend_on"]
+    assert len(reads) >= 2 and not any(reads)  # at submission and again in the run slot
+
+
 # ---------------------------------------------------------------- lifespan
 
 async def test_startup_fails_leftovers_and_removes_expired(tmp_path):
@@ -895,6 +932,20 @@ async def test_startup_fails_leftovers_and_removes_expired(tmp_path):
         assert r.store.get_paper(old) is None and not (up / f"{old}.pdf").exists()
         assert (up / f"{done}.pdf").exists()
         assert r.store.get_paper(demo) is not None
+
+
+async def test_cleanup_drops_registry_cache_rows_older_than_a_day_but_keeps_grades(tmp_path):
+    from jenga_pipeline.store import cache
+    r = Rig(tmp_path)
+    for kind in ("resolve", "notices", "grade"):
+        r.store.cache_put(kind, "old", {"v": 1})
+        r.store.cache_put(kind, "new", {"v": 2})
+    with r.store.engine.begin() as c:
+        c.execute(update(cache).where(cache.c.key == "old").values(created_at=old_time(hours=25)))
+    async with r.app.router.lifespan_context(r.app):
+        for kind in ("resolve", "notices"):
+            assert r.store.cache_get(kind, "old") is None and r.store.cache_get(kind, "new") == {"v": 2}
+        assert r.store.cache_get("grade", "old") == {"v": 1}  # grades do not expire
 
 
 async def test_cleanup_repeats(tmp_path, monkeypatch):

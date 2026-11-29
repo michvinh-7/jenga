@@ -641,3 +641,25 @@ def test_unresolved_edge_is_outage_dependent(tmp_path):
     assert "Edge accuracy: 1/1 = 100.0% (strict: 0/1 = 0.0%)" in text
     sec = text.split("### Outage-dependent items", 1)[1]
     assert "Count: 1" in sec and "DOI not resolvable" in sec and "10.48550/arxiv.9" in sec
+
+
+def test_supported_outage_edge_stays_out_of_the_false_supported_population(tmp_path):
+    w = World()
+    w.broken.add("10.1001/down")  # labelled supported, unresolvable: outage-dependent
+    w.no_abstract.add("10.1001/e3")
+    edges = [edge("10.1001/down", "supported"), edge("10.1001/e2", "contradicted"),
+             edge("10.1001/e3", "cant_verify")]
+    code, text = run(tmp_path, w, edges=edges)
+    line = [ln for ln in text.splitlines() if ln.startswith("- False-Supported rate:")][0]
+    assert line.startswith("- False-Supported rate: 1/2 = 50.0% (labelled")  # no strict: its outage is elsewhere
+    assert "Edge accuracy: 1/3 = 33.3% (strict: 1/3 = 33.3%)" in text
+
+
+def test_notice_unavailable_ok_citation_is_not_outage_in_the_false_not_found_population(tmp_path):
+    w = Flaky()
+    w.unknown.add("10.1003/gone")
+    cits = [cit("10.1003/flaky", "ok"), cit("10.1003/gone", "ok")]
+    code, text = run(tmp_path, w, citations=cits)
+    line = [ln for ln in text.splitlines() if ln.startswith("- False not_found rate on real references:")][0]
+    assert line.startswith("- False not_found rate on real references: 1/2 = 50.0% (labelled")
+    assert "Clean-flagged-retracted rate: 0/2 = 0.0% (strict: 1/2 = 50.0%)" in text  # where it does count

@@ -12,6 +12,20 @@ from jenga_pipeline.config import get_settings
 log = logging.getLogger(__name__)
 
 RETRY_DELAY = 1.0  # seconds; read at call time so tests can zero it
+MAX_RETRY_AFTER = 30.0  # seconds: the longest Retry-After we wait (still only one retry)
+retry_sleep = asyncio.sleep  # looked up at call time (tests record the delay)
+
+
+def retry_delay(resp: httpx.Response | None) -> float:
+    """The wait before the single retry: a 429/503's Retry-After in seconds (capped), else RETRY_DELAY."""
+    if resp is not None and resp.status_code in (429, 503):
+        try:
+            seconds = float(resp.headers.get("retry-after", "").strip())
+        except ValueError:
+            seconds = -1.0
+        if 0.0 <= seconds < float("inf"):  # also rejects NaN; an HTTP-date is not used
+            return min(seconds, MAX_RETRY_AFTER)
+    return RETRY_DELAY
 
 
 class UpstreamError(Exception):
@@ -39,16 +53,19 @@ async def get_json(client: httpx.AsyncClient, url: str, params: dict | None = No
     # Messages name only the host: the URL may carry query secrets.
     host = httpx.URL(url).host
     reason = ""
+    delay = RETRY_DELAY
     for attempt in range(2):
         if attempt:
-            await asyncio.sleep(RETRY_DELAY)
+            await retry_sleep(delay)
         try:
             resp = await client.get(url, params=params)
         except httpx.TimeoutException:
             reason = f"{host} timed out"
+            delay = RETRY_DELAY
             continue
         except httpx.TransportError:
             reason = f"could not connect to {host}"
+            delay = RETRY_DELAY
             continue
         status = resp.status_code
         if status == 200:
@@ -68,6 +85,7 @@ async def get_json(client: httpx.AsyncClient, url: str, params: dict | None = No
             return None
         if status == 429 or status >= 500:
             reason = f"{host} answered HTTP {status}"
+            delay = retry_delay(resp)
             continue
         raise UpstreamError(f"{host} answered HTTP {status}")
     log.warning("upstream failure: %s", reason)

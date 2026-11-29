@@ -18,10 +18,10 @@ INSTRUCTION_PATTERNS = [
 ]
 
 
-def _squash(text: str) -> str:
-    """Fold ligatures/NBSP (NFKC), drop zero-width (Cf) chars, collapse whitespace."""
+def _squash(text: str, cf: str = "") -> str:
+    """Fold ligatures/NBSP (NFKC), replace zero-width (Cf) chars with `cf`, collapse whitespace."""
     text = unicodedata.normalize("NFKC", text)
-    text = "".join(c for c in text if unicodedata.category(c) != "Cf")
+    text = "".join(cf if unicodedata.category(c) == "Cf" else c for c in text)
     return re.sub(r"\s+", " ", text).strip()
 
 
@@ -47,14 +47,16 @@ def scan_hidden_text(doc: ParsedDoc) -> dict:
 
     covered: set[tuple[int, str]] = set()  # (page, matched phrase) already reported
 
-    def check_instructions(page: int, text: str) -> None:
-        text = _squash(text)
-        for pattern in INSTRUCTION_PATTERNS:
-            for m in pattern.finditer(text):
-                key = (page, m.group(0).lower())
-                if key not in covered:
-                    covered.add(key)
-                    add(page, "instruction_like", _snippet(text, m))
+    def check_instructions(page: int, raw: str) -> None:
+        # Zero-width characters are dropped (one hidden inside a word) and, in a second pass,
+        # read as spaces (one standing in for the space between words).
+        for text in dict.fromkeys((_squash(raw), _squash(raw, " "))):
+            for pattern in INSTRUCTION_PATTERNS:
+                for m in pattern.finditer(text):
+                    key = (page, m.group(0).lower())
+                    if key not in covered:
+                        covered.add(key)
+                        add(page, "instruction_like", _snippet(text, m))
 
     for s in doc.spans:
         if not s.text.strip():

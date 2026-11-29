@@ -153,7 +153,8 @@ class ClaudeClient:
 
         With server-side fallback, `usage.iterations` lists each attempt with its
         own model and tokens (declined attempts are billed too); top-level usage
-        is only the last attempt, so it is used only when there are no iterations.
+        is only the last attempt, so it is used only when there are no iterations
+        or none of them is readable.
         Cache tokens are ignored (no caching is used). A timeout or 5xx after the
         server began work may be billed without visible usage, so the daily cap
         needs a margin.
@@ -164,34 +165,49 @@ class ClaudeClient:
         iterations = usage.get("iterations")
         if isinstance(iterations, list) and iterations:
             entries = [(e.get("model"), e) if isinstance(e, dict) else (None, e) for e in iterations]
-        else:
-            entries = [(model, usage)]
+            if self._record_all(entries):
+                return
+            # every iteration was malformed: the top-level usage beats recording nothing
+        self._record_all([(model, usage)])
+
+    def _record_all(self, entries: list) -> int:
+        """Record each (model, usage) entry; the number recorded. Never raises."""
+        done = 0
         for entry_model, entry in entries:
             try:
-                self.meter.record(
-                    str(entry_model), int(entry["input_tokens"]), int(entry["output_tokens"]),
-                )
+                tokens = int(entry["input_tokens"]), int(entry["output_tokens"])
             except Exception:  # noqa: BLE001 - metering must not fail a paid call
                 log.warning("skipping malformed Claude usage entry")
+                continue
+            try:
+                self.meter.record(str(entry_model), *tokens)
+                done += 1
+            except Exception:  # noqa: BLE001
+                log.warning("could not record Claude spend")
+                done += 1  # well-formed; a store failure must not double-count via the fallback
+        return done
 
     async def _post(self, body: dict, headers: dict, timeout: float) -> httpx.Response:
         """One retry on 429/5xx or a failed connection. A timeout is never retried: the call may
         already be billed, and a second 240 s extraction attempt would hold a run slot for minutes."""
         reason = ""
+        delay = http.RETRY_DELAY
         for attempt in range(2):
             if attempt:
-                await asyncio.sleep(http.RETRY_DELAY)
+                await http.retry_sleep(delay)
             try:
                 resp = await self.client.post(API_URL, json=body, headers=headers, timeout=timeout)
             except httpx.TimeoutException:
                 raise ClaudeError("Claude timed out", "timeout") from None
             except httpx.TransportError:
                 reason = "could not reach Claude"
+                delay = http.RETRY_DELAY
                 continue
             if resp.status_code == 200:
                 return resp
             if resp.status_code == 429 or resp.status_code >= 500:
                 reason = f"Claude answered HTTP {resp.status_code}"
+                delay = http.retry_delay(resp)  # Retry-After on 429/503, capped at 30 s
                 continue
             raise ClaudeError(f"Claude answered HTTP {resp.status_code}", "http")
         raise ClaudeError(reason, "http")

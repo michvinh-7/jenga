@@ -92,6 +92,19 @@ def test_delete_older_than(store):
     assert store.get_paper(old) is None and store.get_paper(new) is not None
 
 
+def test_delete_cache_older_than_only_named_kinds(store):
+    from jenga_pipeline.store import cache
+    for kind in ("resolve", "notices", "grade"):
+        store.cache_put(kind, "old", {"v": 1})
+        store.cache_put(kind, "new", {"v": 2})
+    with store.engine.begin() as c:
+        c.execute(update(cache).where(cache.c.key == "old").values(created_at=datetime(2020, 1, 1)))
+    assert store.delete_cache_older_than(("resolve", "notices"), now() - timedelta(hours=24)) == 2
+    assert store.cache_get("resolve", "old") is None and store.cache_get("notices", "old") is None
+    assert store.cache_get("grade", "old") == {"v": 1}
+    assert all(store.cache_get(k, "new") == {"v": 2} for k in ("resolve", "notices", "grade"))
+
+
 def test_demo_paper_survives_cleanup(store):
     with store.engine.begin() as c:
         c.execute(insert(papers).values(

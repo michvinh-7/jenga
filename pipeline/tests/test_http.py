@@ -130,3 +130,45 @@ async def test_no_email():
     assert seen == ["jenga/0.1"]
     assert polite_params({"q": "1"}) == {"q": "1"}
     assert polite_params() == {}
+
+
+@pytest.fixture
+def slept(monkeypatch):
+    out: list[float] = []
+
+    async def fake_sleep(seconds):
+        out.append(seconds)
+
+    monkeypatch.setattr(http, "retry_sleep", fake_sleep)
+    monkeypatch.setattr(http, "RETRY_DELAY", 0.25)
+    return out
+
+
+@pytest.mark.parametrize("status,header,delay", [
+    (429, "7", 7.0), (503, "2.5", 2.5), (503, "120", 30.0), (429, "0", 0.0),
+    (429, "Wed, 21 Oct 2026 07:28:00 GMT", 0.25), (429, "soon", 0.25), (429, "-3", 0.25), (429, "nan", 0.25),
+    (500, "5", 0.25), (502, None, 0.25),
+])
+async def test_retry_after_is_honoured_on_429_and_503(slept, status, header, delay):
+    calls = []
+
+    def h(r):
+        calls.append(1)
+        if len(calls) == 1:
+            return httpx.Response(status, headers={"Retry-After": header} if header else {})
+        return httpx.Response(200, json={"ok": True})
+
+    assert await get_json(client_for(h), "https://x.test/w") == {"ok": True}
+    assert len(calls) == 2 and slept == [delay]
+
+
+async def test_retry_after_still_means_one_retry(slept):
+    calls = []
+
+    def h(r):
+        calls.append(1)
+        return httpx.Response(429, headers={"Retry-After": "3"})
+
+    with pytest.raises(UpstreamError):
+        await get_json(client_for(h), "https://x.test/w")
+    assert len(calls) == 2 and slept == [3.0]

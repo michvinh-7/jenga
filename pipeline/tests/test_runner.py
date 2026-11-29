@@ -305,7 +305,11 @@ async def test_unexpected_exception_is_generic_and_names_running_stage(monkeypat
     assert events[-1] == {"type": "error", "stage": stage,
                           "message": "Something went wrong while checking this paper"}
     assert "secret-key-xyz" not in str(events)
-    assert "secret-key-xyz" in caplog.text  # traceback is logged, not sent
+    # the log names the exception type and stage only: a message (e.g. a pydantic error) can embed paper text
+    assert "secret-key-xyz" not in caplog.text
+    rec = [r for r in caplog.records if r.name == "jenga_pipeline.runner" and r.levelno >= logging.ERROR]
+    assert len(rec) == 1 and rec[0].exc_info is None
+    assert "RuntimeError" in rec[0].getMessage() and f"stage {stage}" in rec[0].getMessage()
     row = rig.store.get_paper(rig.pid)
     assert row.status == "failed" and row.error_stage == stage
     assert "secret-key-xyz" not in (row.error_message or "")
