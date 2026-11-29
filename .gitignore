@@ -8,3 +8,7 @@ web/.next/
 pipeline/*.db
 pipeline/uploads/
 .env
+
+# eval harness cache and results
+eval/.cache.db
+eval/.cache.db-*

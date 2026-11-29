@@ -1,0 +1,4 @@
+{"claim": "EXAMPLE ONLY: the intervention reduced symptoms in the treated group compared with controls.", "doi": "10.1000/example.supported", "label": "supported"}
+{"claim": "EXAMPLE ONLY: the effect held for all age groups.", "doi": "10.1000/example.partly", "label": "partly"}
+{"claim": "EXAMPLE ONLY: the treatment increased the outcome measure.", "doi": "10.1000/example.contradicted", "label": "contradicted"}
+{"claim": "EXAMPLE ONLY: the method scales to ten million users.", "doi": "10.1000/example.cantverify", "label": "cant_verify"}
