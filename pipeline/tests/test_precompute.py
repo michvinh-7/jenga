@@ -15,7 +15,7 @@ from jenga_pipeline.store import Store, papers
 
 from fakes import World
 from pdfs import build_pdf, empty_pdf
-from test_runner import three_refs
+from test_runner import many_links, three_refs
 
 
 @pytest.fixture(autouse=True)
@@ -205,3 +205,62 @@ def test_database_error_is_a_readable_exit_1(tmp_path, monkeypatch, capsys):
     code, _ = run(tmp_path)
     err = capsys.readouterr().err
     assert code == 1 and err.strip() and "nonexistent-dir" not in err
+
+
+# ---- the demo's own cost limits; never hide ungraded links (ruling P57) -----------------------
+
+def test_defaults_grade_everything_and_override_the_public_limits(tmp_path, capsys, monkeypatch):
+    from jenga_pipeline import precompute as pc
+    seen = {}
+    real = pc.Runner.__init__
+
+    def spy(self, store, bus, client, claude, settings=None):
+        seen.update(budget=settings.run_budget_usd, links=settings.max_graded_links)
+        real(self, store, bus, client, claude, settings)
+
+    monkeypatch.setattr(pc.Runner, "__init__", spy)
+    monkeypatch.setenv("RUN_BUDGET_USD", "2.00")
+    monkeypatch.setenv("MAX_GRADED_LINKS", "200")
+    world = World(three_refs())
+    code, out = run(tmp_path, world=world)
+    assert code == 0 and out.exists() and world.calls.count("grade") == 3
+    assert seen == {"budget": 25.0, "links": 400}  # not the server's env values
+    assert "Not graded" not in capsys.readouterr().err
+    assert Settings().run_budget_usd == 2.0  # the server's settings are untouched
+
+
+def test_budget_trip_exits_3_and_keeps_the_old_demo(tmp_path, capsys):
+    assert run(tmp_path, "--title", "Live")[0] == 0
+    before = store_of(tmp_path).get_paper("demo").graph.model_dump_json()
+    capsys.readouterr()
+    world = World(many_links(3, 1))  # other claims: the first run's cached grades would be free hits
+    code, out = run(tmp_path, "--run-budget", "0", world=world, out="new/demo.json")
+    assert code == 3 and world.calls.count("grade") == 0
+    err = capsys.readouterr().err
+    assert "WARNING: 3 links were not graded (run budget reached)" in err and "--run-budget" in err
+    assert not out.exists()
+    assert store_of(tmp_path).get_paper("demo").graph.model_dump_json() == before
+    assert all_ids(tmp_path) == ["demo"]  # the temporary row is gone
+
+
+def test_max_graded_links_is_passed_through(tmp_path, capsys):
+    world = World(three_refs())
+    code, out = run(tmp_path, "--max-graded-links", "2", world=world)
+    assert code == 3 and world.calls.count("grade") == 2 and not out.exists()
+    err = capsys.readouterr().err
+    assert "WARNING: 1 links were not graded (graded-link limit reached)" in err and "--max-graded-links" in err
+    assert store_of(tmp_path).get_paper("demo") is None
+
+
+def test_allow_ungraded_promotes_but_still_warns(tmp_path, capsys):
+    world = World(three_refs())
+    code, out = run(tmp_path, "--max-graded-links", "2", "--allow-ungraded", world=world)
+    assert code == 0 and out.exists()
+    assert "WARNING: 1 links were not graded" in capsys.readouterr().err
+    g = store_of(tmp_path).get_paper("demo").graph
+    assert sum((e.evidence or {}).get("reason", "").startswith("Not graded") for e in g.edges) == 1
+
+
+def test_bad_limit_values_exit_2(tmp_path):
+    assert run(tmp_path, "--run-budget", "-1")[0] == 2
+    assert run(tmp_path, "--max-graded-links", "-5")[0] == 2
