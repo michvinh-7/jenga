@@ -505,7 +505,7 @@ def test_outage_citations_are_listed_even_when_label_matches(tmp_path):
     sec = text.split("### Outage-dependent items", 1)[1]
     assert "Count: 2" in sec and "notice check unavailable" in sec and "registry unresolved" in sec
     assert "10.1003/fine" not in sec
-    assert "Clean-flagged-retracted rate: 0/3 = 0.0% (strict: 0/3 = 0.0%)" in text
+    assert "Clean-flagged-retracted rate: 0/3 = 0.0% (strict: 2/3 = 66.7%)" in text
 
 
 def test_strict_success_rate_removes_outage_correct_items(tmp_path):
@@ -594,3 +594,50 @@ def test_upper_bound_assumes_two_billed_attempts(tmp_path, capsys):
     run(tmp_path, World(), "--dry-run", edges=[edge(f"10.1001/u{i}", "supported") for i in range(40)])
     out = capsys.readouterr().out
     assert "Upper bound: $5.0000" in out and "2 billed attempts" in out
+
+
+def test_strict_failure_rate_counts_outage_items_as_possible_failures(tmp_path):
+    w = Flaky()
+    code, text = run(tmp_path, w, citations=[cit("10.1003/flaky2", "ok")])
+    assert "Clean-flagged-retracted rate: 0/1 = 0.0% (strict: 1/1 = 100.0%)" in text
+    assert "Clean flagged corrected/concern: 0/1 = 0.0% (strict: 1/1 = 100.0%)" in text
+
+
+def test_strict_false_supported_counts_outage_edges(tmp_path):
+    w = World()
+    w.claude_status = 500
+    code, text = run(tmp_path, w, edges=[edge("10.1001/e1", "contradicted")])
+    assert "False-Supported rate: 0/1 = 0.0% (strict: 1/1 = 100.0%)" in text
+
+
+def test_strict_failure_rate_does_not_double_count_real_failures(tmp_path):
+    w = World()
+    w.unknown.add("10.1003/gone")
+    w.broken.add("10.1003/down")
+    cits = [cit("10.1003/gone", "ok"), cit("10.1003/down", "ok"), cit("10.1003/fine", "ok")]
+    code, text = run(tmp_path, w, citations=cits)
+    # one real not_found failure, one lookup outage that might have been one
+    assert "False not_found rate on real references: 1/3 = 33.3% (strict: 2/3 = 66.7%)" in text
+    # unresolved rate: the outage item is already a failure, so strict equals the headline
+    assert "Unresolved rate (labelled ok): 1/3 = 33.3% (strict: 1/3 = 33.3%)" in text
+
+
+def test_population_without_outage_prints_no_parenthesis(tmp_path):
+    code, text = run(tmp_path, World(), citations=[cit("10.1003/fine", "ok")])
+    line = [ln for ln in text.splitlines() if ln.startswith("- Clean-flagged-retracted")][0]
+    assert "strict" not in line
+
+
+def test_doi_less_unresolved_citation_is_not_outage_dependent(tmp_path):
+    code, text = run(tmp_path, World(), citations=[cit(None, "ok", raw="A book chapter with no DOI")])
+    assert "Unresolved rate (labelled ok): 1/1 = 100.0%" in text
+    assert "Count: 0" in text.split("### Outage-dependent items", 1)[1]
+
+
+def test_unresolved_edge_is_outage_dependent(tmp_path):
+    w = ProbeWorld()
+    w.unknown.add("10.48550/arxiv.9")
+    code, text = run(tmp_path, w, edges=[edge("10.48550/arxiv.9", "cant_verify")])
+    assert "Edge accuracy: 1/1 = 100.0% (strict: 0/1 = 0.0%)" in text
+    sec = text.split("### Outage-dependent items", 1)[1]
+    assert "Count: 1" in sec and "DOI not resolvable" in sec and "10.48550/arxiv.9" in sec

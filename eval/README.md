@@ -135,22 +135,44 @@ run. Exit codes: 0 ok, 2 bad input or setup (a malformed line is reported as `fi
 The header gives the date, model, input counts, spend and tool version. Each metric prints `numerator/denominator = %`,
 or `n/a (0 items)` when nothing falls in the denominator.
 
+Let "outage items" mean the outage-dependent items in that metric's population (defined below) and "errors" the
+items of that population that crashed unexpectedly.
+
 | Metric | Headline figure (num/den) | Strict figure |
 |---|---|---|
-| Edge accuracy | predicted verdict equals label / evaluated edges | (correct edges that are not outage-dependent) / (evaluated + errors) |
-| False-Supported rate | labelled not supported but graded supported / labelled not supported | (failures + errors) / (labelled not supported + errors) |
+| Edge accuracy | predicted verdict equals label / evaluated edges | (correct edges that are not outage items) / (evaluated + errors) |
+| False-Supported rate | labelled not supported but graded supported / labelled not supported | (failures + labelled-not-supported edges with grading unavailable or an unresolvable DOI that are not already failures + errors) / (labelled not supported + errors) |
 | Confusion matrix | rows are your label, columns the predicted verdict | none |
-| Retraction recall | labelled retracted and predicted `retracted` / labelled retracted | (hits that are not outage-dependent) / (labelled retracted + errors) |
-| Clean-flagged-retracted rate | labelled ok but predicted `retracted` / labelled ok | (failures + errors) / (labelled ok + errors) |
-| Clean flagged corrected/concern | labelled ok but predicted `corrected` or `concern` / labelled ok (also under Failures) | (failures + errors) / (labelled ok + errors) |
-| Fabrication catch rate | labelled fabricated and resolve says `not_found` / labelled fabricated | (catches that are not outage-dependent) / (labelled fabricated + errors) |
-| False `not_found` rate | labelled ok or retracted but `not_found` / labelled ok or retracted | (failures + errors) / (labelled ok or retracted + errors) |
-| Unresolved rate | per label: resolve could not decide / items with that label | (unresolved + errors) / (items + errors) |
-| Hidden-text detection | planted PDFs flagged / planted PDFs | (flagged) / (planted + errors) |
-| False alarms | clean PDFs flagged / clean PDFs | (flagged + errors) / (clean + errors) |
+| Retraction recall | labelled retracted and predicted `retracted` / labelled retracted | (hits that are not outage items) / (labelled retracted + errors) |
+| Clean-flagged-retracted rate | labelled ok but predicted `retracted` / labelled ok | (failures + labelled-ok outage items that are not already failures + errors) / (labelled ok + errors) |
+| Clean flagged corrected/concern | labelled ok but predicted `corrected` or `concern` / labelled ok (also under Failures) | same construction as the row above |
+| Fabrication catch rate | labelled fabricated and resolve says `not_found` / labelled fabricated | (catches that are not outage items) / (labelled fabricated + errors) |
+| False `not_found` rate | labelled ok or retracted but `not_found` / labelled ok or retracted | (failures + such items whose DOI-bearing lookup was `unresolved` + errors) / (labelled ok or retracted + errors) |
+| Unresolved rate | per label: resolve could not decide / items with that label | (unresolved + errors) / (items + errors); the outage items are already failures |
+| Hidden-text detection | planted PDFs flagged / planted PDFs | flagged / (planted + errors) |
+| False alarms | clean PDFs flagged / clean PDFs | (flagged + errors) / (clean + errors); PDFs have no outage concept |
 
-The strict figure prints in parentheses next to the headline, only when something in that metric's population
-errored or depended on an outage.
+Strict is a worst-case bound for both kinds of rates: it can only make a success rate lower and a failure rate
+higher. It prints in parentheses next to the headline, only when something in that metric's population errored or
+depended on an outage. Why failure rates need it too: a labelled-ok citation whose retraction check was unavailable
+looks clean, but a notice we could not see may have flagged it, so the headline "clean flagged" rate may be understated.
+
+Worked example (two edges labelled `cant_verify` while every Claude call fails, and one labelled-ok citation whose
+Crossref notice check is down; this is real output):
+
+```
+- Edge accuracy: 2/2 = 100.0% (strict: 0/2 = 0.0%)
+- False-Supported rate: 0/2 = 0.0% (strict: 2/2 = 100.0%) (labelled not supported but graded supported / ...)
+### Outage-dependent items
+Count: 2
+- `10.1001/a` label cant_verify, predicted cant_verify, cause: grading unavailable: Claim one.
+- `10.1001/b` label cant_verify, predicted cant_verify, cause: grading unavailable: Claim two.
+...
+- Clean-flagged-retracted rate: 0/1 = 0.0% (strict: 1/1 = 100.0%) (labelled ok but predicted retracted)
+### Outage-dependent items
+Count: 1
+- `10.1003/flaky1` label ok, resolve found, predicted ok, cause: notice check unavailable: Smith 2020. A clean paper.
+```
 
 Everything is scored as a user would see it, including situations that depend on an outage:
 
@@ -166,7 +188,7 @@ Everything is scored as a user would see it, including situations that depend on
   unavailable, or a DOI-bearing citation the registries left `unresolved`. Each section has an "Outage-dependent
   items" list with every such item, whether or not it matched its label. An outage can make a wrong answer match
   a label by coincidence (an outage on a `cant_verify` edge looks correct), so the headline success rates can be
-  inflated. The strict figure removes those from the correct count; an outage can only lower strict success rates.
+  inflated (and failure rates understated). The strict figure is the worst case for both.
 
 **Publish the strict figure** unless the outage-dependent count is 0 after reruns. Rerun until it is 0: failed
 grades, incomplete notice checks and registry results that failed transiently are not cached, so a rerun retries

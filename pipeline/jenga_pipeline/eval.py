@@ -300,23 +300,23 @@ async def _run_all(edges, cits, planted, clean, client, claude, store, model) ->
 
 # ---- report ---------------------------------------------------------------------------------
 
-def rate(num: int, den: int, err: int = 0, failure: bool = False, outage: int = 0, outage_ok: int = 0) -> str:
-    """`num/den = pct`, plus a strict figure when anything in the population errored or depended on an outage.
-
-    Strict treats errors as misses and outage-dependent items as misses too: a success rate drops the
-    `outage_ok` outage-dependent items that happened to be correct and adds errors to the denominator; a
-    failure rate adds errors to numerator and denominator (an outage can only lower success rates)."""
+def rate(num: int, den: int, err: int = 0, failure: bool = False, outage: int = 0, outage_hit: int = 0) -> str:
+    """`num/den = pct`, plus a strict (worst-case) figure when anything in the population errored or
+    depended on an outage. `outage` = outage-dependent items in the population, `outage_hit` = those of
+    them that count in `num`. Strict treats errors and outage items as the worst case: a success rate
+    drops the outage items that happened to be hits and adds errors to the denominator; a failure rate
+    counts every outage item that is not already a failure, and every error, as a failure."""
     base = fmt(num, den)
     if not err and not outage:
         return base
-    alt = fmt(num + err, den + err) if failure else fmt(num - outage_ok, den + err)
+    alt = fmt(num + (outage - outage_hit) + err, den + err) if failure else fmt(num - outage_hit, den + err)
     return f"{base} (strict: {alt})"
 
 
 def _outage_block(rows: list, line: Callable) -> list[str]:
     out = ["", "### Outage-dependent items", "",
            "Items whose result depended on a registry or Claude outage, listed whether or not they matched "
-           "their label. They can only lower the strict success rates; rerun until none remain (unavailable "
+           "their label. The strict figures treat them as the worst case (lower success rates, higher failure rates); rerun until none remain (unavailable "
            "results are not cached), or report them.", "", f"Count: {len(rows)}", ""]
     return out + ([line(r) for r in rows] or ["- none"])
 
@@ -342,10 +342,11 @@ def _edge_section(results: list[EdgeResult]) -> list[str]:
     err_non_sup = sum(r.item.label != "supported" for r in errs)
     false_sup = sum(r.predicted == "supported" for r in non_sup)
     out_ok = [r for r in ok if r.outage]
+    out_non_sup = [r for r in out_ok if r.item.label != "supported"]
     lines = ["## Edges (claim to cited abstract)", "", _evaluated(results), "",
              f"- Edge accuracy: {rate(correct, len(ok), len(errs), False, len(out_ok), sum(r.predicted == r.item.label for r in out_ok))}",
              f"- False-Supported rate: "
-             f"{rate(false_sup, len(non_sup), err_non_sup, True, sum(r.item.label != 'supported' for r in out_ok))}"
+             f"{rate(false_sup, len(non_sup), err_non_sup, True, len(out_non_sup), sum(r.predicted == 'supported' for r in out_non_sup))}"
              " (labelled not supported but graded supported / all labelled not supported)",
              f"- Of the scored edges, grading unavailable: {sum(r.unavailable for r in ok)}; "
              f"DOI not resolvable: {sum(r.unresolved for r in ok)} "
@@ -403,11 +404,10 @@ def _citation_section(results: list[CitResult]) -> list[str]:
     err_of = lambda *labs: sum(r.item.label in labs for r in errs)  # noqa: E731
     real = by("ok") + by("retracted")
     n = lambda rows, pred: sum(pred(r) for r in rows)  # noqa: E731
-    out_n = lambda rows: sum(r.outage for r in rows)  # noqa: E731
 
-    def m(rows, pred, errors, failure):
-        hit = n(rows, pred)
-        return rate(hit, len(rows), errors, failure, out_n(rows), n([r for r in rows if r.outage], pred))
+    def m(rows, pred, errors, failure, outage_of=lambda r: r.outage):
+        outs = [r for r in rows if outage_of(r)]
+        return rate(n(rows, pred), len(rows), errors, failure, len(outs), n(outs, pred))
 
     retracted = lambda r: r.status == "retracted"  # noqa: E731
     flagged = lambda r: r.status in ("corrected", "concern")  # noqa: E731
@@ -420,11 +420,11 @@ def _citation_section(results: list[CitResult]) -> list[str]:
              " (labelled ok but predicted corrected or concern)",
              f"- Fabrication catch rate: {m(by('fabricated'), caught, err_of('fabricated'), False)}"
              " (labelled fabricated and resolve says not_found)",
-             f"- False not_found rate on real references: {m(real, caught, err_of('ok', 'retracted'), True)}"
+             f"- False not_found rate on real references: {m(real, caught, err_of('ok', 'retracted'), True, lambda r: r.unresolved_doi)}"
              " (labelled ok or retracted but resolve says not_found)"]
     for lab in CIT_LABELS:
         lines.append(f"- Unresolved rate (labelled {lab}): "
-                     f"{m(by(lab), lambda r: r.found == 'unresolved', err_of(lab), True)}")
+                     f"{m(by(lab), lambda r: r.found == 'unresolved', err_of(lab), True, lambda r: r.unresolved_doi)}")
     lines.append(f"- Notice check unavailable: {sum(r.notice_unavailable for r in ok)} "
                  "(scored as shown to users, i.e. ok; these are not cached, so rerun to retry)")
     lines += ["", "### Failures", ""]
