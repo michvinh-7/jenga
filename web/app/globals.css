@@ -1,6 +1,79 @@
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+/* Preflight is deliberately not imported: it would restyle the existing markup before Task 3 replaces it. */
+@import "tailwindcss/utilities.css" layer(utilities);
+
+/* Dark is the default theme; the light set applies only when data-theme="light". */
+:root {
+  --ground: #0b0f17;
+  --stage: #0e1421;
+  --panel: #121826;
+  --line: #2a3550;
+  --text: #e9edf5;
+  --muted: #9aa6bd;
+  --accent: #7aa2ff;
+  --danger: #ff8a7d;
+  --ok: #6fd3a0;
+  --warn: #f0c36a;
+  --sample: #c9aaff;
+  --block-holds: #5fbf8a;
+  --block-wobbling: #e0b023;
+  --block-fallen: #ef6a5e;
+  --block-unscored: #a3acbc;
+  --block-unscored-stripe: #8b95a8;
+  --block-own: #8ea3c4;
+  --block-ink: #0b0f17;
+}
+
+:root[data-theme="light"] {
+  --ground: #f4f6f9;
+  --stage: #eaeef4; /* not in Tokens.dc.html; chosen between ground and line */
+  --panel: #ffffff;
+  --line: #d5dbe6;
+  --text: #121826;
+  --muted: #4a566e;
+  --accent: #1f4fd1;
+  --danger: #b3261e;
+  --ok: #17703f;
+  --warn: #8a5a00;
+  --sample: #6b3fb5; /* not in Tokens.dc.html; purple that keeps 4.5:1 on ground */
+  --block-holds: #4fae7b;
+  --block-wobbling: #e0b023;
+  --block-fallen: #e5594f;
+  --block-unscored: #b4bccb;
+  --block-unscored-stripe: #9aa4b6; /* not in Tokens.dc.html */
+  --block-own: #8ea3c4;
+  --block-ink: #121826;
+}
+
+@theme inline {
+  --color-ground: var(--ground);
+  --color-stage: var(--stage);
+  --color-panel: var(--panel);
+  --color-line: var(--line);
+  --color-ink: var(--text);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-danger: var(--danger);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-sample: var(--sample);
+  --color-block-holds: var(--block-holds);
+  --color-block-wobbling: var(--block-wobbling);
+  --color-block-fallen: var(--block-fallen);
+  --color-block-unscored: var(--block-unscored);
+  --color-block-own: var(--block-own);
+  --color-block-ink: var(--block-ink);
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
+  --font-serif: var(--font-instrument-serif), Georgia, serif;
+}
+
 body {
   margin: 0;
-  font-family: system-ui, sans-serif;
+  background: var(--ground);
+  color: var(--text);
+  font-family: var(--font-inter), system-ui, sans-serif;
 }
 
 .page { max-width: 1040px; margin: 0 auto; padding: 24px 16px; }
