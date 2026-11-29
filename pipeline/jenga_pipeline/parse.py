@@ -72,6 +72,8 @@ class ParsedDoc:
     pages: list[str] = field(default_factory=list)  # raw per-page text, no markers
     spans: list[Span] = field(default_factory=list)
     title: str | None = None
+    # Set by parse_pdf_safe: the hidden-text scan, done in the worker, which returns no spans.
+    integrity: dict | None = None
 
 
 def _assemble(pages: list[str], spans: list[Span], title: str | None) -> ParsedDoc:
@@ -144,34 +146,22 @@ def parse_pdf(data: bytes) -> ParsedDoc:
 
 # ---- isolated parsing -------------------------------------------------------------------------
 
-def doc_to_json(doc: ParsedDoc) -> dict:
-    return {
-        "text": doc.text, "pages": doc.pages, "title": doc.title,
-        "spans": [[s.page, s.text, s.size, s.color, list(s.bbox), list(s.page_rect)] for s in doc.spans],
-    }
-
-
-def _rect(v: object) -> Rect:
-    if not (isinstance(v, list) and len(v) == 4 and all(isinstance(x, (int, float)) for x in v)):
-        raise ValueError("bad rect")
-    return tuple(v)  # type: ignore[return-value]
+def doc_to_json(doc: ParsedDoc, integrity: dict) -> dict:
+    """What the worker sends: no spans (the parent would rebuild millions of objects), only the
+    hidden-text scan the worker ran over them."""
+    return {"text": doc.text, "pages": doc.pages, "title": doc.title, "integrity": integrity}
 
 
 def doc_from_json(obj: object) -> ParsedDoc:
     """The worker's answer, shape-checked; ValueError if it is not one."""
     if not isinstance(obj, dict):
         raise ValueError("not an object")
-    text, pages, title, spans = obj.get("text"), obj.get("pages"), obj.get("title"), obj.get("spans")
+    text, pages, title, integrity = obj.get("text"), obj.get("pages"), obj.get("title"), obj.get("integrity")
     if not (isinstance(text, str) and isinstance(pages, list) and all(isinstance(p, str) for p in pages)
-            and (title is None or isinstance(title, str)) and isinstance(spans, list)):
+            and (title is None or isinstance(title, str)) and isinstance(integrity, dict)
+            and isinstance(integrity.get("hidden_text"), list) and isinstance(integrity.get("status"), str)):
         raise ValueError("bad document")
-    out: list[Span] = []
-    for s in spans:
-        if not (isinstance(s, list) and len(s) == 6 and isinstance(s[0], int) and isinstance(s[1], str)
-                and isinstance(s[2], (int, float)) and isinstance(s[3], int)):
-            raise ValueError("bad span")
-        out.append(Span(s[0], s[1], s[2], s[3], _rect(s[4]), _rect(s[5])))
-    return ParsedDoc(text=text, pages=pages, spans=out, title=title)
+    return ParsedDoc(text=text, pages=pages, spans=[], title=title, integrity=integrity)
 
 
 def _worker_command(memory_mb: int, cpu_s: int) -> list[str]:

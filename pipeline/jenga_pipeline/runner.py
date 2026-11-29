@@ -161,7 +161,7 @@ class Runner:
                                            timeout_s=self.settings.parse_timeout_s)
             else:
                 doc = parse_text(source)
-            integrity = await asyncio.to_thread(scan_hidden_text, doc)
+            integrity = doc.integrity if doc.integrity is not None else await asyncio.to_thread(scan_hidden_text, doc)
             end("parse")
 
             begin("extract")

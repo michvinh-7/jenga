@@ -14,6 +14,7 @@ import pymupdf
 import pytest
 
 from jenga_pipeline import parse
+from jenga_pipeline.hidden import scan_hidden_text
 from jenga_pipeline.parse import MAX_PAGES, ParseError, parse_pdf, parse_pdf_safe
 
 LINUX = sys.platform.startswith("linux")
@@ -101,7 +102,7 @@ def test_worker_writes_one_json_document():
     assert p.returncode == 0
     out = json.loads(p.stdout)
     assert out["title"] == pdfs.TITLE and len(out["pages"]) == 2
-    assert out["text"].startswith("[page 1]") and isinstance(out["spans"][0], list)
+    assert out["text"].startswith("[page 1]") and "spans" not in out and out["integrity"]["status"] in ("clean", "hidden_text")
     assert out["rlimit_as"] is LINUX  # the memory limit is applied where the OS enforces it
 
 
@@ -137,7 +138,10 @@ def test_worker_memory_limit_stops_the_bomb():
                           (1, (700, 900), "off the page", 9, (0, 0, 0))]),
 ])
 async def test_safe_parse_is_identical_to_in_process(pdf):
-    assert await parse_pdf_safe(pdf) == parse_pdf(pdf)
+    safe, direct = await parse_pdf_safe(pdf), parse_pdf(pdf)
+    assert (safe.text, safe.pages, safe.title) == (direct.text, direct.pages, direct.title)
+    assert safe.spans == []  # the parent never rebuilds span objects
+    assert safe.integrity == scan_hidden_text(direct)
 
 
 async def test_bomb_fails_fast_and_parent_memory_stays_small():

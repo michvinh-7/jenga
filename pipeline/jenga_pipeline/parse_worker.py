@@ -1,7 +1,7 @@
 """Child process that parses one PDF: `python -I -m jenga_pipeline.parse_worker [--memory-mb N] [--cpu-s N]`.
 
 Reads the PDF bytes from stdin and writes ONE JSON document to stdout: the ParsedDoc fields
-(spans as lists, plus `rlimit_as`: whether the memory limit was applied), or `{"error": "..."}`
+(text, pages, title and the hidden-text scan; no spans, plus `rlimit_as`: whether the memory limit was applied), or `{"error": "..."}`
 for a ParseError; both exit 0. Anything else (a MemoryError, a crash, being killed at the limit)
 exits non-zero with nothing on stdout, and the server reports "Couldn't read this PDF".
 
@@ -51,10 +51,12 @@ def main(argv: list[str] | None = None) -> int:
     limited = _limit(args.memory_mb, args.cpu_s)
 
     data = sys.stdin.buffer.read()
+    from jenga_pipeline.hidden import scan_hidden_text
     from jenga_pipeline.parse import ParseError, doc_to_json, parse_pdf  # imports PyMuPDF
 
     try:
-        out = doc_to_json(parse_pdf(data))
+        doc = parse_pdf(data)
+        out = doc_to_json(doc, scan_hidden_text(doc))
         out["rlimit_as"] = limited
     except ParseError as e:
         out = {"error": str(e)}
