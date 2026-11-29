@@ -282,6 +282,10 @@ async def test_doi_without_usable_pdf_fails_at_parse(tmp_path, work, message):
     async with r.app.router.lifespan_context(r.app):
         r.http = r.client()
         pid = (await post_doi(r)).json()["id"]
+        for _ in range(200):  # let the run finish so the stream is served from the store, not raced live
+            if r.store.get_paper(pid).status == "failed":
+                break
+            await asyncio.sleep(0.02)
         events = sse_events((await r.http.get(f"/papers/{pid}/events")).text)
         assert events == [{"type": "error", "stage": "parse", "message": message}]
         replay = [e async for e in r.app.state.bus.subscribe(pid)]  # what a live subscriber saw
