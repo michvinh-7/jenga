@@ -61,7 +61,8 @@ The eval measures the `not_found` rule, and Jenga says `not_found` only on posit
   that happens to be a real DataCite or other DOI will not, and then the reference is not fabricated).
 - Without a DOI (`"doi": null`): a reference is `not_found` when it is a `journal_article` with a title, a year AND a
   venue, the title has at least 4 words and 20 characters, and nothing in an OpenAlex or Crossref title search
-  matches it (title similarity at least 0.9, year within 1). So for DOI-less fabricated entries add `"title"`,
+  matches it (title similarity at least 0.9, year within 1). Both title searches must answer: if either is
+  down, the result is `unresolved`, not `not_found`. So for DOI-less fabricated entries add `"title"`,
   `"year"`, `"venue"` and `"kind": "journal_article"`. Without a venue the result is `unresolved`, not `not_found`.
 
 Mix both kinds. A fabricated line that ends `unresolved` is a miss in the catch rate by design, and it is
@@ -109,8 +110,8 @@ python -m jenga_pipeline.eval --dry-run
 writes nothing. It prints two figures. The typical estimate assumes about 1500 input and 300 output tokens per
 edge at the model's price from `claude.PRICES` (about $0.24 for 40 edges with Sonnet, $0.48 with Opus). The upper
 bound assumes about 2500 input tokens (system prompt, tool, a 2000-character claim and a 6000-character abstract)
-and 2000 output tokens (the call's `max_tokens`) per edge at the most expensive `PRICES` entry, because a refusal
-fallback may bill a pricier model. At 40 edges the upper bound is about $2.50. A real run whose UPPER BOUND exceeds
+and 2000 output tokens (the call's `max_tokens`) per attempt, up to 2 billed attempts per edge (a refusal fallback
+bills the declined attempt too), at the most expensive `PRICES` entry. At 40 edges the upper bound is about $5.00. A real run whose UPPER BOUND exceeds
 $2 needs `--yes`, so expect to pass it for a full set. Real cost is far lower: cached items and edges without an
 abstract cost nothing. Then the real run:
 
@@ -134,18 +135,22 @@ run. Exit codes: 0 ok, 2 bad input or setup (a malformed line is reported as `fi
 The header gives the date, model, input counts, spend and tool version. Each metric prints `numerator/denominator = %`,
 or `n/a (0 items)` when nothing falls in the denominator.
 
-| Metric | Definition |
-|---|---|
-| Edge accuracy | predicted verdict equals label, over all evaluated edges |
-| False-Supported rate | labelled not supported but graded supported, over all labelled not supported |
-| Confusion matrix | rows are your label, columns the predicted verdict |
-| Retraction recall | labelled retracted and predicted retracted, over labelled retracted |
-| Clean-flagged-retracted rate | labelled ok but predicted `retracted`, over labelled ok |
-| Clean flagged corrected/concern | labelled ok but predicted `corrected` or `concern`, over labelled ok (also listed under Failures) |
-| Fabrication catch rate | labelled fabricated and resolve says `not_found`, over labelled fabricated |
-| False `not_found` rate | labelled ok or retracted but `not_found`, over labelled ok or retracted |
-| Unresolved rate | per label, resolve could not decide (books, odd formats, registry errors) |
-| Hidden-text detection / false alarms | planted PDFs flagged / clean PDFs flagged |
+| Metric | Headline figure (num/den) | Strict figure |
+|---|---|---|
+| Edge accuracy | predicted verdict equals label / evaluated edges | (correct edges that are not outage-dependent) / (evaluated + errors) |
+| False-Supported rate | labelled not supported but graded supported / labelled not supported | (failures + errors) / (labelled not supported + errors) |
+| Confusion matrix | rows are your label, columns the predicted verdict | none |
+| Retraction recall | labelled retracted and predicted `retracted` / labelled retracted | (hits that are not outage-dependent) / (labelled retracted + errors) |
+| Clean-flagged-retracted rate | labelled ok but predicted `retracted` / labelled ok | (failures + errors) / (labelled ok + errors) |
+| Clean flagged corrected/concern | labelled ok but predicted `corrected` or `concern` / labelled ok (also under Failures) | (failures + errors) / (labelled ok + errors) |
+| Fabrication catch rate | labelled fabricated and resolve says `not_found` / labelled fabricated | (catches that are not outage-dependent) / (labelled fabricated + errors) |
+| False `not_found` rate | labelled ok or retracted but `not_found` / labelled ok or retracted | (failures + errors) / (labelled ok or retracted + errors) |
+| Unresolved rate | per label: resolve could not decide / items with that label | (unresolved + errors) / (items + errors) |
+| Hidden-text detection | planted PDFs flagged / planted PDFs | (flagged) / (planted + errors) |
+| False alarms | clean PDFs flagged / clean PDFs | (flagged + errors) / (clean + errors) |
+
+The strict figure prints in parentheses next to the headline, only when something in that metric's population
+errored or depended on an outage.
 
 Everything is scored as a user would see it, including situations that depend on an outage:
 
@@ -156,11 +161,17 @@ Everything is scored as a user would see it, including situations that depend on
   so a labelled-retracted one counts as a missed retraction. "Notice check unavailable: k" counts them. An OpenAlex
   retraction flag still counts as retracted when Crossref is down.
 - `Errors` is only for unexpected crashes (bugs, a broken cache, an unreadable PDF). Those items are left out of
-  the denominator, and every headline figure prints an "errors as misses" version beside it (`18/19 = 94.7% (errors as
-  misses: 18/20 = 90.0%)`), counting each error as a miss.
+  the headline denominator, and are counted as misses in the strict figure.
+- Outage-dependent items: an edge with grading unavailable or an unresolvable DOI; a citation whose notice check was
+  unavailable, or a DOI-bearing citation the registries left `unresolved`. Each section has an "Outage-dependent
+  items" list with every such item, whether or not it matched its label. An outage can make a wrong answer match
+  a label by coincidence (an outage on a `cant_verify` edge looks correct), so the headline success rates can be
+  inflated. The strict figure removes those from the correct count; an outage can only lower strict success rates.
 
-Rerun until the "unavailable" counts are 0 (failures are not cached, so a rerun retries them). If any remain when you
-publish, publish the worst case or both figures. Every wrong item is listed under "Failures" with label and prediction.
+**Publish the strict figure** unless the outage-dependent count is 0 after reruns. Rerun until it is 0: failed
+grades, incomplete notice checks and registry results that failed transiently are not cached, so a rerun retries
+them. A DOI that is permanently unresolvable (for example one no registry holds) stays on the list; that is a real
+pipeline miss, so keep it and report it. Every wrong item is listed under "Failures" with label and prediction.
 Read them: a wrong label of yours is common, and each is a chance to fix the set (then rerun for free).
 
 ## 6. What to claim, and what not to

@@ -26,7 +26,7 @@ from typing import Callable
 
 import httpx
 
-from jenga_pipeline.claude import PRICES, ClaudeClient, SpendMeter, _today
+from jenga_pipeline.claude import PRICES, ClaudeClient, SpendMeter
 from jenga_pipeline.config import Settings
 from jenga_pipeline.extract import RefInput
 from jenga_pipeline.grade import grade_edge
@@ -42,6 +42,7 @@ VERDICTS = ["supported", "partly", "contradicted", "cant_verify"]
 CIT_LABELS = ["retracted", "ok", "fabricated"]
 EDGE_TOKENS_IN, EDGE_TOKENS_OUT = 1500, 300  # typical per-edge usage for the estimate
 UPPER_TOKENS_IN, UPPER_TOKENS_OUT = 2500, 2000  # system + tool + 2000-char claim + 6000-char abstract; grade max_tokens
+UPPER_ATTEMPTS = 2  # a refusal fallback bills the declined attempt too
 COST_GATE_USD = 2.0
 CONCURRENCY = 4
 MAX_TEXT = 120
@@ -167,6 +168,15 @@ class EdgeResult:
     unavailable: bool = False  # grading failed; scored as production shows it (cant_verify)
     unresolved: bool = False  # the DOI could not be resolved; scored as production shows it
 
+    @property
+    def outage(self) -> bool:
+        return self.unavailable or self.unresolved
+
+    @property
+    def cause(self) -> str:
+        return " + ".join(c for c, on in (("grading unavailable", self.unavailable),
+                                          ("DOI not resolvable", self.unresolved)) if on)
+
 
 @dataclass
 class CitResult:
@@ -175,6 +185,16 @@ class CitResult:
     status: str | None = None
     error: str | None = None  # only an unexpected exception escaping the item
     notice_unavailable: bool = False  # found, notice check incomplete, shown as ok
+    unresolved_doi: bool = False  # a DOI-bearing item the registries could not settle
+
+    @property
+    def outage(self) -> bool:
+        return self.notice_unavailable or self.unresolved_doi
+
+    @property
+    def cause(self) -> str:
+        return " + ".join(c for c, on in (("notice check unavailable", self.notice_unavailable),
+                                          ("registry unresolved", self.unresolved_doi)) if on)
 
 
 @dataclass
@@ -219,7 +239,8 @@ async def _one_cit(i: int, item: CitItem, client, store) -> CitResult:
             notice = await check_notices(client, store, resolved.doi or "", resolved.openalex_is_retracted)
         status = citation_node(resolved, notice).status
         gap = notice is not None and not notice.checked and status == "ok"
-        return CitResult(item, found=resolved.found, status=status, notice_unavailable=gap)
+        return CitResult(item, found=resolved.found, status=status, notice_unavailable=gap,
+                         unresolved_doi=resolved.found == "unresolved" and bool(item.doi))
     except Exception as e:  # noqa: BLE001
         return CitResult(item, error=f"{type(e).__name__}")
 
@@ -279,14 +300,25 @@ async def _run_all(edges, cits, planted, clean, client, claude, store, model) ->
 
 # ---- report ---------------------------------------------------------------------------------
 
-def rate(num: int, den: int, err: int = 0, failure: bool = False) -> str:
-    """`num/den = pct`, plus the errors-as-misses figure when items errored (a failure rate counts
-    errors in numerator and denominator, a success rate only in the denominator)."""
+def rate(num: int, den: int, err: int = 0, failure: bool = False, outage: int = 0, outage_ok: int = 0) -> str:
+    """`num/den = pct`, plus a strict figure when anything in the population errored or depended on an outage.
+
+    Strict treats errors as misses and outage-dependent items as misses too: a success rate drops the
+    `outage_ok` outage-dependent items that happened to be correct and adds errors to the denominator; a
+    failure rate adds errors to numerator and denominator (an outage can only lower success rates)."""
     base = fmt(num, den)
-    if not err:
+    if not err and not outage:
         return base
-    alt = fmt(num + err, den + err) if failure else fmt(num, den + err)
-    return f"{base} (errors as misses: {alt})"
+    alt = fmt(num + err, den + err) if failure else fmt(num - outage_ok, den + err)
+    return f"{base} (strict: {alt})"
+
+
+def _outage_block(rows: list, line: Callable) -> list[str]:
+    out = ["", "### Outage-dependent items", "",
+           "Items whose result depended on a registry or Claude outage, listed whether or not they matched "
+           "their label. They can only lower the strict success rates; rerun until none remain (unavailable "
+           "results are not cached), or report them.", "", f"Count: {len(rows)}", ""]
+    return out + ([line(r) for r in rows] or ["- none"])
 
 
 def _evaluated(results: list, noun: str = "items") -> str:
@@ -298,7 +330,7 @@ def _errors_block(results: list, describe: Callable) -> list[str]:
     errs = [r for r in results if r.error]
     if not errs:
         return []
-    return ["", "### Errors (unexpected failures; counted as misses in the 'errors as misses' figures)", ""] + [
+    return ["", "### Errors (unexpected failures; counted as misses in the strict figures)", ""] + [
         f"- {describe(r)}: {_safe(r.error, 200)}" for r in errs]
 
 
@@ -309,9 +341,11 @@ def _edge_section(results: list[EdgeResult]) -> list[str]:
     non_sup = [r for r in ok if r.item.label != "supported"]
     err_non_sup = sum(r.item.label != "supported" for r in errs)
     false_sup = sum(r.predicted == "supported" for r in non_sup)
+    out_ok = [r for r in ok if r.outage]
     lines = ["## Edges (claim to cited abstract)", "", _evaluated(results), "",
-             f"- Edge accuracy: {rate(correct, len(ok), len(errs))}",
-             f"- False-Supported rate: {rate(false_sup, len(non_sup), err_non_sup, failure=True)}"
+             f"- Edge accuracy: {rate(correct, len(ok), len(errs), False, len(out_ok), sum(r.predicted == r.item.label for r in out_ok))}",
+             f"- False-Supported rate: "
+             f"{rate(false_sup, len(non_sup), err_non_sup, True, sum(r.item.label != 'supported' for r in out_ok))}"
              " (labelled not supported but graded supported / all labelled not supported)",
              f"- Of the scored edges, grading unavailable: {sum(r.unavailable for r in ok)}; "
              f"DOI not resolvable: {sum(r.unresolved for r in ok)} "
@@ -335,6 +369,9 @@ def _edge_section(results: list[EdgeResult]) -> list[str]:
                      f"{_safe(r.item.claim)}")
     if lines[-1] == "":
         lines.append("- none")
+    lines += _outage_block(out_ok, lambda r: (
+        f"- `{_safe(r.item.doi)}` label {r.item.label}, predicted {r.predicted}, cause: {r.cause}: "
+        f"{_safe(r.item.claim)}"))
     lines += _errors_block(results, lambda r: f"`{_safe(r.item.doi)}` {_safe(r.item.claim)}")
     return lines + [""]
 
@@ -366,24 +403,28 @@ def _citation_section(results: list[CitResult]) -> list[str]:
     err_of = lambda *labs: sum(r.item.label in labs for r in errs)  # noqa: E731
     real = by("ok") + by("retracted")
     n = lambda rows, pred: sum(pred(r) for r in rows)  # noqa: E731
+    out_n = lambda rows: sum(r.outage for r in rows)  # noqa: E731
+
+    def m(rows, pred, errors, failure):
+        hit = n(rows, pred)
+        return rate(hit, len(rows), errors, failure, out_n(rows), n([r for r in rows if r.outage], pred))
+
+    retracted = lambda r: r.status == "retracted"  # noqa: E731
+    flagged = lambda r: r.status in ("corrected", "concern")  # noqa: E731
+    caught = lambda r: r.found == "not_found"  # noqa: E731
     lines = ["## Citations (resolve + retraction notices)", "", _evaluated(results), "",
-             "- Retraction recall: "
-             f"{rate(n(by('retracted'), lambda r: r.status == 'retracted'), len(by('retracted')), err_of('retracted'))}",
-             "- Clean-flagged-retracted rate: "
-             f"{rate(n(by('ok'), lambda r: r.status == 'retracted'), len(by('ok')), err_of('ok'), True)}"
+             f"- Retraction recall: {m(by('retracted'), retracted, err_of('retracted'), False)}",
+             f"- Clean-flagged-retracted rate: {m(by('ok'), retracted, err_of('ok'), True)}"
              " (labelled ok but predicted retracted)",
-             "- Clean flagged corrected/concern: "
-             f"{rate(n(by('ok'), lambda r: r.status in ('corrected', 'concern')), len(by('ok')), err_of('ok'), True)}"
+             f"- Clean flagged corrected/concern: {m(by('ok'), flagged, err_of('ok'), True)}"
              " (labelled ok but predicted corrected or concern)",
-             "- Fabrication catch rate: "
-             f"{rate(n(by('fabricated'), lambda r: r.found == 'not_found'), len(by('fabricated')), err_of('fabricated'))}"
+             f"- Fabrication catch rate: {m(by('fabricated'), caught, err_of('fabricated'), False)}"
              " (labelled fabricated and resolve says not_found)",
-             "- False not_found rate on real references: "
-             f"{rate(n(real, lambda r: r.found == 'not_found'), len(real), err_of('ok', 'retracted'), True)}"
+             f"- False not_found rate on real references: {m(real, caught, err_of('ok', 'retracted'), True)}"
              " (labelled ok or retracted but resolve says not_found)"]
     for lab in CIT_LABELS:
         lines.append(f"- Unresolved rate (labelled {lab}): "
-                     f"{rate(n(by(lab), lambda r: r.found == 'unresolved'), len(by(lab)), err_of(lab), True)}")
+                     f"{m(by(lab), lambda r: r.found == 'unresolved', err_of(lab), True)}")
     lines.append(f"- Notice check unavailable: {sum(r.notice_unavailable for r in ok)} "
                  "(scored as shown to users, i.e. ok; these are not cached, so rerun to retry)")
     lines += ["", "### Failures", ""]
@@ -394,6 +435,9 @@ def _citation_section(results: list[CitResult]) -> list[str]:
                          f"predicted {r.status} ({'; '.join(why)}): {_safe(r.item.raw)}")
     if lines[-1] == "":
         lines.append("- none")
+    lines += _outage_block([r for r in ok if r.outage], lambda r: (
+        f"- `{_safe(r.item.doi or 'no DOI')}` label {r.item.label}, resolve {r.found}, predicted {r.status}, "
+        f"cause: {r.cause}: {_safe(r.item.raw)}"))
     lines += _errors_block(results, lambda r: f"`{_safe(r.item.doi or 'no DOI')}` {_safe(r.item.raw)}")
     return lines + [""]
 
@@ -435,7 +479,7 @@ def render(run: Run, model: str, counts: dict[str, int]) -> str:
         f"- Tool version: {tool_version()}",
         "- Edge labels were judged against the cited abstract only, which is all the pipeline sees.",
         "- Items are scored as a user would see them, outage-dependent ones included; only unexpected crashes are "
-        "'errors', and a headline figure shows an 'errors as misses' value beside it when there are any.",
+        "'errors', and a headline figure shows a 'strict' value (errors and outage-dependent items as misses) beside it when there are any.",
     ]
     if run.notes:
         head += ["", "Skipped inputs:"] + [f"- {n}" for n in run.notes]
@@ -469,7 +513,7 @@ def edge_cost(model: str) -> float:
 
 def upper_cost() -> float:
     price = max(PRICES.values(), key=lambda p: p[0] + p[1])
-    return (UPPER_TOKENS_IN * price[0] + UPPER_TOKENS_OUT * price[1]) / 1e6
+    return UPPER_ATTEMPTS * (UPPER_TOKENS_IN * price[0] + UPPER_TOKENS_OUT * price[1]) / 1e6
 
 
 def estimate(model: str, n_edges: int, n_cits: int, n_pdfs: int) -> tuple[str, float]:
@@ -481,9 +525,10 @@ def estimate(model: str, n_edges: int, n_cits: int, n_pdfs: int) -> tuple[str, f
         "plus one Crossref notices call per found citation; up to 2x with the one retry)",
         f"Typical estimate: ${typical:.4f} for model {model}, assuming ~{EDGE_TOKENS_IN} input / "
         f"{EDGE_TOKENS_OUT} output tokens per edge",
-        f"Upper bound: ${upper:.4f}, assuming ~{UPPER_TOKENS_IN} input tokens (system + tool + 2000-char claim + "
-        f"6000-char abstract) and {UPPER_TOKENS_OUT} output tokens (the call's max_tokens) per edge, priced at the "
-        "most expensive PRICES entry because a refusal fallback may bill a pricier model",
+        f"Upper bound: ${upper:.4f}, assuming up to {UPPER_ATTEMPTS} billed attempts per edge (a refusal fallback "
+        f"bills the declined attempt too), each ~{UPPER_TOKENS_IN} input tokens (system + tool + 2000-char claim + "
+        f"6000-char abstract) and {UPPER_TOKENS_OUT} output tokens (the call's max_tokens), priced at the "
+        "most expensive PRICES entry because a fallback may bill a pricier model",
     ])
     return text, upper
 
@@ -513,8 +558,9 @@ def main(argv: list[str] | None = None, *, client: httpx.AsyncClient | None = No
     if args.limit is not None and args.limit < 1:
         _err("--limit must be at least 1")
         return 2
-    protected = {p.resolve() for p in (args.edges, args.citations, args.cache)}
-    if args.out.suffix.lower() in (".jsonl", ".pdf") or args.out.resolve() in protected:
+    inputs = (args.edges, args.citations, args.cache)
+    same = args.out.exists() and any(p.exists() and os.path.samefile(p, args.out) for p in inputs)
+    if args.out.suffix.lower() in (".jsonl", ".pdf") or args.out.resolve() in {p.resolve() for p in inputs} or same:
         _err(f"--out {args.out} would overwrite an input; choose a .md path")
         return 2
     settings = Settings()
