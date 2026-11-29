@@ -97,12 +97,17 @@ SLEEPER = stub("import sys, time; sys.stdin.buffer.read(); time.sleep(30)")
 # ---- the worker -------------------------------------------------------------------------------
 
 def test_worker_writes_one_json_document():
-    p = run_worker(pdfs.build_pdf())
+    p = run_worker(pdfs.build_pdf(), "--memory-mb", "391", "--cpu-s", "65")
     assert p.returncode == 0
     out = json.loads(p.stdout)
     assert out["title"] == pdfs.TITLE and len(out["pages"]) == 2
     assert out["text"].startswith("[page 1]") and isinstance(out["spans"][0], list)
     assert out["rlimit_as"] is LINUX  # the memory limit is applied where the OS enforces it
+
+
+def test_worker_without_a_memory_limit_says_so():
+    p = run_worker(pdfs.build_pdf())
+    assert p.returncode == 0 and json.loads(p.stdout)["rlimit_as"] is False
 
 
 def test_worker_parse_error_is_a_json_error_exit_0():
