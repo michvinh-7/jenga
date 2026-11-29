@@ -234,7 +234,7 @@ async def test_inputs_capped():
 async def test_unreadable_answer_not_cached(bad):
     cc, store, _, _ = make([bad])
     g = await grade_edge(cc, store, MODEL, CLAIM, res())
-    assert g == GradeResult("cant_verify", None, None, "Grading unavailable")
+    assert g == GradeResult("cant_verify", None, None, "Grading unavailable", unavailable=True)
     assert store.cache_get("grade", _key()) is None
 
 
@@ -246,7 +246,7 @@ async def test_missing_quote_treated_empty():
 async def test_claude_error_not_cached():
     cc, store, _, _ = make([httpx.Response(400, json={})])
     g = await grade_edge(cc, store, MODEL, CLAIM, res())
-    assert g == GradeResult("cant_verify", None, None, "Grading unavailable")
+    assert g == GradeResult("cant_verify", None, None, "Grading unavailable", unavailable=True)
     assert store.cache_get("grade", _key()) is None
 
 

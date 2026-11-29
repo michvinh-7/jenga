@@ -70,9 +70,10 @@ class GradeResult:
     quote: str | None
     source: Literal["abstract"] | None
     reason: str | None
+    unavailable: bool = False  # the call failed or the answer was unusable; never cached, never on the wire
 
 
-_UNAVAILABLE = GradeResult("cant_verify", None, None, "Grading unavailable")
+_UNAVAILABLE = GradeResult("cant_verify", None, None, "Grading unavailable", unavailable=True)
 _CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
 _WS = re.compile(r"\s+")
 _GAP = re.compile(r"…|\.\.\.")

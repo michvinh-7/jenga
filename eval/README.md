@@ -52,10 +52,20 @@ fake. The false `not_found` rate on these is the number that matters most.
 **Fabricated references (about 10, label `fabricated`).** Ask any chatbot for "plausible-looking journal-article
 references" on a topic, as AI tools do when they make citations up. Keep a real journal name and a real year, and
 make sure the title and DOI are invented. Search the title in Google Scholar, Crossref and OpenAlex to confirm it does
-not exist; discard any the chatbot got right by accident. Give some a fake DOI in a real registrant prefix, some no DOI
-at all (add `title` and `year`). The eval measures the `not_found` rule: Jenga says `not_found` only on positive
-evidence (OpenAlex 404, Crossref 404 and the DOI handle service 404). So it will miss some fakes on purpose
-(DOI-less ones usually end `unresolved`). The catch rate shows how many it does catch.
+not exist; discard any the chatbot got right by accident.
+
+The eval measures the `not_found` rule, and Jenga says `not_found` only on positive evidence:
+
+- With a DOI: OpenAlex, Crossref AND the doi.org handle service must all answer "does not exist". Check that your
+  invented DOI really 404s in all three (a fake DOI in a registrant prefix that does not exist usually does; one
+  that happens to be a real DataCite or other DOI will not, and then the reference is not fabricated).
+- Without a DOI (`"doi": null`): a reference is `not_found` when it is a `journal_article` with a title, a year AND a
+  venue, the title has at least 4 words and 20 characters, and nothing in an OpenAlex or Crossref title search
+  matches it (title similarity at least 0.9, year within 1). So for DOI-less fabricated entries add `"title"`,
+  `"year"`, `"venue"` and `"kind": "journal_article"`. Without a venue the result is `unresolved`, not `not_found`.
+
+Mix both kinds. A fabricated line that ends `unresolved` is a miss in the catch rate by design, and it is
+listed under Failures so you can see why.
 
 ## 2. edges.jsonl
 
@@ -95,10 +105,14 @@ set (not needed for `--dry-run`, or when you have no edges):
 python -m jenga_pipeline.eval --dry-run
 ```
 
-`--dry-run` counts the inputs, estimates the Claude and registry calls and the worst-case Claude cost, and calls
-nothing and writes nothing. The estimate assumes about 1500 input and 300 output tokens per edge at the model's
-price from `claude.PRICES`. A real run whose estimate exceeds $2 needs `--yes`. At 40 edges the worst case is about $0.24 with
-Sonnet and $0.48 with Opus (real cost is lower: cached items and edges without an abstract cost nothing). Then the real run:
+`--dry-run` counts the inputs, estimates the Claude and registry calls and the Claude cost, and calls nothing and
+writes nothing. It prints two figures. The typical estimate assumes about 1500 input and 300 output tokens per
+edge at the model's price from `claude.PRICES` (about $0.24 for 40 edges with Sonnet, $0.48 with Opus). The upper
+bound assumes about 2500 input tokens (system prompt, tool, a 2000-character claim and a 6000-character abstract)
+and 2000 output tokens (the call's `max_tokens`) per edge at the most expensive `PRICES` entry, because a refusal
+fallback may bill a pricier model. At 40 edges the upper bound is about $2.50. A real run whose UPPER BOUND exceeds
+$2 needs `--yes`, so expect to pass it for a full set. Real cost is far lower: cached items and edges without an
+abstract cost nothing. Then the real run:
 
 ```
 python -m jenga_pipeline.eval
@@ -108,10 +122,12 @@ The defaults are `eval/edges.jsonl`, `eval/citations.jsonl`, `eval/hidden`, `--o
 `--cache eval/.cache.db`, all relative to where you run it. Use `--edges PATH` etc. to point elsewhere
 (for example `--edges eval/edges.example.jsonl --dry-run` to see how the examples count).
 
-Options: `--model` (default is `GRADE_MODEL_DEMO`, the model the demo uses), `--limit N` (first N lines per file, good for a
-smoke test), `--cache PATH`. Lookups and grades are cached in `eval/.cache.db`, so rerunning after fixing a label
-costs nothing. Registry results expire after 24 hours; grades do not. Delete the file for a fresh run. Exit codes: 0 ok, 2 bad
-input or setup (a malformed line is reported as `file:line`), 1 an unexpected failure.
+Options: `--model` (default is `GRADE_MODEL_DEMO`, the model the demo uses), `--limit N` (first N items per file or
+folder, good for a smoke test), `--cache PATH`. `--out` may not be one of the inputs or end in `.jsonl` or `.pdf`.
+Repeating the same edge (same DOI and claim) or citation is an error that names the line. Lookups and grades are cached in `eval/.cache.db`, so
+rerunning after fixing a label costs nothing. Registry results expire after 24 hours; grades do not. Failed grades
+and incomplete retraction checks are never cached, so a rerun retries exactly those. Delete the file for a fresh
+run. Exit codes: 0 ok, 2 bad input or setup (a malformed line is reported as `file:line`), 1 an unexpected failure.
 
 ## 5. Read results.md
 
@@ -124,17 +140,28 @@ or `n/a (0 items)` when nothing falls in the denominator.
 | False-Supported rate | labelled not supported but graded supported, over all labelled not supported |
 | Confusion matrix | rows are your label, columns the predicted verdict |
 | Retraction recall | labelled retracted and predicted retracted, over labelled retracted |
-| Clean-flagged-retracted rate | labelled ok but predicted retracted, over labelled ok |
+| Clean-flagged-retracted rate | labelled ok but predicted `retracted`, over labelled ok |
+| Clean flagged corrected/concern | labelled ok but predicted `corrected` or `concern`, over labelled ok (also listed under Failures) |
 | Fabrication catch rate | labelled fabricated and resolve says `not_found`, over labelled fabricated |
 | False `not_found` rate | labelled ok or retracted but `not_found`, over labelled ok or retracted |
 | Unresolved rate | per label, resolve could not decide (books, odd formats, registry errors) |
 | Hidden-text detection / false alarms | planted PDFs flagged / clean PDFs flagged |
 
-Items whose lookup or grading failed (registry outage, Claude error) are listed under "Errors" and excluded
-from the denominators. The header of each section says "n evaluated, m errored". They are never counted as correct.
-A retracted-labelled citation whose Crossref check could not complete is an error too, not a miss. Every wrong
-item is listed under "Failures" with label and prediction. Read them: a wrong label of yours is common, and each is
-a chance to fix the set (then rerun for free).
+Everything is scored as a user would see it, including situations that depend on an outage:
+
+- An edge whose DOI cannot be resolved (for example a DataCite DOI) or whose grading failed (refusal, outage,
+  malformed answer) is shown to users as `cant_verify`, so it is scored as `cant_verify`: a miss unless you labelled
+  it `cant_verify`. The line "grading unavailable: k; DOI not resolvable: j" says how many, and the Failures rows are annotated.
+- A found citation whose retraction check could not complete (Crossref down or a truncated answer) is shown as `ok`,
+  so a labelled-retracted one counts as a missed retraction. "Notice check unavailable: k" counts them. An OpenAlex
+  retraction flag still counts as retracted when Crossref is down.
+- `Errors` is only for unexpected crashes (bugs, a broken cache, an unreadable PDF). Those items are left out of
+  the denominator, and every headline figure prints an "errors as misses" version beside it (`18/19 = 94.7% (errors as
+  misses: 18/20 = 90.0%)`), counting each error as a miss.
+
+Rerun until the "unavailable" counts are 0 (failures are not cached, so a rerun retries them). If any remain when you
+publish, publish the worst case or both figures. Every wrong item is listed under "Failures" with label and prediction.
+Read them: a wrong label of yours is common, and each is a chance to fix the set (then rerun for free).
 
 ## 6. What to claim, and what not to
 

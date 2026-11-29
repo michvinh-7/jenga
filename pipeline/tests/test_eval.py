@@ -122,40 +122,190 @@ def test_empty_denominators_print_na(tmp_path):
     assert "Unresolved rate (labelled retracted): n/a (0 items)" in text
 
 
-def test_errors_are_excluded_and_listed_not_counted_correct(tmp_path):
-    w = World()
-    w.broken.add("10.1001/e2")
-    edges = [edge("10.1001/e1", "supported"), edge("10.1001/e2", "supported")]
+class ProbeWorld(World):
+    """DataCite-style handle (DOI exists but no registry metadata) and a Claude refusal on demand."""
+
+    async def handle(self, request):
+        if request.url.host == "doi.org":
+            return httpx.Response(200, json={"responseCode": 1})
+        return await super().handle(request)
+
+    async def _claude(self, request):
+        body = json.loads(request.content)
+        if "refuse" in body["messages"][0]["content"]:
+            return httpx.Response(200, json={"stop_reason": "refusal", "content": [],
+                                             "usage": {"input_tokens": 1, "output_tokens": 1}})
+        return await super()._claude(request)
+
+
+def test_outage_edges_are_scored_as_users_see_them_probe(tmp_path):
+    w = ProbeWorld()
+    w.unknown.add("10.48550/arxiv.1")
+    edges = [
+        {"claim": "a", "doi": "10.48550/arxiv.1", "label": "supported"},
+        {"claim": "please refuse", "doi": "10.1001/r", "label": "supported"},
+        {"claim": "b", "doi": "10.1001/ok", "label": "supported"},
+        {"claim": "c", "doi": "10.1001/ok2", "label": "supported"},
+    ]
     code, text = run(tmp_path, w, edges=edges)
     assert code == 0
-    assert "Edge accuracy: 1/1 = 100.0%" in text
-    assert "1 evaluated, 1 errored" in text
-    assert "### Errors" in text and "10.1001/e2" in text
+    assert "Edge accuracy: 2/4 = 50.0%" in text
+    assert "grading unavailable: 1" in text and "DOI not resolvable: 1" in text
+    assert "[grading unavailable: refusal, outage or malformed answer]" in text
+    assert "[DOI not resolvable, e.g. DataCite]" in text
+    assert "4 items: 4 evaluated, 0 errored" in text
 
 
-def test_all_claude_failures_are_errors_not_cant_verify(tmp_path):
+def test_grading_outage_is_scored_as_cant_verify(tmp_path):
     w = World()
     w.claude_status = 500
-    code, text = run(tmp_path, w, edges=[edge("10.1001/e1", "cant_verify")])
-    assert code == 0
-    assert "0 evaluated, 1 errored" in text
-    assert "Edge accuracy: n/a (0 items)" in text
+    code, text = run(tmp_path, w, edges=[edge("10.1001/e1", "supported"), edge("10.1001/e2", "cant_verify")])
+    assert "Edge accuracy: 1/2 = 50.0%" in text and "grading unavailable: 2" in text
 
 
-def test_unavailable_notice_check_is_an_error(tmp_path):
-    class Flaky(World):
+def test_unavailable_flag_is_not_cached_or_on_the_wire():
+    from jenga_pipeline import grade
+    from jenga_pipeline.grade import GradeResult, _from_dict, _to_dict, to_edge
+
+    assert grade._UNAVAILABLE.unavailable is True
+    assert GradeResult("supported", "q", "abstract", "r").unavailable is False
+    g = GradeResult("supported", "quote text", "abstract", "why")
+    assert _from_dict(_to_dict(g)) == g
+    assert "unavailable" not in _to_dict(grade._UNAVAILABLE)
+    wire = to_edge("c", "k", "central", grade._UNAVAILABLE).model_dump(by_alias=True)
+    assert "unavailable" not in wire and "unavailable" not in (wire.get("evidence") or {})
+
+
+class Flaky(World):
+    def _notices(self, request):
+        if "flaky" in request.url.params["filter"]:
+            return httpx.Response(503)
+        return super()._notices(request)
+
+
+def test_notice_outage_is_scored_as_shown_to_users(tmp_path):
+    w = Flaky()
+    w.retracted.add("10.1003/r1")
+    cits = [cit("10.1003/flaky", "retracted"), cit("10.1003/r1", "retracted"), cit("10.1003/flaky2", "ok")]
+    code, text = run(tmp_path, w, citations=cits)
+    assert "Retraction recall: 1/2 = 50.0%" in text
+    assert "3 items: 3 evaluated, 0 errored" in text
+    assert "Notice check unavailable: 2" in text
+    assert "retraction missed; notice check unavailable" in text
+
+
+def test_openalex_flag_survives_a_crossref_outage(tmp_path):
+    class Flagged(Flaky):
+        def _openalex(self, request):
+            data = json.loads(super()._openalex(request).content)
+            data["is_retracted"] = True
+            return httpx.Response(200, json=data)
+
+    code, text = run(tmp_path, Flagged(), citations=[cit("10.1003/flaky-oa", "retracted")])
+    assert "Retraction recall: 1/1 = 100.0%" in text
+
+
+def test_ok_flagged_concern_is_a_failure_with_its_own_line(tmp_path):
+    class Eoc(World):
         def _notices(self, request):
-            if "flaky" in request.url.params["filter"]:
-                return httpx.Response(503)
+            if "eoc" in request.url.params["filter"]:
+                return httpx.Response(200, json={"message": {"total-results": 1, "items": [
+                    {"DOI": "10.9/x", "update-to": [{"DOI": "10.1004/eoc", "type": "expression_of_concern"}]}]}})
             return super()._notices(request)
 
-    w = Flaky()
-    cits = [cit("10.1003/flaky", "retracted"), cit("10.1003/r1", "retracted")]
-    w.retracted.add("10.1003/r1")
-    code, text = run(tmp_path, w, citations=cits)
-    assert "Retraction recall: 1/1 = 100.0%" in text
-    assert "2 items, 1 evaluated, 1 errored" in text or "1 evaluated, 1 errored" in text
-    assert "10.1003/flaky" in text
+    code, text = run(tmp_path, Eoc(), citations=[cit("10.1004/eoc", "ok"), cit("10.1004/fine", "ok")])
+    assert "Clean flagged corrected/concern: 1/2 = 50.0%" in text
+    assert "Clean-flagged-retracted rate: 0/2 = 0.0%" in text
+    assert "clean paper flagged concern" in text
+
+
+def test_unexpected_exception_is_an_error_and_paired_with_errors_as_misses(tmp_path, monkeypatch):
+    real = ev.resolve_reference
+
+    async def boom(client, store, ref):
+        if ref.doi.startswith("10.1001/bad"):
+            raise RuntimeError("bug")
+        return await real(client, store, ref)
+
+    monkeypatch.setattr(ev, "resolve_reference", boom)
+    w = World()
+    w.retracted.add("10.1001/r1")
+    edges = [edge("10.1001/e1", "supported"), edge("10.1001/bad", "partly")]
+    cits = [cit("10.1001/r1", "retracted"), cit("10.1001/bad", "retracted"), cit("10.1001/bad2", "ok")]
+    code, text = run(tmp_path, w, edges=edges, citations=cits)
+    assert "Edge accuracy: 1/1 = 100.0% (errors as misses: 1/2 = 50.0%)" in text
+    assert "False-Supported rate: n/a (0 items) (errors as misses: 1/1 = 100.0%)" in text
+    assert "Retraction recall: 1/1 = 100.0% (errors as misses: 1/2 = 50.0%)" in text
+    assert "Clean-flagged-retracted rate: n/a (0 items) (errors as misses: 1/1 = 100.0%)" in text
+    assert "### Errors" in text and "RuntimeError" in text
+
+
+def test_duplicates_exit_2_naming_second_line(tmp_path, capsys):
+    base = ["--hidden", str(tmp_path / "h"), "--out", str(tmp_path / "r.md"), "--cache", str(tmp_path / "c.db")]
+    e = write_jsonl(tmp_path / "edges.jsonl", [edge("10.1001/e1", "supported"),
+                                               edge("https://doi.org/10.1001/E1", "partly")])
+    assert ev.main(["--edges", str(e), "--citations", str(tmp_path / "c"), *base], client=World().client()) == 2
+    assert "edges.jsonl:2" in capsys.readouterr().err
+    # the same DOI with a different claim is a different item
+    write_jsonl(e, [edge("10.1001/e1", "supported"), edge("10.1001/e1", "partly", claim="another claim")])
+    assert ev.main(["--edges", str(e), "--citations", str(tmp_path / "c"), *base], client=World().client()) == 0
+    c = write_jsonl(tmp_path / "citations.jsonl", [cit(None, "fabricated", raw="same"), cit(None, "ok", raw="same")])
+    assert ev.main(["--edges", str(tmp_path / "none"), "--citations", str(c), *base], client=World().client()) == 2
+    assert "citations.jsonl:2" in capsys.readouterr().err
+
+
+def test_empty_file_gets_a_note_and_bom_is_accepted(tmp_path):
+    (tmp_path / "edges.jsonl").write_text("\n\n")
+    c = tmp_path / "citations.jsonl"
+    c.write_bytes(b"\xef\xbb\xbf" + json.dumps(cit("10.1002/ok1", "ok")).encode() + b"\n")
+    code = ev.main(["--edges", str(tmp_path / "edges.jsonl"), "--citations", str(c), "--hidden", str(tmp_path / "h"),
+                    "--out", str(tmp_path / "r.md"), "--cache", str(tmp_path / "c.db")], client=World().client())
+    text = (tmp_path / "r.md").read_text()
+    assert code == 0 and "is empty, skipped" in text and "Unresolved rate (labelled ok): 0/1" in text
+
+
+def test_out_may_not_clobber_an_input(tmp_path):
+    p = write_jsonl(tmp_path / "edges.jsonl", [edge("10.1001/e1", "supported")])
+    base = ["--citations", str(tmp_path / "c"), "--hidden", str(tmp_path / "h"), "--cache", str(tmp_path / "c.db")]
+    assert ev.main(["--edges", str(p), "--out", str(p), *base], client=World().client()) == 2
+    assert ev.main(["--edges", str(p), "--out", str(tmp_path / "x.pdf"), *base], client=World().client()) == 2
+    assert "10.1001/e1" in p.read_text()
+
+
+def test_results_file_mode_is_0644(tmp_path):
+    run(tmp_path, World(), citations=[cit("10.1002/ok1", "ok")])
+    assert (tmp_path / "results.md").stat().st_mode & 0o777 == 0o644
+
+
+def test_limit_applies_to_pdf_folders(tmp_path):
+    for group in ("planted", "clean"):
+        d = tmp_path / "hid" / group
+        d.mkdir(parents=True)
+        for i in range(3):
+            (d / f"{i}.pdf").write_bytes(build_pdf())
+    code, text = run(tmp_path, World(), "--limit", "2", hidden=tmp_path / "hid")
+    assert "False alarms (clean flagged): 0/2 = 0.0%" in text
+    assert "Hidden-text detection (planted flagged): 0/2 = 0.0%" in text
+
+
+def test_spend_is_the_sum_of_this_runs_calls(tmp_path):
+    import re
+    code, text = run(tmp_path, World(), edges=[edge("10.1001/e1", "supported"), edge("10.1001/e2", "supported")])
+    m = re.search(r"Spend \(USD\): \$([0-9.]+)", text)
+    assert m and float(m.group(1)) > 0
+
+
+def test_dry_run_prints_typical_and_upper_bound(tmp_path, capsys):
+    run(tmp_path, World(), "--dry-run", edges=[edge("10.1001/e1", "supported")])
+    out = capsys.readouterr().out
+    assert "Typical estimate: $" in out and "Upper bound: $" in out and "max_tokens" in out and "2x" in out
+
+
+def test_cost_gate_uses_the_upper_bound(tmp_path, capsys):
+    edges = [edge(f"10.1001/g{i}", "supported") for i in range(40)]  # typical ~$0.5, upper bound > $2
+    w = World()
+    code, text = run(tmp_path, w, edges=edges)
+    assert code == 2 and w.calls == [] and "Upper-bound" in capsys.readouterr().err
 
 
 def test_malformed_jsonl_names_file_and_line(tmp_path, capsys):
@@ -271,7 +421,7 @@ def test_header_has_date_model_counts_spend_and_version(tmp_path):
     assert "claude-demo-model" in head
     assert "4 edges" in head and "1 citations" in head
     assert "Spend (USD): $" in head
-    assert "jenga_pipeline 0.1.0" in head or "Tool version" in head
+    assert "Tool version: jenga_pipeline 0.1.0" in head
     import re
     assert re.search(r"\d{4}-\d{2}-\d{2}", head)
 
