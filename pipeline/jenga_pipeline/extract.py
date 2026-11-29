@@ -303,6 +303,8 @@ async def extract_structure(claude: ClaudeClient, model: str, doc: ParsedDoc) ->
             )
         except ClaudeError as e:
             log.warning("extract attempt %d failed: %s", attempt + 1, e)
+            if e.kind == "timeout":  # a second 240 s attempt would hold the run slot for minutes
+                raise ExtractError(READ_ERROR) from None
             continue
         s = validate(answer)
         if s is None:

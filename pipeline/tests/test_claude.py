@@ -144,6 +144,49 @@ async def test_bad_stop_reasons(store, stop):
     assert str(e.value)
 
 
+def _raise(exc):
+    def h(r):
+        raise exc
+    return h
+
+
+@pytest.mark.parametrize("handler,kind", [
+    (_raise(httpx.ReadTimeout("slow")), "timeout"),
+    (lambda r: ok(stop="refusal"), "refusal"),
+    (lambda r: httpx.Response(429), "http"),
+    (lambda r: httpx.Response(400, json={}), "http"),
+    (_raise(httpx.ConnectError("down")), "http"),
+    (lambda r: httpx.Response(200, content=b"not json"), "invalid"),
+    (lambda r: ok(stop="max_tokens"), "invalid"),
+    (lambda r: ok(name="other"), "invalid"),
+])
+async def test_error_kinds(store, handler, kind):
+    cc, _ = make(store, handler)
+    with pytest.raises(ClaudeError) as e:
+        await cc.call_tool("claude-sonnet-5-5", "s", "u", TOOL, 10)
+    assert e.value.kind == kind
+
+
+async def test_missing_key_kind(store):
+    cc, _ = make(store, lambda r: ok(), key=None)
+    with pytest.raises(ClaudeError) as e:
+        await cc.call_tool("claude-sonnet-5-5", "s", "u", TOOL, 10)
+    assert e.value.kind == "config"
+
+
+async def test_timeout_is_not_retried(store):
+    calls = []
+
+    def h(r):
+        calls.append(1)
+        raise httpx.ReadTimeout("slow")
+
+    cc, _ = make(store, h)
+    with pytest.raises(ClaudeError, match="Claude timed out"):
+        await cc.call_tool("claude-sonnet-5-5", "s", "u", TOOL, 10, timeout=240.0)
+    assert len(calls) == 1  # a timed-out call may still be billed and has held a slot long enough
+
+
 @pytest.mark.parametrize("key", [None, ""])
 async def test_no_key_no_request(store, key):
     calls = []

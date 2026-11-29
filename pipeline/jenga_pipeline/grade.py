@@ -129,6 +129,11 @@ def _check(fragments: list[str], text: str) -> tuple[str | None, list[str]]:
     return None, kept
 
 
+# Bump whenever the quote-verification rules below change: it is part of GRADE_VERSION, so every
+# cached grade is recomputed under the new rules.
+VERIFIER_REV = "1"
+
+
 def _verify(quote: str, abstract: str) -> tuple[str | None, str | None]:
     """(problem, quote to store). The stored quote is verbatim from the raw abstract.
 
@@ -149,6 +154,25 @@ def _verify(quote: str, abstract: str) -> tuple[str | None, str | None]:
         return None, " \u2026 ".join(kept)[:MAX_QUOTE]
     return ("Quote not found in source" if "Quote not found in source" in problems
             else "Quote too short"), None
+
+
+def _grade_version(system: str | None = None, tool: dict | None = None, rev: str | None = None) -> str:
+    """Fingerprint of everything a cached verdict depends on besides its inputs."""
+    system = SYSTEM if system is None else system
+    tool = TOOL if tool is None else tool
+    rev = VERIFIER_REV if rev is None else rev
+    return hashlib.sha256((system + json.dumps(tool, sort_keys=True) + rev).encode()).hexdigest()[:12]
+
+
+GRADE_VERSION = _grade_version()
+
+
+def cache_key(model: str, claim_text: str, doi: str | None, abstract: str) -> str:
+    """Never keyed by the per-paper ref id: two papers' `cit_3` are different sources. The source
+    text itself is part of the key, so a DOI-less reference only hits its own abstract."""
+    digest = hashlib.sha256(abstract.encode("utf-8", "replace")).hexdigest()
+    return hashlib.sha256(json.dumps([GRADE_VERSION, model, claim_text, doi or "", digest],
+                                     ensure_ascii=True, separators=(",", ":")).encode()).hexdigest()
 
 
 def _to_dict(g: GradeResult) -> dict:
@@ -180,16 +204,15 @@ async def grade_edge(
     if not abstract:
         return GradeResult("cant_verify", None, None, "No abstract or open text available")
 
-    doi = resolved.doi or resolved.ref_id
-    key = hashlib.sha256(
-        json.dumps([model, claim_text, doi], ensure_ascii=True, separators=(",", ":")).encode()
-    ).hexdigest()
+    abstract = _clean(abstract)[:MAX_ABSTRACT]  # exactly what Claude is shown
+    key = cache_key(model, claim_text, resolved.doi, abstract)
     try:
         hit = _from_dict(store.cache_get("grade", key))
     except Exception as e:  # noqa: BLE001 - a broken cache is a miss
         log.warning("grade cache read failed: %s", type(e).__name__)
         hit = None
-    if hit is not None:
+    # A hit must still satisfy the evidence guarantee against the source we have now.
+    if hit is not None and (hit.verdict == "cant_verify" or _verify(hit.quote or "", abstract)[0] is None):
         return hit
 
     if gate is not None:
@@ -197,7 +220,6 @@ async def grade_edge(
         if skip:
             return GradeResult("cant_verify", None, None, skip)
 
-    abstract = _clean(abstract)[:MAX_ABSTRACT]
     user = (
         f"<claim>\n{escape_tags(_clean(claim_text)[:MAX_CLAIM], 'claim', 'source')}\n</claim>\n\n"
         f"<source>\n{escape_tags(abstract, 'claim', 'source')}\n</source>"

@@ -283,6 +283,18 @@ def _year_ok(ref: RefInput, y: int | None) -> bool:
 
 
 async def _by_title(client: httpx.AsyncClient, ref: RefInput, title: str) -> tuple[Resolved, bool]:
+    hit, upstream_error = await _title_search(client, ref, title)
+    if hit is not None:
+        return hit, True
+    if upstream_error:
+        return _plain(ref, "unresolved"), False
+    if ref.kind == "journal_article" and ref.title and ref.year and ref.venue:
+        return _plain(ref, "not_found"), False
+    return _plain(ref, "unresolved"), False
+
+
+async def _title_search(client: httpx.AsyncClient, ref: RefInput, title: str) -> tuple[Resolved | None, bool]:
+    """(matching record or None, whether a registry error or shape surprise got in the way)."""
     upstream_error = False
     params: dict = {"search": title, "per_page": 5}
     if ref.year:
@@ -296,7 +308,7 @@ async def _by_title(client: httpx.AsyncClient, ref: RefInput, title: str) -> tup
             if isinstance(w, dict) and isinstance(w.get("title"), str) and _similar(title, w["title"]) >= MATCH_THRESHOLD:
                 hit = _from_openalex(ref, w)
                 if _year_ok(ref, hit.year):
-                    return hit, True
+                    return hit, False
     except UpstreamError:
         upstream_error = True
     try:
@@ -310,14 +322,10 @@ async def _by_title(client: httpx.AsyncClient, ref: RefInput, title: str) -> tup
             if isinstance(t, list) and t and isinstance(t[0], str) and _similar(title, t[0]) >= MATCH_THRESHOLD:
                 hit = _from_crossref(ref, m)
                 if _year_ok(ref, hit.year):
-                    return hit, True
+                    return hit, False
     except UpstreamError:
         upstream_error = True
-    if upstream_error:
-        return _plain(ref, "unresolved"), False
-    if ref.kind == "journal_article" and ref.title and ref.year and ref.venue:
-        return _plain(ref, "not_found"), False
-    return _plain(ref, "unresolved"), False
+    return None, upstream_error
 
 
 # ---- entry point ---------------------------------------------------------
@@ -338,9 +346,51 @@ def _target(ref: RefInput) -> tuple[str, str] | None:
         if pmid:
             return "pmid", f"pmid:{pmid}"
     if ref.title and _title_ok(ref.title):
-        venue = 1 if ref.venue else 0
-        return "title", f"title:{_norm_title(ref.title)}|{ref.year}|{ref.kind}|{venue}"
+        return "title", _title_key(ref)
     return None
+
+
+def _title_key(ref: RefInput) -> str:
+    venue = 1 if ref.venue else 0
+    return f"title:{_norm_title(ref.title or '')}|{ref.year}|{ref.kind}|{venue}"
+
+
+def _from_cache(store: Store, key: str, ref: RefInput) -> Resolved | None:
+    hit = store.cache_get("resolve", key)
+    if hit is not None and cache_fresh(hit, utcnow()):
+        try:
+            hit.pop("cached_at", None)
+            hit["ref_id"] = ref.id
+            hit["label"] = hit.get("label") or ref.raw[:40]
+            return Resolved(**hit)
+        except TypeError:
+            log.warning("ignoring malformed resolve cache entry")
+    return None
+
+
+def _remember(store: Store, key: str, ref: RefInput, res: Resolved) -> None:
+    d = asdict(res)
+    if d["label"] == ref.raw[:40]:
+        d["label"] = None  # raw fallback is per-reference
+    d["cached_at"] = utcnow().isoformat()
+    store.cache_put("resolve", key, d)
+
+
+async def _title_fallback(client: httpx.AsyncClient, store: Store, ref: RefInput, res: Resolved) -> Resolved:
+    """The extracted DOI/PMID is untrusted (a typo, mangled text): before calling a reference
+    not found, look for its title. Found -> found (with the matched record's DOI); a clean search
+    with no match -> keep not_found (identifier and title agree); a registry problem -> unresolved."""
+    key = _title_key(ref)
+    hit = _from_cache(store, key, ref)
+    if hit is not None and hit.found == "found":
+        return hit
+    found, upstream_error = await _title_search(client, ref, ref.title or "")
+    if found is not None:
+        _remember(store, key, ref, found)
+        return found
+    if upstream_error:
+        return _plain(ref, "unresolved", res.doi)
+    return res
 
 
 async def resolve_reference(client: httpx.AsyncClient, store: Store, ref: RefInput) -> Resolved:
@@ -349,27 +399,18 @@ async def resolve_reference(client: httpx.AsyncClient, store: Store, ref: RefInp
         if target is None:
             return _plain(ref, "unresolved")
         mode, key = target
-        hit = store.cache_get("resolve", key)
-        if hit is not None and cache_fresh(hit, utcnow()):
-            try:
-                hit.pop("cached_at", None)
-                hit["ref_id"] = ref.id
-                hit["label"] = hit.get("label") or ref.raw[:40]
-                return Resolved(**hit)
-            except TypeError:
-                log.warning("ignoring malformed resolve cache entry")
-        if mode == "pmid":
-            res, cacheable = await _by_pmid(client, ref, key[5:])
-        elif mode == "title":
-            res, cacheable = await _by_title(client, ref, ref.title or "")
-        else:
-            res, cacheable = await _by_doi(client, ref, key)
-        if cacheable:
-            d = asdict(res)
-            if d["label"] == ref.raw[:40]:
-                d["label"] = None  # raw fallback is per-reference
-            d["cached_at"] = utcnow().isoformat()
-            store.cache_put("resolve", key, d)
+        res = _from_cache(store, key, ref)
+        if res is None:
+            if mode == "pmid":
+                res, cacheable = await _by_pmid(client, ref, key[5:])
+            elif mode == "title":
+                res, cacheable = await _by_title(client, ref, ref.title or "")
+            else:
+                res, cacheable = await _by_doi(client, ref, key)
+            if cacheable:
+                _remember(store, key, ref, res)
+        if mode != "title" and res.found == "not_found" and ref.title and _title_ok(ref.title):
+            res = await _title_fallback(client, store, ref, res)
         return res
     except Exception as e:  # never raise to the caller; log the type only
         log.warning("resolve failed for %s: %s", ref.id, type(e).__name__)

@@ -4,6 +4,7 @@ import json
 import httpx
 import pytest
 
+from jenga_pipeline import grade as grade_mod
 from jenga_pipeline import http
 from jenga_pipeline.claude import ClaudeClient, SpendMeter
 from jenga_pipeline.grade import GradeResult, grade_edge, to_edge
@@ -59,9 +60,10 @@ async def grade(answers, abstract=ABS, claim=CLAIM):
     return g, seen
 
 
-def _key(doi="10.1/x", claim=CLAIM):
-    return hashlib.sha256(
-        json.dumps([MODEL, claim, doi], ensure_ascii=True, separators=(",", ":")).encode()).hexdigest()
+def _key(doi="10.1/x", claim=CLAIM, abstract=ABS):
+    digest = hashlib.sha256(abstract.encode()).hexdigest()
+    return hashlib.sha256(json.dumps([grade_mod.GRADE_VERSION, MODEL, claim, doi or "", digest],
+                                     ensure_ascii=True, separators=(",", ":")).encode()).hexdigest()
 
 
 async def test_supported_verbatim_and_request_shape():
@@ -108,10 +110,82 @@ async def test_cache_hit_zero_calls():
     assert store.cache_get("grade", _key()) is not None
 
 
-async def test_cache_key_falls_back_to_ref_id():
+async def test_cache_key_never_uses_the_per_paper_ref_id():
     cc, store, _, _ = make([ans()])
     await grade_edge(cc, store, MODEL, CLAIM, res(doi=None))
-    assert store.cache_get("grade", _key(doi="cit_1")) is not None
+    assert store.cache_get("grade", _key(doi=None)) is not None
+    assert grade_mod.cache_key(MODEL, CLAIM, None, ABS) == _key(doi=None)
+
+
+async def test_same_claim_and_ref_id_but_different_sources_are_graded_separately_probe():
+    """Final review I1: two papers, same claim, both `cit_3`, no DOI, different abstracts."""
+    a = "We found that the drug sharply increased relapse rates in every adult cohort studied over five years."
+    b = "This survey of coastal birds reports nesting density along three estuaries during spring migration."
+    cc, store, seen, _ = make([ans("contradicted", quote=a, reason="opposite")])
+    claim = "The drug reduces relapse."
+    ga = await grade_edge(cc, store, MODEL, claim, Resolved("cit_3", "found", None, "Paper A", 2019, a, "Smith 2019"))
+    gb = await grade_edge(cc, store, MODEL, claim, Resolved("cit_3", "found", None, "Paper B", 2020, b, "Jones 2020"))
+    assert ga.verdict == "contradicted" and ga.quote == a
+    assert len(seen) == 2  # B was not served A's cached verdict
+    assert gb.verdict == "cant_verify" and gb.quote is None  # B's own answer: A's quote isn't in B
+
+
+async def test_cache_hit_whose_quote_is_not_in_the_current_abstract_is_a_miss():
+    cc, store, seen, _ = make([ans()])
+    store.cache_put("grade", _key(), {"verdict": "contradicted", "source": "abstract", "reason": "r",
+                                      "quote": "A sentence that appears nowhere in this abstract at all."})
+    g = await grade_edge(cc, store, MODEL, CLAIM, res())
+    assert len(seen) == 1 and g == GradeResult("supported", QUOTE, "abstract", "It says so.")
+    assert store.cache_get("grade", _key())["verdict"] == "supported"  # recomputed and rewritten
+
+
+async def test_cached_cant_verify_needs_no_quote():
+    cc, store, seen, _ = make([ans()])
+    store.cache_put("grade", _key(), {"verdict": "cant_verify", "quote": None, "source": None, "reason": "r"})
+    g = await grade_edge(cc, store, MODEL, CLAIM, res())
+    assert seen == [] and g == GradeResult("cant_verify", None, None, "r")
+
+
+async def test_cached_quote_is_reverified_and_hit_when_it_holds():
+    cc, store, seen, _ = make([ans(quote="Drug X reduced all-cause … by 30% in adults.")])
+    g1 = await grade_edge(cc, store, MODEL, CLAIM, res())
+    g2 = await grade_edge(cc, store, MODEL, CLAIM, res())
+    assert g1 == g2 and g1.quote == "Drug X reduced all-cause … by 30% in adults." and len(seen) == 1
+
+
+def test_grade_version_covers_prompt_tool_and_verifier(monkeypatch):
+    v = grade_mod.GRADE_VERSION
+    assert len(v) == 12 and v == grade_mod._grade_version()
+    expected = hashlib.sha256((grade_mod.SYSTEM + json.dumps(grade_mod.TOOL, sort_keys=True)
+                               + grade_mod.VERIFIER_REV).encode()).hexdigest()[:12]
+    assert v == expected
+    before = _key()
+    monkeypatch.setattr(grade_mod, "SYSTEM", grade_mod.SYSTEM + " Be brief.")
+    assert grade_mod._grade_version() != v
+    monkeypatch.setattr(grade_mod, "GRADE_VERSION", grade_mod._grade_version())
+    assert _key() != before  # a prompt change invalidates every cached grade
+    monkeypatch.setattr(grade_mod, "VERIFIER_REV", grade_mod.VERIFIER_REV + "x")
+    assert grade_mod._grade_version() != grade_mod.GRADE_VERSION
+    monkeypatch.setattr(grade_mod, "TOOL", {**grade_mod.TOOL, "description": "other"})
+    assert grade_mod._grade_version() != grade_mod.GRADE_VERSION
+
+
+async def test_entry_cached_under_an_old_version_is_not_used(monkeypatch):
+    cc, store, seen, _ = make([ans()])
+    await grade_edge(cc, store, MODEL, CLAIM, res())
+    monkeypatch.setattr(grade_mod, "GRADE_VERSION", "000000000000")
+    await grade_edge(cc, store, MODEL, CLAIM, res())
+    assert len(seen) == 2
+
+
+async def test_gate_reason_skips_the_call_and_is_not_cached():
+    cc, store, seen, _ = make([ans()])
+    g = await grade_edge(cc, store, MODEL, CLAIM, res(), gate=lambda: "Not graded: daily budget reached")
+    assert g == GradeResult("cant_verify", None, None, "Not graded: daily budget reached")
+    assert not g.unavailable and seen == [] and store.cache_get("grade", _key()) is None
+    await grade_edge(cc, store, MODEL, CLAIM, res())
+    g = await grade_edge(cc, store, MODEL, CLAIM, res(), gate=lambda: "stop")
+    assert g.verdict == "supported" and len(seen) == 1  # a cache hit costs nothing, so the gate isn't asked
 
 
 async def test_downgraded_is_cached():

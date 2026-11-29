@@ -454,3 +454,75 @@ async def test_crossref_search_error_with_empty_openalex_unresolved():
     net = Net([("api.openalex.org", httpx.Response(200, json={"results": []})), ("api.crossref.org", E503)])
     r = await resolve_reference(net.client, store(), ref(title="Quantum gravity of tulips", year=2020, venue="J"))
     assert r.found == "unresolved"
+
+
+# ---- a DOI that 404s everywhere falls back to the title (final review I2) --------------------
+
+def dead_doi_net(openalex_search, crossref_search=EMPTY_CR, handle=NF):
+    return Net([("api.openalex.org/works/doi:", NF), ("api.crossref.org/works/10.", NF),
+                ("doi.org/api/handles", handle), ("api.openalex.org/works?", openalex_search),
+                ("api.crossref.org/works?", crossref_search)])
+
+
+@pytest.mark.parametrize("handle", [NF, ok("doi_handle_missing")])
+async def test_typo_doi_with_correct_title_is_found_with_the_matched_doi(handle):
+    net = dead_doi_net(ok("openalex_search"), handle=handle)
+    r = await resolve_reference(net.client, store(), ref(doi="10.1234/mtach", title=TITLE, year=2020, venue="J Sleep"))
+    assert r.found == "found" and r.doi == "10.1234/match"  # the title-matched record's DOI, not the typo
+    assert r.title.startswith("Effects of Sleep") and r.label == "Alvarez 2020"
+    assert any("search=" in c for c in net.calls)
+
+
+async def test_bad_doi_and_bad_title_is_still_not_found():
+    net = dead_doi_net(ok("openalex_search"))
+    r = await resolve_reference(net.client, store(),
+                                ref(doi="10.9999/fake", title="Quantum gravity of tulips", year=2020, venue="J Odd"))
+    assert r.found == "not_found" and r.doi == "10.9999/fake"
+
+
+async def test_bad_doi_and_no_title_match_is_not_found_whatever_the_kind():
+    net = dead_doi_net(httpx.Response(200, json={"results": []}))
+    r = await resolve_reference(net.client, store(),
+                                ref(doi="10.9999/fake", title="Quantum gravity of tulips", kind="book"))
+    assert r.found == "not_found"  # the DOI and the title agree that nothing exists
+
+
+@pytest.mark.parametrize("oa,cr", [(E503, EMPTY_CR), (httpx.Response(200, json={"results": []}), E503),
+                                   (httpx.Response(200, json={"meta": {}}), EMPTY_CR)])
+async def test_registry_trouble_during_the_title_fallback_is_unresolved(oa, cr):
+    s = store()
+    net = dead_doi_net(oa, cr)
+    r = await resolve_reference(net.client, s, ref(doi="10.9999/fake", title="Quantum gravity of tulips",
+                                                   year=2020, venue="J"))
+    assert r.found == "unresolved"  # never not_found from a partial check
+    net2 = dead_doi_net(httpx.Response(200, json={"results": []}))
+    r = await resolve_reference(net2.client, s, ref(doi="10.9999/fake", title="Quantum gravity of tulips",
+                                                    year=2020, venue="J"))
+    assert r.found == "not_found"  # the outage was not cached: the next run checks the title again
+
+
+async def test_short_title_keeps_not_found_without_a_search():
+    net = dead_doi_net(ok("openalex_search"))
+    r = await resolve_reference(net.client, store(), ref(doi="10.9999/fake", title="Sleep and memory"))
+    assert r.found == "not_found" and not any("search=" in c or "query." in c for c in net.calls)
+
+
+async def test_invalid_pmid_with_correct_title_is_found():
+    body = {"status": "ok", "records": [{"pmid": "1", "status": "error", "errmsg": "invalid article id"}]}
+    net = Net([("idconv", httpx.Response(200, json=body)), ("api.openalex.org/works?", ok("openalex_search"))])
+    r = await resolve_reference(net.client, store(), ref(pmid="1", title=TITLE, year=2020, venue="J"))
+    assert r.found == "found" and r.doi == "10.1234/match"
+    net = Net([("idconv", httpx.Response(200, json=body)), ("api.openalex.org/works?", E503),
+               ("api.crossref.org/works?", EMPTY_CR)])
+    r = await resolve_reference(net.client, store(), ref(pmid="1", title=TITLE, year=2020, venue="J"))
+    assert r.found == "unresolved"
+
+
+async def test_title_fallback_uses_the_caches():
+    s = store()
+    kw = dict(doi="10.1234/mtach", title=TITLE, year=2020, venue="J Sleep")
+    await resolve_reference(dead_doi_net(ok("openalex_search")).client, s, ref(**kw))
+    assert s.cache_get("resolve", "10.1234/mtach")["found"] == "not_found"  # the DOI really is dead
+    net = Net([])
+    r = await resolve_reference(net.client, s, ref(id="cit_9", **kw))
+    assert r.found == "found" and r.doi == "10.1234/match" and r.ref_id == "cit_9" and net.calls == []

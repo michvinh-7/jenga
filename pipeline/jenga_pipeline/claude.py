@@ -29,7 +29,14 @@ PRICES: dict[str, tuple[float, float]] = {
 
 
 class ClaudeError(Exception):
-    """A Claude call failed; the message is safe to show (never contains the key)."""
+    """A Claude call failed; the message is safe to show (never contains the key).
+
+    `kind`: "timeout" (no answer in time), "refusal", "http" (an HTTP error status or the API
+    could not be reached), "invalid" (an answer we cannot use) or "config" (no API key)."""
+
+    def __init__(self, message: str, kind: str = "invalid"):
+        super().__init__(message)
+        self.kind = kind
 
 
 def _today() -> date:
@@ -101,7 +108,7 @@ class ClaudeClient:
         *, effort: str = "low", timeout: float = 90.0,
     ) -> dict:
         if not self._api_key:
-            raise ClaudeError("Claude isn't configured")
+            raise ClaudeError("Claude isn't configured", "config")
         name = tool["name"]
         body = {
             "model": model,
@@ -131,7 +138,7 @@ class ClaudeClient:
 
         stop = data.get("stop_reason")
         if stop == "refusal":
-            raise ClaudeError("Claude declined to process this content")
+            raise ClaudeError("Claude declined to process this content", "refusal")
         if stop == "max_tokens":
             raise ClaudeError("Claude's answer was cut off (max_tokens reached)")
         for block in data.get("content") or []:
@@ -168,6 +175,8 @@ class ClaudeClient:
                 log.warning("skipping malformed Claude usage entry")
 
     async def _post(self, body: dict, headers: dict, timeout: float) -> httpx.Response:
+        """One retry on 429/5xx or a failed connection. A timeout is never retried: the call may
+        already be billed, and a second 240 s extraction attempt would hold a run slot for minutes."""
         reason = ""
         for attempt in range(2):
             if attempt:
@@ -175,8 +184,7 @@ class ClaudeClient:
             try:
                 resp = await self.client.post(API_URL, json=body, headers=headers, timeout=timeout)
             except httpx.TimeoutException:
-                reason = "Claude timed out"
-                continue
+                raise ClaudeError("Claude timed out", "timeout") from None
             except httpx.TransportError:
                 reason = "could not reach Claude"
                 continue
@@ -185,5 +193,5 @@ class ClaudeClient:
             if resp.status_code == 429 or resp.status_code >= 500:
                 reason = f"Claude answered HTTP {resp.status_code}"
                 continue
-            raise ClaudeError(f"Claude answered HTTP {resp.status_code}")
-        raise ClaudeError(reason)
+            raise ClaudeError(f"Claude answered HTTP {resp.status_code}", "http")
+        raise ClaudeError(reason, "http")

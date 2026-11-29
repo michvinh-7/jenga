@@ -198,6 +198,20 @@ async def test_claude_error_then_success():
     assert len(seen) == 2 and s.claims
 
 
+async def test_extract_timeout_fails_at_once_without_retry():
+    seen = []
+
+    def h(r):
+        seen.append(1)
+        raise httpx.ReadTimeout("slow")
+
+    meter = SpendMeter(Store("sqlite:///:memory:"), 100.0)
+    cc = ClaudeClient(httpx.AsyncClient(transport=httpx.MockTransport(h)), "sk-ant-x", meter)
+    with pytest.raises(ExtractError) as ei:
+        await extract_structure(cc, "m", DOC)
+    assert str(ei.value) == BAD and len(seen) == 1  # no second attempt, no transport retry
+
+
 async def test_claude_error_twice():
     cc, seen = make([httpx.Response(400, json={})])
     with pytest.raises(ExtractError) as ei:
