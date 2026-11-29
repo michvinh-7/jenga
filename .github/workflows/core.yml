@@ -9,7 +9,7 @@ jobs:
         with:
           python-version: "3.12"
       # Exact pin: the stale-schema check below compares against output of this pydantic version.
-      - run: pip install -e core pytest "pydantic==2.13.5"
+      - run: pip install -c pipeline/constraints.txt -e core pytest "pydantic==2.13.5"
       - run: pytest
         working-directory: core
       - name: Fail if contract/graph.schema.json is stale
@@ -17,6 +17,22 @@ jobs:
           python -m jenga_core.schema > ../contract/graph.schema.json
           git diff --exit-code -- ../contract/graph.schema.json
         working-directory: core
+  pipeline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # Runtime dependencies pinned to the tested versions (the image installs the same set).
+      - run: pip install -c pipeline/constraints.txt "pydantic==2.13.5" -e core -e "pipeline[dev]"
+      - run: pytest -q
+        working-directory: pipeline
+  pipeline-image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f pipeline/Dockerfile .
   typescript:
     runs-on: ubuntu-latest
     steps:

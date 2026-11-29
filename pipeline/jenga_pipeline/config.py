@@ -1,0 +1,52 @@
+"""Settings read from the environment."""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from functools import lru_cache
+
+
+PARSE_MEMORY_MB_DEFAULT = "391"  # measured: idle worker ~90 MB virtual (Linux, PyMuPDF 2.2); 1.5x + 256 MB
+
+
+def _origins() -> list[str]:
+    raw = os.environ.get("ALLOWED_ORIGINS")
+    if not raw:
+        return ["http://localhost:3000"]
+    return [o.strip() for o in raw.split(",") if o.strip()]
+
+
+def _opt(name: str) -> str | None:
+    return os.environ.get(name) or None
+
+
+def _str(name: str, default: str) -> str:
+    return os.environ.get(name) or default
+
+
+@dataclass(frozen=True)
+class Settings:
+    database_url: str = field(default_factory=lambda: _str("DATABASE_URL", "sqlite:///./jenga.db"), repr=False)
+    anthropic_api_key: str | None = field(default_factory=lambda: _opt("ANTHROPIC_API_KEY"), repr=False)
+    extract_model: str = field(default_factory=lambda: _str("EXTRACT_MODEL", "claude-sonnet-5-5"))
+    grade_model_public: str = field(default_factory=lambda: _str("GRADE_MODEL_PUBLIC", "claude-sonnet-5-5"))
+    grade_model_demo: str = field(default_factory=lambda: _str("GRADE_MODEL_DEMO", "claude-opus-5-5"))
+    daily_spend_cap_usd: float = field(default_factory=lambda: float(_str("DAILY_SPEND_CAP_USD", "10.0")))
+    allowed_origins: list[str] = field(default_factory=_origins)
+    contact_email: str | None = field(default_factory=lambda: _opt("CONTACT_EMAIL"))
+    upload_dir: str = field(default_factory=lambda: _str("UPLOAD_DIR", "./uploads"))
+    retention_days: int = field(default_factory=lambda: int(_str("RETENTION_DAYS", "7")))
+    trusted_proxy_hops: int = field(default_factory=lambda: int(_str("TRUSTED_PROXY_HOPS", "1")))
+    # PDF parsing runs in a child process: its virtual-memory limit (Linux) and wall-clock timeout.
+    parse_memory_mb: int = field(default_factory=lambda: int(_str("PARSE_MEMORY_MB", PARSE_MEMORY_MB_DEFAULT)))
+    parse_timeout_s: float = field(default_factory=lambda: float(_str("PARSE_TIMEOUT_S", "60")))
+    # Per-run cost bounds: Claude spend one run may use for grading, links graded, links kept.
+    run_budget_usd: float = field(default_factory=lambda: float(_str("RUN_BUDGET_USD", "2.00")))
+    max_graded_links: int = field(default_factory=lambda: int(_str("MAX_GRADED_LINKS", "200")))
+    max_links: int = field(default_factory=lambda: int(_str("MAX_LINKS", "400")))
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

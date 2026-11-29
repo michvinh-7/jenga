@@ -1,0 +1,4 @@
+{"raw": "Wakefield AJ et al. Ileal-lymphoid-nodular hyperplasia, non-specific colitis, and pervasive developmental disorder in children. Lancet 1998;351:637-641.", "doi": "10.1016/S0140-6736(97)11096-0", "label": "retracted", "year": 1998, "venue": "The Lancet"}
+{"raw": "EXAMPLE ONLY: Placeholder Author A. A real, unretracted paper you checked yourself. Journal Name 2015;10:1-10.", "doi": "10.1000/example.ok", "label": "ok", "year": 2015, "venue": "Journal Name"}
+{"raw": "EXAMPLE ONLY: Placeholder Author B. A plausible-looking invented title that does not exist. Journal Name 2018;12:100-110.", "doi": "10.1000/example.fabricated", "label": "fabricated", "title": "A plausible-looking invented title that does not exist", "year": 2018, "venue": "Journal Name"}
+{"raw": "EXAMPLE ONLY: Placeholder Author C. A fabricated reference with no DOI at all. Journal Name 2019.", "doi": null, "label": "fabricated", "kind": "journal_article"}

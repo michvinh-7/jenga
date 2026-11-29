@@ -5,3 +5,10 @@ core-ts/node_modules/
 node_modules/
 web/.next/
 *.tsbuildinfo
+pipeline/*.db
+pipeline/uploads/
+.env
+
+# eval harness cache and results
+eval/.cache.db
+eval/.cache.db-*

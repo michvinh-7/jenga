@@ -8,7 +8,7 @@ See `.env.example`.
 
 | Variable | Scope | Purpose |
 | --- | --- | --- |
-| `NEXT_PUBLIC_API_URL` | public, optional | Pipeline API URL. Unset = demo-only mode: uploads are hidden and the page says "Uploads open when the pipeline is live". |
+| `NEXT_PUBLIC_API_URL` | public, optional | Pipeline API URL. Read at build time, so changing it needs a redeploy. Unset = demo-only mode: uploads are hidden and the page says "Uploads open when the pipeline is live". |
 | `ANTHROPIC_API_KEY` | server-only | Used by `/api/adjust`. Never prefix with `NEXT_PUBLIC_`. Without it, "Ask Claude" returns "Adjust is not configured". |
 | `ADJUST_DAILY_LIMIT` | server-only, optional | Global cap on `/api/adjust` calls per UTC day, per server instance. Default 200. |
 
