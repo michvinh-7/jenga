@@ -14,7 +14,7 @@ contract
 .venv
 venv
 **/.venv
-**/*.db
+**/*.db*
 **/*.db-journal
 **/*.sqlite*
 **/.env*

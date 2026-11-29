@@ -127,7 +127,9 @@ Options: `--model` (default is `GRADE_MODEL_DEMO`, the model the demo uses), `--
 folder, good for a smoke test), `--cache PATH`. `--out` may not be one of the inputs or end in `.jsonl` or `.pdf`.
 Repeating the same edge (same DOI and claim) or citation is an error that names the line. Lookups and grades are cached in `eval/.cache.db`, so
 rerunning after fixing a label costs nothing. Registry results expire after 24 hours; grades do not. Failed grades
-and incomplete retraction checks are never cached, so a rerun retries exactly those. Delete the file for a fresh
+and incomplete retraction checks are never cached, so a rerun retries exactly those. Cached grades are keyed by a
+fingerprint of the grading prompt, its tool and the quote-verification rules, so after tuning the prompt a rerun
+regrades every edge with the new prompt (lookups stay cached). Delete the file for a fresh
 run. Exit codes: 0 ok, 2 bad input or setup (a malformed line is reported as `file:line`), 1 an unexpected failure.
 
 ## 5. Read results.md

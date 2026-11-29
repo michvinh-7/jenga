@@ -9,6 +9,10 @@ services:
     numInstances: 1
     # The free plan spins down when idle, which kills in-flight runs and cold-starts the next
     # request. Which plan to pay for is the owner's cost decision.
+    # Memory: starter is 512 MB. The server uses ~60-110 MB; PDFs are parsed one at a time in a
+    # child process limited to PARSE_MEMORY_MB of virtual memory (a hostile PDF hits that limit
+    # and fails alone), but the 3 concurrent runs share what is left, so there is little headroom.
+    # A larger plan is the owner's call.
     plan: starter
     envVars:
       # Secrets and per-deployment values: set in the Render dashboard.
@@ -28,6 +32,16 @@ services:
         value: claude-opus-5-5
       - key: DAILY_SPEND_CAP_USD
         value: "10"
+      - key: RUN_BUDGET_USD
+        value: "2.00"
+      - key: MAX_GRADED_LINKS
+        value: "200"
+      - key: MAX_LINKS
+        value: "400"
+      - key: PARSE_MEMORY_MB
+        value: "391"
+      - key: PARSE_TIMEOUT_S
+        value: "60"
       - key: RETENTION_DAYS
         value: "7"
       - key: TRUSTED_PROXY_HOPS

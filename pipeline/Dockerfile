@@ -14,8 +14,9 @@ WORKDIR /src
 COPY core ./core
 COPY pipeline ./pipeline
 # core first: pipeline does not depend on it in its metadata.
-# pydantic pinned to the version CI tests against (contract/graph.schema.json is generated with it).
-RUN pip install "pydantic==2.13.5" ./core ./pipeline
+# pydantic pinned to the version CI tests against (contract/graph.schema.json is generated with it);
+# every other runtime dependency is pinned by pipeline/constraints.txt (the tested versions).
+RUN pip install -c pipeline/constraints.txt "pydantic==2.13.5" ./core ./pipeline
 
 USER app
 WORKDIR /home/app
