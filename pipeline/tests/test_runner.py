@@ -181,6 +181,38 @@ async def test_pdf_source_runs():
     assert graph.paper["title"] == "Sparse Attention for Long Documents"
 
 
+async def test_server_path_never_parses_a_pdf_in_process(monkeypatch):
+    from jenga_pipeline import parse as parse_mod
+
+    def boom(_):
+        raise AssertionError("parse_pdf called in the server process")
+
+    monkeypatch.setattr(parse_mod, "parse_pdf", boom)
+    if hasattr(runner_mod, "parse_pdf"):
+        monkeypatch.setattr(runner_mod, "parse_pdf", boom)
+    rig = Rig(World(three_refs()))
+    await rig.run(build_pdf(), "pdf")
+    graph = last_graph(await rig.events())
+    assert graph.paper["title"] == "Sparse Attention for Long Documents"
+    assert graph.integrity["status"] == "clean"
+
+
+async def test_runner_passes_the_parse_limits(monkeypatch):
+    seen = {}
+
+    async def fake_safe(data, *, memory_mb=None, timeout_s=None):
+        seen.update(memory_mb=memory_mb, timeout_s=timeout_s)
+        from jenga_pipeline.parse import parse_pdf
+        return parse_pdf(data)
+
+    monkeypatch.setattr(runner_mod, "parse_pdf_safe", fake_safe)
+    rig = Rig(World(three_refs()))
+    rig.runner.settings = Settings(extract_model=MODEL, parse_memory_mb=777, parse_timeout_s=12.5)
+    await rig.run(build_pdf(), "pdf")
+    assert last_graph(await rig.events()).paper["title"] == "Sparse Attention for Long Documents"
+    assert seen == {"memory_mb": 777, "timeout_s": 12.5}
+
+
 async def test_extract_failure_twice_gives_extract_error():
     w = World(three_refs())
     w.claude_status = 500

@@ -7,6 +7,9 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 
 
+PARSE_MEMORY_MB_DEFAULT = "391"  # measured: idle worker ~90 MB virtual (Linux, PyMuPDF 2.2); 1.5x + 256 MB
+
+
 def _origins() -> list[str]:
     raw = os.environ.get("ALLOWED_ORIGINS")
     if not raw:
@@ -35,6 +38,9 @@ class Settings:
     upload_dir: str = field(default_factory=lambda: _str("UPLOAD_DIR", "./uploads"))
     retention_days: int = field(default_factory=lambda: int(_str("RETENTION_DAYS", "7")))
     trusted_proxy_hops: int = field(default_factory=lambda: int(_str("TRUSTED_PROXY_HOPS", "1")))
+    # PDF parsing runs in a child process: its virtual-memory limit (Linux) and wall-clock timeout.
+    parse_memory_mb: int = field(default_factory=lambda: int(_str("PARSE_MEMORY_MB", PARSE_MEMORY_MB_DEFAULT)))
+    parse_timeout_s: float = field(default_factory=lambda: float(_str("PARSE_TIMEOUT_S", "60")))
 
 
 @lru_cache

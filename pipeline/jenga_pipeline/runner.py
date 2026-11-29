@@ -17,7 +17,7 @@ from jenga_pipeline.extract import ExtractError, GraphParts, RefInput, extract_s
 from jenga_pipeline.grade import GradeResult, grade_edge, to_edge
 from jenga_pipeline.hidden import scan_hidden_text
 from jenga_pipeline.notices import NoticeResult, check_notices, citation_node
-from jenga_pipeline.parse import ParseError, ParsedDoc, parse_pdf, parse_text
+from jenga_pipeline.parse import ParseError, ParsedDoc, parse_pdf_safe, parse_text
 from jenga_pipeline.resolve import Resolved, resolve_reference
 from jenga_pipeline.store import Store
 
@@ -150,11 +150,12 @@ class Runner:
             self.store.set_status(paper_id, "running")
 
             begin("parse")
-            def parse_and_scan() -> tuple[ParsedDoc, dict]:
-                d = parse_pdf(source) if isinstance(source, bytes) else parse_text(source)
-                return d, scan_hidden_text(d)
-
-            doc, integrity = await asyncio.to_thread(parse_and_scan)
+            if isinstance(source, bytes):  # never parsed in this process: see parse_pdf_safe
+                doc = await parse_pdf_safe(source, memory_mb=self.settings.parse_memory_mb,
+                                           timeout_s=self.settings.parse_timeout_s)
+            else:
+                doc = parse_text(source)
+            integrity = await asyncio.to_thread(scan_hidden_text, doc)
             end("parse")
 
             begin("extract")

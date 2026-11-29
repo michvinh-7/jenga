@@ -1,10 +1,26 @@
-"""Stage 1: extract text and font/colour/position spans from a PDF or pasted text."""
+"""Stage 1: extract text and font/colour/position spans from a PDF or pasted text.
 
+The server never parses a PDF itself: `parse_pdf_safe` runs `parse_pdf` in a child process
+(`jenga_pipeline.parse_worker`) under a memory and CPU limit, because a tiny PDF can expand to
+gigabytes inside the extractor.
+"""
+
+import asyncio
+import json
+import sys
+import weakref
+from contextlib import suppress
 from dataclasses import dataclass, field
 
 import pymupdf
 
+from jenga_pipeline.config import get_settings
+
 MAX_CHARS = 200_000
+MAX_PAGES = 300
+MAX_OUTPUT_BYTES = 64 * 2**20  # the worker's JSON answer; a bigger one is treated as a failure
+TIMEOUT_ERROR = "This PDF took too long to read"
+WORKER_ERROR = "Couldn't read this PDF"
 MAX_SPANS = 400_000
 MAX_TITLE = 300
 TINY_PT = 2
@@ -15,7 +31,8 @@ MAX_PASTED_TITLE = 120
 # off-page text; the hidden-text scan needs to see it. In PyMuPDF 2.x the
 # mediabox-clip flag alone is not enough: an infinite clip rect is also needed.
 _NO_CLIP_RECT = pymupdf.INFINITE_RECT()
-_NO_CLIP = pymupdf.TEXTFLAGS_DICT & ~pymupdf.TEXT_MEDIABOX_CLIP
+# Images are not needed (image blocks carry no text lines) and decoding them costs memory.
+_NO_CLIP = pymupdf.TEXTFLAGS_DICT & ~pymupdf.TEXT_MEDIABOX_CLIP & ~pymupdf.TEXT_PRESERVE_IMAGES
 _NO_CLIP_TEXT = pymupdf.TEXTFLAGS_TEXT & ~pymupdf.TEXT_MEDIABOX_CLIP
 
 Rect = tuple[float, float, float, float]
@@ -90,13 +107,15 @@ def parse_pdf(data: bytes) -> ParsedDoc:
         spans: list[Span] = []
         total_chars = 0
         best_line: tuple[float, str] | None = None  # largest-font line on page 1
+        if doc.page_count > MAX_PAGES:
+            raise ParseError(f"This PDF has more than {MAX_PAGES} pages")
         for number, page in enumerate(doc, start=1):
             page_rect = tuple(page.rect)
             page_text = page.get_text("text", flags=_NO_CLIP_TEXT, clip=_NO_CLIP_RECT)
+            if len(page_text) > MAX_CHARS - total_chars:  # stop before extracting this page's spans
+                raise ParseError("Paper is too long")
             pages.append(page_text)
             total_chars += len(page_text)
-            if total_chars > MAX_CHARS:
-                raise ParseError("Paper is too long")
             for block in page.get_text("dict", flags=_NO_CLIP, clip=_NO_CLIP_RECT)["blocks"]:
                 for line in block.get("lines", ()):
                     title_text = ""  # visible spans only: hidden big text must not become the title
@@ -121,3 +140,132 @@ def parse_pdf(data: bytes) -> ParsedDoc:
     finally:
         doc.close()
     return _assemble(pages, spans, title)
+
+
+# ---- isolated parsing -------------------------------------------------------------------------
+
+def doc_to_json(doc: ParsedDoc) -> dict:
+    return {
+        "text": doc.text, "pages": doc.pages, "title": doc.title,
+        "spans": [[s.page, s.text, s.size, s.color, list(s.bbox), list(s.page_rect)] for s in doc.spans],
+    }
+
+
+def _rect(v: object) -> Rect:
+    if not (isinstance(v, list) and len(v) == 4 and all(isinstance(x, (int, float)) for x in v)):
+        raise ValueError("bad rect")
+    return tuple(v)  # type: ignore[return-value]
+
+
+def doc_from_json(obj: object) -> ParsedDoc:
+    """The worker's answer, shape-checked; ValueError if it is not one."""
+    if not isinstance(obj, dict):
+        raise ValueError("not an object")
+    text, pages, title, spans = obj.get("text"), obj.get("pages"), obj.get("title"), obj.get("spans")
+    if not (isinstance(text, str) and isinstance(pages, list) and all(isinstance(p, str) for p in pages)
+            and (title is None or isinstance(title, str)) and isinstance(spans, list)):
+        raise ValueError("bad document")
+    out: list[Span] = []
+    for s in spans:
+        if not (isinstance(s, list) and len(s) == 6 and isinstance(s[0], int) and isinstance(s[1], str)
+                and isinstance(s[2], (int, float)) and isinstance(s[3], int)):
+            raise ValueError("bad span")
+        out.append(Span(s[0], s[1], s[2], s[3], _rect(s[4]), _rect(s[5])))
+    return ParsedDoc(text=text, pages=pages, spans=out, title=title)
+
+
+def _worker_command(memory_mb: int, cpu_s: int) -> list[str]:
+    # Isolated mode (-I): no cwd or PYTHON* environment on the child's import path; never a shell.
+    return [sys.executable, "-I", "-m", "jenga_pipeline.parse_worker",
+            "--memory-mb", str(memory_mb), "--cpu-s", str(cpu_s)]
+
+
+# One parse at a time (extraction and grading of other runs still overlap). One semaphore per
+# event loop: an asyncio primitive is bound to the loop that first waits on it.
+_slots: "weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Semaphore]" = weakref.WeakKeyDictionary()
+
+
+def _parse_slot() -> asyncio.Semaphore:
+    loop = asyncio.get_running_loop()
+    sem = _slots.get(loop)
+    if sem is None:
+        sem = _slots[loop] = asyncio.Semaphore(1)
+    return sem
+
+
+async def _exchange(proc: asyncio.subprocess.Process, data: bytes) -> bytes | None:
+    """Feed the PDF, read the answer. None when the answer is too big or the worker failed."""
+    assert proc.stdin is not None and proc.stdout is not None
+    stdin, stdout = proc.stdin, proc.stdout
+
+    async def feed() -> None:
+        try:
+            stdin.write(data)
+            await stdin.drain()
+        except (BrokenPipeError, ConnectionResetError):
+            pass  # the worker died early; its exit status tells the story
+        finally:
+            with suppress(Exception):
+                stdin.close()
+
+    feeder = asyncio.ensure_future(feed())
+    try:
+        chunks: list[bytes] = []
+        size = 0
+        while chunk := await stdout.read(1 << 16):
+            size += len(chunk)
+            if size > MAX_OUTPUT_BYTES:
+                return None
+            chunks.append(chunk)
+        await feeder
+        await proc.wait()
+    finally:
+        if not feeder.done():
+            feeder.cancel()
+            with suppress(asyncio.CancelledError):
+                await feeder
+    return b"".join(chunks) if proc.returncode == 0 else None
+
+
+async def _reap(proc: asyncio.subprocess.Process) -> None:
+    if proc.returncode is None:
+        with suppress(ProcessLookupError):
+            proc.kill()
+    await proc.wait()
+
+
+async def parse_pdf_safe(data: bytes, *, memory_mb: int | None = None, timeout_s: float | None = None) -> ParsedDoc:
+    """`parse_pdf` in a child process with a memory limit (`PARSE_MEMORY_MB`, enforced on Linux), a
+    CPU limit and a wall-clock timeout (`PARSE_TIMEOUT_S`). The child is always killed and reaped:
+    on timeout, on cancellation and on any failure. Raises ParseError for every failure."""
+    if memory_mb is None or timeout_s is None:
+        settings = get_settings()
+        memory_mb = settings.parse_memory_mb if memory_mb is None else memory_mb
+        timeout_s = settings.parse_timeout_s if timeout_s is None else timeout_s
+    cmd = _worker_command(memory_mb, int(timeout_s) + 5)
+    async with _parse_slot():
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                *cmd, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.DEVNULL,
+            )
+        except OSError:
+            raise ParseError(WORKER_ERROR) from None
+        try:
+            out = await asyncio.wait_for(_exchange(proc, data), timeout_s)
+        except TimeoutError:
+            raise ParseError(TIMEOUT_ERROR) from None
+        finally:
+            await _reap(proc)
+    if out is None:
+        raise ParseError(WORKER_ERROR)
+    try:
+        obj = json.loads(out)
+    except ValueError:
+        raise ParseError(WORKER_ERROR) from None
+    if isinstance(obj, dict) and set(obj) == {"error"} and isinstance(obj["error"], str):
+        raise ParseError(obj["error"][:300] or WORKER_ERROR)
+    try:
+        return doc_from_json(obj)
+    except ValueError:
+        raise ParseError(WORKER_ERROR) from None

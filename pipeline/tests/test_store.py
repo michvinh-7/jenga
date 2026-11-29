@@ -121,7 +121,8 @@ def test_thread_safety(store):
 
 
 ENV_VARS = ["DATABASE_URL", "ANTHROPIC_API_KEY", "EXTRACT_MODEL", "GRADE_MODEL_PUBLIC", "GRADE_MODEL_DEMO",
-            "DAILY_SPEND_CAP_USD", "ALLOWED_ORIGINS", "CONTACT_EMAIL", "UPLOAD_DIR", "RETENTION_DAYS", "TRUSTED_PROXY_HOPS"]
+            "DAILY_SPEND_CAP_USD", "ALLOWED_ORIGINS", "CONTACT_EMAIL", "UPLOAD_DIR", "RETENTION_DAYS", "TRUSTED_PROXY_HOPS",
+            "PARSE_MEMORY_MB", "PARSE_TIMEOUT_S"]
 
 
 @pytest.fixture
@@ -147,6 +148,16 @@ def test_settings_defaults(clean_env):
     assert s.allowed_origins == ["http://a.com", "http://b.com"]
     assert s.daily_spend_cap_usd == 2.5 and isinstance(s.daily_spend_cap_usd, float)
     assert s.retention_days == 3 and isinstance(s.retention_days, int)
+
+
+def test_parse_limit_settings(clean_env):
+    s = Settings()
+    assert s.parse_memory_mb == 391 and s.parse_timeout_s == 60.0
+    clean_env.setenv("PARSE_MEMORY_MB", "512")
+    clean_env.setenv("PARSE_TIMEOUT_S", "30")
+    s = Settings()
+    assert s.parse_memory_mb == 512 and isinstance(s.parse_memory_mb, int)
+    assert s.parse_timeout_s == 30.0 and isinstance(s.parse_timeout_s, float)
 
 
 def test_get_settings_cached(clean_env):
