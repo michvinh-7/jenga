@@ -539,17 +539,40 @@ def _pdfs(directory: Path) -> list[Path] | None:
     return sorted(directory.glob("*.pdf")) if directory.is_dir() else None
 
 
+EVAL_HELP = """\
+Measure how accurate the checks are, using examples you labelled by hand.
+
+It runs the real lookup, retraction-check and grading code on your examples and
+writes a report of what it got right and wrong. Put your labelled files in eval/
+(templates: eval/*.example.jsonl; format: eval/README.md).
+"""
+
+EVAL_EXAMPLES = """\
+examples:
+  jenga eval --dry-run        see what would run and the most it could cost; spends nothing
+  jenga eval --limit 10       a cheap trial on the first 10 items per file
+  jenga eval                  the full run; writes eval/results.md
+  jenga eval --yes            allow a full run that could cost more than $2
+
+Start with --dry-run. The report shows each rate twice: as measured, and "strict",
+which counts errors and outages as misses so the numbers cannot flatter you.
+Exit codes: 0 ok, 1 unexpected failure, 2 bad usage, bad input, missing key or cost gate.
+"""
+
+
 def main(argv: list[str] | None = None, *, client: httpx.AsyncClient | None = None,
-         claude: ClaudeClient | None = None, store: Store | None = None) -> int:
-    ap = argparse.ArgumentParser(prog="jenga_pipeline.eval", description=__doc__.split("\n")[0])
-    ap.add_argument("--model")
-    ap.add_argument("--edges", type=Path, default=Path("eval/edges.jsonl"))
-    ap.add_argument("--citations", type=Path, default=Path("eval/citations.jsonl"))
-    ap.add_argument("--hidden", type=Path, default=Path("eval/hidden"))
-    ap.add_argument("--out", type=Path, default=Path("eval/results.md"))
-    ap.add_argument("--cache", type=Path, default=Path("eval/.cache.db"))
+         claude: ClaudeClient | None = None, store: Store | None = None,
+         prog: str = "jenga_pipeline.eval") -> int:
+    ap = argparse.ArgumentParser(prog=prog, description=EVAL_HELP, epilog=EVAL_EXAMPLES,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--model", help="Claude model used for grading (default: the public grading model)")
+    ap.add_argument("--edges", type=Path, default=Path("eval/edges.jsonl"), help="labelled claim-to-source examples (default: %(default)s)")
+    ap.add_argument("--citations", type=Path, default=Path("eval/citations.jsonl"), help="labelled reference examples (default: %(default)s)")
+    ap.add_argument("--hidden", type=Path, default=Path("eval/hidden"), help="folder of PDFs for the hidden-text check (default: %(default)s)")
+    ap.add_argument("--out", type=Path, default=Path("eval/results.md"), help="where to write the report (default: %(default)s)")
+    ap.add_argument("--cache", type=Path, default=Path("eval/.cache.db"), help="cache file, so reruns do not repeat paid work (default: %(default)s)")
     ap.add_argument("--limit", type=int, help="first N items per file or folder")
-    ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--dry-run", action="store_true", help="show the plan and the maximum cost, then stop; spends nothing")
     ap.add_argument("--yes", action="store_true", help="allow a real run whose upper-bound cost exceeds $2")
     try:
         args = ap.parse_args(argv)
