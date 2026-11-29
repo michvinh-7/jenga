@@ -85,9 +85,9 @@ export default function Tower({ state, selected, highlight = [], onSelect, onPul
         aria-label="Evidence tower"
       >
         <defs>
-          {/* Hatch lines are the grey of stateStyle's hatched states (unscored, unresolved, floating). */}
+          {/* Hatch stripes use the theme's stripe colour; the base grey comes from stateStyle. */}
           <pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-            <line x1="0" y1="0" x2="0" y2="8" stroke="#9aa0a6" strokeWidth="3" />
+            <line x1="0" y1="0" x2="0" y2="8" style={{ stroke: "var(--block-unscored-stripe)" }} strokeWidth="3" />
           </pattern>
         </defs>
         {layout.blocks.map((box) => {

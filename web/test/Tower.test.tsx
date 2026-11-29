@@ -9,7 +9,7 @@ import { stateStyle } from "../lib/style";
 import { initTower, useTower } from "../lib/towerState";
 import { big, demo } from "./fixtures";
 
-const SLATE = stateStyle("stable", "own_data").fill;
+const SLATE = stateStyle("stable", "own_data", "dark").fill;
 /** The block body's fill (the first rect inside the block that has a fill colour). */
 const fill = (id: string) =>
   Array.from(document.querySelectorAll(`[data-id="${id}"] rect`))
