@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import date, datetime, timezone
 
 import httpx
@@ -33,6 +36,28 @@ def _today() -> date:
     return datetime.now(timezone.utc).date()
 
 
+class _RunSpend:
+    __slots__ = ("usd",)
+
+    def __init__(self) -> None:
+        self.usd = 0.0
+
+
+# The spend of the run this task belongs to. A task copies the context it was created in, so
+# every stage task of one run shares the run's accumulator and concurrent runs never share one.
+_RUN_SPEND: ContextVar[_RunSpend | None] = ContextVar("jenga_run_spend", default=None)
+
+
+@contextmanager
+def run_scope() -> Iterator[None]:
+    """Start a per-run spend accumulator for the current task and the tasks it creates."""
+    token = _RUN_SPEND.set(_RunSpend())
+    try:
+        yield
+    finally:
+        _RUN_SPEND.reset(token)
+
+
 class SpendMeter:
     def __init__(self, store: Store, cap_usd: float):
         self.store = store
@@ -44,8 +69,16 @@ class SpendMeter:
             prices = max(PRICES.values(), key=lambda p: p[0] + p[1])
             log.warning("unknown model %r: pricing at the most expensive known model", model)
         cost = input_tokens / 1e6 * prices[0] + output_tokens / 1e6 * prices[1]
+        run = _RUN_SPEND.get()
+        if run is not None:
+            run.usd += cost
         self.store.add_spend(_today(), cost)
         return cost
+
+    def run_spent(self) -> float:
+        """USD recorded so far inside the current `run_scope` (0 outside one)."""
+        run = _RUN_SPEND.get()
+        return run.usd if run is not None else 0.0
 
     def remaining_today(self) -> float:
         return max(0.0, self.cap_usd - self.store.spend_on(_today()))

@@ -41,6 +41,10 @@ class Settings:
     # PDF parsing runs in a child process: its virtual-memory limit (Linux) and wall-clock timeout.
     parse_memory_mb: int = field(default_factory=lambda: int(_str("PARSE_MEMORY_MB", PARSE_MEMORY_MB_DEFAULT)))
     parse_timeout_s: float = field(default_factory=lambda: float(_str("PARSE_TIMEOUT_S", "60")))
+    # Per-run cost bounds: Claude spend one run may use for grading, links graded, links kept.
+    run_budget_usd: float = field(default_factory=lambda: float(_str("RUN_BUDGET_USD", "2.00")))
+    max_graded_links: int = field(default_factory=lambda: int(_str("MAX_GRADED_LINKS", "200")))
+    max_links: int = field(default_factory=lambda: int(_str("MAX_LINKS", "400")))
 
 
 @lru_cache

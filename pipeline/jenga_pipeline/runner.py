@@ -11,10 +11,12 @@ from jenga_core.constants import HEALTH
 from jenga_core.schema import Edge, Graph, Node, validate_graph
 from jenga_core.stability import compute_stability
 
-from jenga_pipeline.claude import ClaudeClient
+from jenga_pipeline.claude import ClaudeClient, run_scope
 from jenga_pipeline.config import Settings, get_settings
 from jenga_pipeline.extract import ExtractError, GraphParts, RefInput, extract_structure, to_graph_parts
-from jenga_pipeline.grade import GradeResult, grade_edge, to_edge
+from jenga_pipeline.grade import (
+    NOT_GRADED_DAILY, NOT_GRADED_LINKS, NOT_GRADED_RUN, GradeResult, grade_edge, to_edge,
+)
 from jenga_pipeline.hidden import scan_hidden_text
 from jenga_pipeline.notices import NoticeResult, check_notices, citation_node
 from jenga_pipeline.parse import ParseError, ParsedDoc, parse_pdf_safe, parse_text
@@ -131,6 +133,10 @@ class Runner:
         self.settings = settings or get_settings()
 
     async def run(self, paper_id: str, source: bytes | str, source_kind: str, grade_model: str) -> None:
+        with run_scope():  # this run's own spend, for RUN_BUDGET_USD; concurrent runs never share it
+            await self._run(paper_id, source, source_kind, grade_model)
+
+    async def _run(self, paper_id: str, source: bytes | str, source_kind: str, grade_model: str) -> None:
         def pub(event: dict) -> None:
             self.bus.publish(paper_id, event)
 
@@ -160,7 +166,7 @@ class Runner:
 
             begin("extract")
             structure = await extract_structure(self.claude, self.settings.extract_model, doc)
-            parts = to_graph_parts(structure)
+            parts = to_graph_parts(structure, max_links=self.settings.max_links)
             for n in (*parts.claims, *parts.conclusions):
                 pub(_node_event(n))
             for e in parts.claim_edges:
@@ -248,13 +254,33 @@ class Runner:
     async def _grade(self, parts: GraphParts, resolved: list[Resolved], model: str,
                      pub: Callable[[dict], None]) -> list[Edge]:
         text = {n.id: n.text or "" for n in parts.claims}
-        edges: list[Edge | None] = [None] * len(parts.cite_links)
+        links = list(parts.cite_links)
+        edges: list[Edge | None] = [None] * len(links)
+        # Cost bounds, all degrading to cant_verify (excluded from scoring, so nothing falls):
+        # at most MAX_GRADED_LINKS links are graded, central ones first, then context, in claim order;
+        # and before every Claude call the daily cap and this run's budget are checked.
+        order = sorted(range(len(links)), key=lambda j: (links[j][2] != "central", j))
+        graded = set(order[:max(0, self.settings.max_graded_links)])
+        meter = self.claude.meter
+        budget = self.settings.run_budget_usd
+        stopped: list[str] = []  # once a budget trips, every later edge is left ungraded too
+
+        def gate() -> str | None:
+            if not stopped:
+                if meter.cap_reached():
+                    stopped.append(NOT_GRADED_DAILY)
+                elif meter.run_spent() >= budget:
+                    stopped.append(NOT_GRADED_RUN)
+            return stopped[0] if stopped else None
 
         async def work(j: int, link: object) -> None:
             ref_index, claim_id, role = link  # type: ignore[misc]
             r = resolved[ref_index]
             try:
-                g = await grade_edge(self.claude, self.store, model, text[claim_id], r)
+                if j in graded:
+                    g = await grade_edge(self.claude, self.store, model, text[claim_id], r, gate=gate)
+                else:
+                    g = GradeResult("cant_verify", None, None, NOT_GRADED_LINKS)
             except Exception as e:  # noqa: BLE001 - one bad edge must not stop the run
                 log.warning("grade failed for %s->%s: %s", r.ref_id, claim_id, type(e).__name__)
                 g = GradeResult("cant_verify", None, None, "Could not be checked")

@@ -304,3 +304,33 @@ def test_list_caps_count_dropped():
     s = validate(a)
     assert (len(s.references), len(s.claims), len(s.conclusions)) == (500, 1000, 200)
     assert s.dropped == 20 + 10 + 10
+
+
+def test_link_caps_per_claim_and_conclusion():
+    from jenga_pipeline.extract import MAX_CITES_PER_CLAIM, MAX_RESTS_ON
+    assert (MAX_CITES_PER_CLAIM, MAX_RESTS_ON) == (8, 20)
+    refs = [{"key": f"R{i}", "raw": f"ref {i}", "kind": "other"} for i in range(12)]
+    claims = [{"key": f"C{i}", "text": f"claim {i}", "kind": "cited",
+               "cites": [{"ref": f"R{k}", "role": "context"} for k in range(12)]} for i in range(25)]
+    concl = [{"key": "K1", "text": "k", "rests_on": [{"claim": f"C{i}", "role": "central"} for i in range(25)]}]
+    s = validate(answer(references=refs, claims=claims, conclusions=concl))
+    assert all(len(c.cites) == 8 for c in s.claims)
+    assert [k for k, _ in s.claims[0].cites] == [f"R{k}" for k in range(8)]  # the first ones are kept
+    assert len(s.conclusions[0].rests_on) == 20
+    assert s.dropped == 25 * 4 + 5
+    parts = to_graph_parts(s)
+    assert len(parts.cite_links) == 25 * 8 and len(parts.claim_edges) == 20
+
+
+def test_total_cite_links_capped_in_claim_order():
+    from jenga_pipeline.extract import MAX_LINKS
+    assert MAX_LINKS == 400
+    refs = [{"key": f"R{i}", "raw": f"ref {i}", "kind": "other"} for i in range(8)]
+    claims = [{"key": f"C{i}", "text": f"claim {i}", "kind": "cited",
+               "cites": [{"ref": f"R{k}", "role": "central"} for k in range(8)]} for i in range(60)]
+    s = validate(answer(references=refs, claims=claims, conclusions=[]))
+    parts = to_graph_parts(s)
+    assert len(parts.cite_links) == 400 and parts.dropped == s.dropped + 60 * 8 - 400
+    assert parts.cite_links[-1][1] == "clm_50"  # claims 1..50 kept whole, later ones dropped
+    small = to_graph_parts(s, max_links=5)
+    assert len(small.cite_links) == 5 and small.dropped == s.dropped + 60 * 8 - 5

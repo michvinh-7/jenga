@@ -17,6 +17,8 @@ log = logging.getLogger(__name__)
 MAX_REFERENCES = 60
 READ_ERROR = "Couldn't read this paper's structure"
 MAX_REF_ITEMS, MAX_CLAIM_ITEMS, MAX_CONCLUSION_ITEMS = 500, 1000, 200
+MAX_CITES_PER_CLAIM, MAX_RESTS_ON = 8, 20  # links kept per claim / per conclusion
+MAX_LINKS = 400  # citation->claim links kept per paper (MAX_LINKS setting); each may cost a grade call
 MAX_TEXT, MAX_RAW, MAX_TITLE, MAX_VENUE = 2000, 1000, 500, 300
 REF_KINDS = ("journal_article", "book", "report", "web", "other")
 CLAIM_KINDS = ("cited", "own_data")
@@ -216,14 +218,15 @@ def _int(v: object, minimum: int | None = None) -> int | None:
     return None
 
 
-def _links(raw: object, target: str, dropped: list[int]) -> list[tuple[str, str]]:
+def _links(raw: object, target: str, dropped: list[int], cap: int) -> list[tuple[str, str]]:
     if raw is None:
         return []
     if not isinstance(raw, list):
         dropped[0] += 1
         return []
+    dropped[0] += max(0, len(raw) - cap)
     out = []
-    for item in raw:
+    for item in raw[:cap]:
         key = _str(item.get(target)) if isinstance(item, dict) else None
         role = item.get("role") if isinstance(item, dict) else None
         if key is None or role not in ROLES:
@@ -272,7 +275,7 @@ def validate(answer: object) -> Structure | None:
         seen.add(key)
         s.claims.append(Claim(
             key=key, text=text, kind=item["kind"], page=_int(item.get("page"), 1),
-            cites=_links(item.get("cites"), "ref", d),
+            cites=_links(item.get("cites"), "ref", d, MAX_CITES_PER_CLAIM),
         ))
 
     seen = set()
@@ -284,7 +287,7 @@ def validate(answer: object) -> Structure | None:
             continue
         seen.add(key)
         s.conclusions.append(Conclusion(
-            key=key, text=text, rests_on=_links(item.get("rests_on"), "claim", d),
+            key=key, text=text, rests_on=_links(item.get("rests_on"), "claim", d, MAX_RESTS_ON),
         ))
 
     s.dropped = d[0]
@@ -319,7 +322,8 @@ def _merge(links: dict[str, str], key: str, role: str) -> None:
         links[key] = role
 
 
-def to_graph_parts(s: Structure) -> GraphParts:
+def to_graph_parts(s: Structure, max_links: int = MAX_LINKS) -> GraphParts:
+    """`max_links` caps the citation->claim links kept, in claim order (excess dropped and counted)."""
     dropped = s.dropped
     refs = [
         RefInput(id=f"cit_{i}", raw=r.raw, doi=r.doi, pmid=r.pmid, title=r.title,
@@ -343,7 +347,11 @@ def to_graph_parts(s: Structure) -> GraphParts:
                 dropped += 1
                 continue
             _merge(links, ref, role)
-        cite_links.extend((ref_index[k], cid, role) for k, role in links.items())
+        for k, role in links.items():
+            if len(cite_links) >= max_links:
+                dropped += 1
+                continue
+            cite_links.append((ref_index[k], cid, role))
 
     conclusions: list[Node] = []
     edges: list[Edge] = []

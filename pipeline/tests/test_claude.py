@@ -1,3 +1,4 @@
+import asyncio
 import json
 from datetime import datetime, timezone
 
@@ -274,3 +275,41 @@ async def test_malformed_iterations_do_not_raise(store):
 async def test_non_numeric_top_level_usage_does_not_raise(store):
     cc, _ = make(store, lambda r: ok(usage=("x", None)))
     assert await cc.call_tool("claude-sonnet-5-5", "s", "u", TOOL, 10) == {"x": 1}
+
+
+# ---- per-run spend (final review C2) ----------------------------------------------------------
+
+def test_run_spent_is_zero_outside_a_run(store):
+    m = SpendMeter(store, 100.0)
+    m.record("claude-sonnet-5-5", 1_000_000, 0)
+    assert m.run_spent() == 0.0
+    assert store.spend_on(today()) == pytest.approx(2.0)  # the daily total still counts it
+
+
+async def test_run_scope_sums_this_runs_calls_including_child_tasks(store):
+    from jenga_pipeline.claude import run_scope
+    m = SpendMeter(store, 100.0)
+    with run_scope():
+        m.record("claude-sonnet-5-5", 1_000_000, 0)
+        async with asyncio.TaskGroup() as tg:  # children inherit the run's scope
+            for _ in range(3):
+                tg.create_task(asyncio.to_thread(m.record, "claude-sonnet-5-5", 500_000, 0))
+        assert m.run_spent() == pytest.approx(2.0 + 3 * 1.0)
+    assert m.run_spent() == 0.0
+
+
+async def test_concurrent_run_scopes_are_separate(store):
+    from jenga_pipeline.claude import run_scope
+    m = SpendMeter(store, 100.0)
+    seen = {}
+
+    async def run(name: str, calls: int):
+        with run_scope():
+            for _ in range(calls):
+                m.record("claude-sonnet-5-5", 1_000_000, 0)
+                await asyncio.sleep(0)  # interleave with the other run
+            seen[name] = m.run_spent()
+
+    await asyncio.gather(run("a", 5), run("b", 1))
+    assert seen == {"a": pytest.approx(10.0), "b": pytest.approx(2.0)}
+    assert store.spend_on(today()) == pytest.approx(12.0)

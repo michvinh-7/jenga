@@ -12,6 +12,7 @@ import json
 import logging
 import re
 import unicodedata
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Literal
 
@@ -32,6 +33,11 @@ MIN_FRAGMENT = 15
 MIN_TOTAL = 25
 
 VERDICTS = ("supported", "partly", "contradicted", "cant_verify")
+
+# Reasons for edges deliberately left ungraded by the cost bounds (cant_verify, never cached).
+NOT_GRADED_LINKS = "Not graded: too many links in this paper"
+NOT_GRADED_DAILY = "Not graded: daily budget reached"
+NOT_GRADED_RUN = "Not graded: this paper reached its checking budget"
 
 SYSTEM = """You check whether a cited source supports a claim made in a paper.
 
@@ -166,7 +172,10 @@ def _from_dict(d: object) -> GradeResult | None:
 
 async def grade_edge(
     claude: ClaudeClient, store: Store, model: str, claim_text: str, resolved: Resolved,
+    *, gate: Callable[[], str | None] | None = None,
 ) -> GradeResult:
+    """`gate` is asked right before the Claude call (after the cache); a reason it returns means
+    "do not call": the edge becomes cant_verify with that reason, not cached, not `unavailable`."""
     abstract = (resolved.abstract or "").strip()
     if not abstract:
         return GradeResult("cant_verify", None, None, "No abstract or open text available")
@@ -182,6 +191,11 @@ async def grade_edge(
         hit = None
     if hit is not None:
         return hit
+
+    if gate is not None:
+        skip = gate()
+        if skip:
+            return GradeResult("cant_verify", None, None, skip)
 
     abstract = _clean(abstract)[:MAX_ABSTRACT]
     user = (

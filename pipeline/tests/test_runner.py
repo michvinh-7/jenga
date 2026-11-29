@@ -255,10 +255,10 @@ async def test_per_item_exception_in_resolve_and_grade_is_isolated(monkeypatch):
             raise RuntimeError("secret-key-xyz")
         return await real_resolve(client, store, r)
 
-    async def boom_grade(claude, store, model, text, resolved):
+    async def boom_grade(claude, store, model, text, resolved, **kw):
         if resolved.ref_id == "cit_3":
             raise RuntimeError("secret-key-xyz")
-        return await real_grade(claude, store, model, text, resolved)
+        return await real_grade(claude, store, model, text, resolved, **kw)
 
     real_resolve, real_grade = runner_mod.resolve_reference, runner_mod.grade_edge
     monkeypatch.setattr(runner_mod, "resolve_reference", boom_resolve)
@@ -603,3 +603,139 @@ async def test_bus_close_cancels_pending_timer():
     first = bus._timers["p"]
     bus.close("p")
     assert first.cancelled() and "p" not in bus._timers
+
+
+# ---- per-run cost bounds (final review C2) ------------------------------------------------------
+
+NOT_GRADED_LINKS = "Not graded: too many links in this paper"
+NOT_GRADED_DAILY = "Not graded: daily budget reached"
+NOT_GRADED_RUN = "Not graded: this paper reached its checking budget"
+
+
+def many_links(n_claims: int, per_claim: int, n_refs: int = 60) -> dict:
+    """Claim i cites `per_claim` references: the first centrally, the rest as context."""
+    refs = [ref(f"R{i}", f"10.1001/r{i}") for i in range(n_refs)]
+    claims = [claim(f"C{c}", f"Claim number {c} about sleep.",
+                    [(f"R{(c * per_claim + k) % n_refs}", "central" if k == 0 else "context")
+                     for k in range(per_claim)])
+              for c in range(n_claims)]
+    return structure(refs, claims, [conclusion("K1", "It all matters.",
+                                               [(f"C{c}", "central") for c in range(min(n_claims, 20))])])
+
+
+def cite_edges(graph: Graph) -> list[Edge]:
+    return [e for e in graph.edges if e.verdict is not None]
+
+
+def reasons(graph: Graph) -> list[str | None]:
+    return [(e.evidence or {}).get("reason") for e in cite_edges(graph)]
+
+
+@pytest.fixture
+def one_at_a_time(monkeypatch):
+    monkeypatch.setattr(runner_mod, "GRADE_CONCURRENCY", 1)
+
+
+def priced(monkeypatch, usd_per_call: float):
+    """Every fake Claude call (10 input tokens) costs `usd_per_call`."""
+    from jenga_pipeline import claude as claude_mod
+    monkeypatch.setitem(claude_mod.PRICES, MODEL, (usd_per_call * 1e6 / 10, 0.0))
+
+
+async def test_graded_links_are_capped_central_first():
+    w = World(many_links(50, 6))
+    rig = Rig(w)
+    assert rig.runner.settings.max_graded_links == 200
+    await rig.run()
+    graph = last_graph(await rig.events())
+    validate_graph(graph)
+    edges = cite_edges(graph)
+    assert len(edges) == 300
+    assert w.calls.count("grade") == 200  # exactly the cap, no call for the rest
+    skipped = [e for e in edges if (e.evidence or {}).get("reason") == NOT_GRADED_LINKS]
+    assert len(skipped) == 100 and all(e.verdict == "cant_verify" for e in skipped)
+    assert all(e.role == "context" for e in skipped)  # every central link was graded
+    # context links are taken in claim order: the skipped ones belong to the last claims
+    assert {e.to for e in skipped} == {f"clm_{i}" for i in range(31, 51)}
+
+
+async def test_daily_cap_reached_mid_run_stops_grading(one_at_a_time):
+    w = World(many_links(5, 2))
+    rig = Rig(w)
+    rig.runner.claude.meter.cap_reached = lambda: w.calls.count("grade") >= 2
+    await rig.run()
+    graph = last_graph(await rig.events())
+    assert w.calls.count("grade") == 2
+    assert reasons(graph).count(NOT_GRADED_DAILY) == 8
+    assert all(e.verdict == "cant_verify" for e in cite_edges(graph)
+               if (e.evidence or {}).get("reason") == NOT_GRADED_DAILY)
+
+
+async def test_run_budget_stops_grading(monkeypatch, one_at_a_time):
+    priced(monkeypatch, 0.1)
+    w = World(many_links(5, 2))
+    rig = Rig(w)
+    rig.runner.settings = Settings(extract_model=MODEL, run_budget_usd=0.35)
+    await rig.run()
+    graph = last_graph(await rig.events())
+    # extraction ($0.10) always runs; then grade calls while this run has spent < $0.35
+    assert w.calls.count("extract") == 1 and w.calls.count("grade") == 3
+    assert reasons(graph).count(NOT_GRADED_RUN) == 7
+    assert rig.runner.claude.meter.run_spent() == 0.0  # the scope ends with the run
+
+
+async def test_concurrent_runs_have_separate_budgets(monkeypatch, one_at_a_time):
+    priced(monkeypatch, 0.1)
+    big, small = World(many_links(5, 2)), World(many_links(2, 1))
+    big.delay = small.delay = 0.005  # interleave the two runs
+    a, b = Rig(big), Rig(small)
+    b.runner.claude.meter = a.runner.claude.meter  # one meter, as in the server
+    for rig in (a, b):
+        rig.runner.settings = Settings(extract_model=MODEL, run_budget_usd=0.35)
+    await asyncio.gather(a.run(), b.run())
+    ga, gb = last_graph(await a.events()), last_graph(await b.events())
+    assert big.calls.count("grade") == 3 and reasons(ga).count(NOT_GRADED_RUN) == 7
+    assert small.calls.count("grade") == 2 and NOT_GRADED_RUN not in reasons(gb)
+
+
+async def test_not_graded_edges_never_make_anything_fall():
+    rig = Rig(World(three_refs()))
+    rig.runner.settings = Settings(extract_model=MODEL, max_graded_links=1)
+    await rig.run()
+    graph = last_graph(await rig.events())
+    validate_graph(graph)
+    assert reasons(graph).count(NOT_GRADED_LINKS) == 2
+    assert all(state_for(s) != "fallen" for s in graph.stability.values() if s is not None)
+    assert state_for(graph.stability["clm_1"]) == "stable"  # the graded one still scores
+
+
+async def test_not_graded_results_are_not_cached(monkeypatch, one_at_a_time):
+    w = World(many_links(5, 2))
+    rig = Rig(w)
+    rig.runner.claude.meter.cap_reached = lambda: True
+    await rig.run()
+    assert w.calls.count("grade") == 0
+    with rig.store._connect() as c:
+        from sqlalchemy import text
+        assert c.execute(text("SELECT count(*) FROM cache WHERE kind = 'grade'")).scalar_one() == 0
+
+
+async def test_cost_settings_from_env(monkeypatch):
+    monkeypatch.setenv("RUN_BUDGET_USD", "1.5")
+    monkeypatch.setenv("MAX_GRADED_LINKS", "50")
+    monkeypatch.setenv("MAX_LINKS", "120")
+    s = Settings()
+    assert (s.run_budget_usd, s.max_graded_links, s.max_links) == (1.5, 50, 120)
+    for k in ("RUN_BUDGET_USD", "MAX_GRADED_LINKS", "MAX_LINKS"):
+        monkeypatch.delenv(k)
+    s = Settings()
+    assert (s.run_budget_usd, s.max_graded_links, s.max_links) == (2.0, 200, 400)
+
+
+async def test_runner_applies_max_links():
+    w = World(many_links(10, 3))
+    rig = Rig(w)
+    rig.runner.settings = Settings(extract_model=MODEL, max_links=7)
+    await rig.run()
+    graph = last_graph(await rig.events())
+    assert len(cite_edges(graph)) == 7 and w.calls.count("grade") == 7
