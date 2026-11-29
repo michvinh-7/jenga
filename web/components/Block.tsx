@@ -10,6 +10,7 @@ import { motionFor } from "../lib/motion";
 
 const CHAR_W = 7; // approximate glyph width at 12px
 const PAD = 8;
+const GLYPH_RESERVE = 16; // room kept free at the right edge for the status glyph
 
 function truncate(text: string, w: number): string {
   const max = Math.max(1, Math.floor((w - 2 * PAD) / CHAR_W));
@@ -117,7 +118,7 @@ export default function Block({
         <rect x={x - 1} y={y - 1} width={w + 2} height={h + 2} rx={5} fill="none" stroke="#111" strokeWidth={3} />
       )}
       <text x={x + PAD} y={y + (ownData ? 19 : 27)} fontSize={12} fill={textFill}>
-        {truncate(full, w)}
+        {truncate(full, glyph ? w - GLYPH_RESERVE : w)}
       </text>
       {glyph && (
         <text x={x + w - PAD} y={y + (ownData ? 19 : 27)} fontSize={14} fontWeight={700} textAnchor="end" fill={textFill} aria-hidden="true">
