@@ -184,11 +184,11 @@ describe("Tower", () => {
 });
 
 describe("Home", () => {
-  test("home page shows the demo badge", async () => {
+  test("home page names the sample paper", async () => {
     render(await Home());
-    expect(screen.getByText("Demo paper")).toBeTruthy();
+    // The "Demo paper" badge was replaced by the sample tab and the source caption on purpose.
     expect(screen.getByText("Sample tower (demo)")).toBeTruthy();
-    // 6 blocks + the "Ask Claude" and "Undo last change" buttons
-    expect(screen.getAllByRole("button")).toHaveLength(8);
+    // 6 blocks + the theme toggle + the "Ask Claude" and "Undo last change" buttons
+    expect(screen.getAllByRole("button")).toHaveLength(9);
   });
 });

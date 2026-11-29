@@ -7,6 +7,12 @@ import { displayName } from "../lib/names";
 import type { TowerState } from "../lib/towerState";
 import Block from "./Block";
 
+const ROW_LABELS: [string, string][] = [
+  ["conclusion", "conclusions"],
+  ["claim", "claims"],
+  ["citation", "sources"],
+];
+
 export interface TowerProps {
   state: TowerState;
   selected: string | null;
@@ -66,6 +72,16 @@ export default function Tower({ state, selected, highlight = [], onSelect, onPul
   const slabH = layout.slab.h;
   const height = layout.height;
   const overflow = layout.overflow;
+  // Row labels: the top of each layer's first row, in drawing units (scaled with the SVG as percentages).
+  const rowLabels = useMemo(() => {
+    const rows: { layer: string; text: string; y: number; h: number }[] = [];
+    for (const [layer, text] of ROW_LABELS) {
+      const boxes = layout.blocks.filter((b) => b.layer === layer);
+      if (boxes.length === 0) continue;
+      rows.push({ layer, text, y: Math.min(...boxes.map((b) => b.y)), h: boxes[0].h });
+    }
+    return rows;
+  }, [layout]);
   const toggleList = () => setListOpen((o) => !o);
   const crack = `M${layout.width * 0.3} ${slabY} l12 ${slabH * 0.4} l-9 ${slabH * 0.25} l14 ${slabH * 0.35} M${layout.width * 0.7} ${slabY} l-10 ${slabH * 0.5} l11 ${slabH * 0.5}`;
 
@@ -77,10 +93,21 @@ export default function Tower({ state, selected, highlight = [], onSelect, onPul
           {hidden > 0 ? ` (${hidden} found)` : ""}
         </p>
       )}
+      <div className="tower-frame" style={{ maxWidth: layout.width }}>
+      {rowLabels.map((r) => (
+        <span
+          key={r.layer}
+          aria-hidden="true"
+          className="tower-row-label"
+          style={{ top: `${(r.y / height) * 100}%`, height: `${(r.h / height) * 100}%` }}
+        >
+          {r.text}
+        </span>
+      ))}
       <svg
-        width={layout.width}
-        height={height}
+        width="100%"
         viewBox={`0 0 ${layout.width} ${height}`}
+        style={{ aspectRatio: `${layout.width} / ${height}` }}
         role="group"
         aria-label="Evidence tower"
       >
@@ -127,17 +154,18 @@ export default function Tower({ state, selected, highlight = [], onSelect, onPul
               }
             }}
           >
-            <rect x={overflow.x} y={overflow.y} width={overflow.w} height={overflow.h} rx={4} fill="#f1f3f4" stroke="#8a8f96" />
-            <text x={overflow.x + overflow.w / 2} y={overflow.y + 27} fontSize={13} fill="#3c4043" textAnchor="middle">
+            <rect x={overflow.x} y={overflow.y} width={overflow.w} height={overflow.h} rx={4} style={{ fill: "var(--panel)", stroke: "var(--muted)" }} />
+            <text x={overflow.x + overflow.w / 2} y={overflow.y + 27} fontSize={13} style={{ fill: "var(--text)" }} textAnchor="middle">
               {`+${overflow.count} more`}
             </text>
           </g>
         )}
         <g data-testid="slab" data-cracked={cracked ? "true" : "false"}>
-          <rect x={0} y={slabY} width={layout.width} height={slabH} rx={3} fill="#c9ccd1" stroke="#8a8f96" />
-          {cracked && <path d={crack} fill="none" stroke="#3c4043" strokeWidth={2} strokeLinejoin="bevel" />}
+          <rect x={0} y={slabY} width={layout.width} height={slabH} rx={3} style={{ fill: "var(--line)", stroke: "var(--muted)" }} />
+          {cracked && <path d={crack} fill="none" style={{ stroke: "var(--text)" }} strokeWidth={2} strokeLinejoin="bevel" />}
         </g>
       </svg>
+      </div>
       {overflow && listOpen && (
         <ul id={listId} className="overflow-list" aria-label="Hidden citations">
           {overflow.ids.map((id) => (

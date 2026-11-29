@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { applyOverrides, type Graph } from "@jenga/core";
 import { useTower } from "../lib/towerState";
 import { useLiveStream, usePersist, type Live } from "../lib/useLivePaper";
@@ -8,9 +8,22 @@ import AdjustPanel from "./AdjustPanel";
 import BlockCard from "./BlockCard";
 import OverrideLog from "./OverrideLog";
 import ProgressStrip from "./ProgressStrip";
+import Stage from "./Stage";
 import Tower from "./Tower";
 
-export default function PaperView({ graph, live }: { graph: Graph; live?: Live }) {
+export default function PaperView({
+  graph,
+  live,
+  tabs,
+  caption,
+}: {
+  graph: Graph;
+  live?: Live;
+  /** Rendered above the stage, left of the tally caption. */
+  tabs?: ReactNode;
+  /** Source line under the stage. */
+  caption?: ReactNode;
+}) {
   const { persist, saveError } = usePersist(live);
   const tower = useTower(graph, persist);
   const progress = useLiveStream(live, tower.dispatch);
@@ -34,13 +47,27 @@ export default function PaperView({ graph, live }: { graph: Graph; live?: Live }
         </p>
       )}
       <div className="paper-main">
-        <Tower
+        <Stage
           state={tower}
-          selected={selected}
-          highlight={highlight}
-          onSelect={setSelected}
-          onPull={(id) => tower.dispatch({ type: "pull", id })}
-        />
+          tabs={tabs}
+          caption={caption}
+          adjust={
+            <AdjustPanel
+              state={tower}
+              paperId={live?.paperId ?? String(tower.graph.paper.id)}
+              onAccept={(ops) => tower.dispatch({ type: "apply", ops })}
+              onPreview={(changed) => setHighlight(changed ?? [])}
+            />
+          }
+        >
+          <Tower
+            state={tower}
+            selected={selected}
+            highlight={highlight}
+            onSelect={setSelected}
+            onPull={(id) => tower.dispatch({ type: "pull", id })}
+          />
+        </Stage>
         {cardOpen && (
           <BlockCard
             state={tower}
@@ -53,12 +80,6 @@ export default function PaperView({ graph, live }: { graph: Graph; live?: Live }
           />
         )}
       </div>
-      <AdjustPanel
-        state={tower}
-        paperId={live?.paperId ?? String(tower.graph.paper.id)}
-        onAccept={(ops) => tower.dispatch({ type: "apply", ops })}
-        onPreview={(changed) => setHighlight(changed ?? [])}
-      />
       <section aria-labelledby={logHeading}>
         <h2 id={logHeading}>Override log</h2>
         <OverrideLog overrides={overrides} />

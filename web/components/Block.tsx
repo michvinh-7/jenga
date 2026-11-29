@@ -115,7 +115,7 @@ export default function Block({
         <rect x={x + 1} y={y + 1} width={w - 2} height={h - 2} rx={3} fill="none" stroke={textFill} strokeWidth={2} />
       )}
       {selected && (
-        <rect x={x - 1} y={y - 1} width={w + 2} height={h + 2} rx={5} fill="none" stroke="#111" strokeWidth={3} />
+        <rect x={x - 1} y={y - 1} width={w + 2} height={h + 2} rx={5} fill="none" style={{ stroke: "var(--text)" }} strokeWidth={3} />
       )}
       <text x={x + PAD} y={y + (ownData ? 19 : 27)} fontSize={12} fill={textFill}>
         {truncate(full, glyph ? w - GLYPH_RESERVE : w)}
