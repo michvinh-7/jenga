@@ -18,7 +18,7 @@ from urllib.parse import quote, unquote
 
 import httpx
 
-from topple_pipeline.config import get_settings
+from topple_pipeline.config import contact_email
 from topple_pipeline.extract import RefInput
 from topple_pipeline.http import UpstreamError, get_json, polite_params
 from topple_pipeline.store import Store
@@ -245,7 +245,7 @@ async def _by_doi(client: httpx.AsyncClient, ref: RefInput, doi: str) -> tuple[R
 
 async def _by_pmid(client: httpx.AsyncClient, ref: RefInput, pmid: str) -> tuple[Resolved, bool]:
     params = {"ids": pmid, "format": "json", "tool": "topple"}
-    email = get_settings().contact_email
+    email = contact_email()
     if email:
         params["email"] = email
     try:

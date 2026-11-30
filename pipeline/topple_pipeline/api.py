@@ -8,7 +8,9 @@ import ipaddress
 import json
 import logging
 import re
+import time
 import weakref
+from dataclasses import replace
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
 from datetime import datetime, timedelta, timezone
@@ -27,8 +29,10 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr
 from starlette.datastructures import Headers, UploadFile
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from topple_pipeline.claude import ClaudeClient, SpendMeter
-from topple_pipeline.config import Settings
+from topple_pipeline.byok import CORS_HEADERS, RunConfig, read_run_config
+from topple_pipeline.claude import ClaudeClient, ClaudeError, SpendMeter
+from topple_pipeline.config import Settings, set_contact_override
+from topple_pipeline.gemini import GeminiClient
 from topple_pipeline.doi_input import FETCH_FAILED, DoiInputError, fetch_open_pdf
 from topple_pipeline.http import make_client
 from topple_pipeline.resolve import CACHE_TTL, normalise_doi
@@ -280,7 +284,7 @@ def create_app(settings: Settings, store: Store | None = None, client: httpx.Asy
     app.add_middleware(_CatchAll)  # inside CORS, so even a 500 carries the CORS headers
     app.add_middleware(
         CORSMiddleware, allow_origins=settings.allowed_origins, allow_credentials=False,
-        allow_methods=["GET", "POST", "PUT", "OPTIONS"], allow_headers=["Content-Type"],
+        allow_methods=["GET", "POST", "PUT", "OPTIONS"], allow_headers=["Content-Type", *CORS_HEADERS],
     )
 
     # ---- errors: every non-2xx body is {"detail": "<message>"} ------------------
@@ -394,11 +398,25 @@ def create_app(settings: Settings, store: Store | None = None, client: httpx.Asy
             event["stage"] = stage
         bus.publish(paper_id, event)
 
-    async def run_paper(paper_id: str, source: bytes | str | Path, kind: str, model: str) -> None:
+    def own_runner(cfg: RunConfig) -> Runner:
+        """A runner on the visitor's own key. Their spend never counts against the public daily cap, and
+        their limits only ever tighten or stay within the server's (see byok.read_run_config)."""
+        set_contact_override(cfg.contact)  # this run's task only: a task copies its own context
+        own_meter = SpendMeter(store, settings.daily_spend_cap_usd, to_store=False)
+        llm = (GeminiClient if cfg.provider == "gemini" else ClaudeClient)(client, cfg.api_key, own_meter)
+        own = replace(
+            settings,
+            extract_model=cfg.extract_model or settings.extract_model,
+            run_budget_usd=cfg.run_budget_usd if cfg.run_budget_usd is not None else settings.run_budget_usd,
+            max_graded_links=min(cfg.max_graded_links, settings.max_graded_links) if cfg.max_graded_links else settings.max_graded_links,
+        )
+        return Runner(store, bus, client, llm, own)
+
+    async def run_paper(paper_id: str, source: bytes | str | Path, kind: str, model: str, cfg: RunConfig | None = None) -> None:
         try:
             async with run_slots:
                 # the budget may have run out while this paper waited
-                if await asyncio.to_thread(meter.cap_reached):
+                if cfg is None and await asyncio.to_thread(meter.cap_reached):
                     give_up(paper_id, SPEND_FULL)
                     return
                 if isinstance(source, Path):  # kept on disk, not in memory, while queued
@@ -423,7 +441,7 @@ def create_app(settings: Settings, store: Store | None = None, client: httpx.Asy
                         await asyncio.to_thread(write_file, upload_dir / f"{paper_id}.pdf", source)
                     except OSError as e:
                         log.error("could not save the fetched PDF for %s: %s", paper_id, type(e).__name__)
-                await runner.run(paper_id, source, kind, model)
+                await (runner if cfg is None else own_runner(cfg)).run(paper_id, source, kind, model)
         except asyncio.CancelledError:
             raise
         except Exception:  # noqa: BLE001 - the runner records its own failures
@@ -438,14 +456,15 @@ def create_app(settings: Settings, store: Store | None = None, client: httpx.Asy
 
     @app.post("/papers")
     async def create_paper(request: Request):
-        if not settings.anthropic_api_key:
+        cfg = read_run_config(request, settings)
+        if cfg is None and not settings.anthropic_api_key:
             raise HTTPException(503, "Checking isn't available right now")
-        if await asyncio.to_thread(meter.cap_reached):
+        if cfg is None and await asyncio.to_thread(meter.cap_reached):
             raise HTTPException(503, SPEND_FULL)
         if len(tasks) >= MAX_PENDING_RUNS:
             raise HTTPException(503, BUSY)
         kind, source = await read_input(request)
-        model = settings.grade_model_public
+        model = (cfg.grade_model if cfg and cfg.grade_model else settings.grade_model_public)
         ip = _client_ip(request, settings.trusted_proxy_hops)
         async with create_lock:  # check + create must be atomic for the limit to hold in a burst
             if len(tasks) >= MAX_PENDING_RUNS:  # re-check: a burst passes the early check together
@@ -473,7 +492,7 @@ def create_app(settings: Settings, store: Store | None = None, client: httpx.Asy
                     with suppress(OSError):
                         path.unlink()
                 raise
-            task = asyncio.create_task(run_paper(pid, path if path is not None else source, kind, model))
+            task = asyncio.create_task(run_paper(pid, path if path is not None else source, kind, model, cfg))
             tasks.add(task)
             task.add_done_callback(tasks.discard)
         return {"id": pid}
@@ -592,6 +611,34 @@ def create_app(settings: Settings, store: Store | None = None, client: httpx.Asy
     @app.put("/papers/{paper_id}/overrides")
     async def put_overrides(paper_id: str, body: OverridesBody):
         return await replace_overrides(paper_id, lambda _: list(body.overrides))
+
+    test_hits: dict[str, list[float]] = {}
+
+    @app.post("/settings/test")
+    async def test_settings(request: Request):
+        """Check a visitor's key and model with one tiny call. Their spend, not metered against the public cap."""
+        cfg = read_run_config(request, settings)
+        if cfg is None:
+            raise HTTPException(400, "Add an API key to test")
+        ip = _client_ip(request, settings.trusted_proxy_hops)
+        now = time.monotonic()
+        hits = [t for t in test_hits.get(ip, []) if now - t < 3600]
+        if len(hits) >= 20:
+            raise HTTPException(429, "Too many tests; try again later")
+        test_hits[ip] = [*hits, now]
+        if len(test_hits) > 5000:  # bounded: drop the oldest visitors
+            for k in sorted(test_hits, key=lambda k: test_hits[k][-1])[:1000]:
+                test_hits.pop(k, None)
+        model = cfg.grade_model or settings.grade_model_public
+        own_meter = SpendMeter(store, settings.daily_spend_cap_usd, to_store=False)
+        llm = (GeminiClient if cfg.provider == "gemini" else ClaudeClient)(client, cfg.api_key, own_meter)
+        tool = {"name": "ping", "description": "Reply with ok.", "input_schema": {
+            "type": "object", "properties": {"ok": {"type": "boolean"}}, "required": ["ok"], "additionalProperties": False}}
+        try:
+            await llm.call_tool(model, "Connectivity check.", "Call ping with ok true.", tool, 64, timeout=30.0)
+        except ClaudeError as e:
+            return {"ok": False, "provider": cfg.provider, "model": model, "message": str(e)}
+        return {"ok": True, "provider": cfg.provider, "model": model}
 
     @app.get("/healthz")
     async def healthz():

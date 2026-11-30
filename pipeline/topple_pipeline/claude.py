@@ -25,6 +25,11 @@ PRICES: dict[str, tuple[float, float]] = {
     # Documented refusal-fallback targets.
     "claude-opus-4-8": (5.0, 25.0),
     "claude-opus-5": (5.0, 25.0),
+    # Gemini. From fragmentary snapshots of Google's pricing page on 2026-11-30: confirm against
+    # https://ai.google.dev/gemini-api/docs/pricing before trusting. Unlisted models are priced at the
+    # most expensive entry here (see SpendMeter.record), which only makes the budget stricter.
+    "gemini-3.5-flash": (0.75, 4.50),
+    "gemini-3.1-pro-preview": (2.0, 12.0),
 }
 
 
@@ -66,9 +71,12 @@ def run_scope() -> Iterator[None]:
 
 
 class SpendMeter:
-    def __init__(self, store: Store, cap_usd: float):
+    def __init__(self, store: Store, cap_usd: float, *, to_store: bool = True):
         self.store = store
         self.cap_usd = cap_usd
+        # False for a visitor's own key: their spend is theirs, so it never counts against the public daily cap
+        # (the per-run budget still applies, through the run scope).
+        self.to_store = to_store
 
     def record(self, model: str, input_tokens: int, output_tokens: int) -> float:
         prices = PRICES.get(model)
@@ -79,7 +87,8 @@ class SpendMeter:
         run = _RUN_SPEND.get()
         if run is not None:
             run.usd += cost
-        self.store.add_spend(_today(), cost)
+        if self.to_store:
+            self.store.add_spend(_today(), cost)
         return cost
 
     def run_spent(self) -> float:
