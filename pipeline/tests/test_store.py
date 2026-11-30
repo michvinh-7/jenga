@@ -4,11 +4,11 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
-from jenga_core.schema import Graph
+from topple_core.schema import Graph
 from sqlalchemy import insert, update
 
-from jenga_pipeline.config import Settings, get_settings
-from jenga_pipeline.store import Store, papers
+from topple_pipeline.config import Settings, get_settings
+from topple_pipeline.store import Store, papers
 
 MOCK = Path(__file__).resolve().parents[2] / "fixtures" / "towers" / "mock_tower.json"
 
@@ -93,7 +93,7 @@ def test_delete_older_than(store):
 
 
 def test_delete_cache_older_than_only_named_kinds(store):
-    from jenga_pipeline.store import cache
+    from topple_pipeline.store import cache
     for kind in ("resolve", "notices", "grade"):
         store.cache_put(kind, "old", {"v": 1})
         store.cache_put(kind, "new", {"v": 2})
@@ -149,7 +149,7 @@ def clean_env(monkeypatch):
 
 def test_settings_defaults(clean_env):
     s = Settings()
-    assert s.database_url == "sqlite:///./jenga.db" and s.anthropic_api_key is None
+    assert s.database_url == "sqlite:///./topple.db" and s.anthropic_api_key is None
     assert s.extract_model == "claude-sonnet-5-5" and s.grade_model_public == "claude-sonnet-5-5"
     assert s.grade_model_demo == "claude-opus-5-5"
     assert s.daily_spend_cap_usd == 10.0 and s.upload_dir == "./uploads" and s.contact_email is None

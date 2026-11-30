@@ -3,8 +3,8 @@ import asyncio
 import httpx
 import pytest
 
-from jenga_pipeline import config, http
-from jenga_pipeline.doi_input import DoiInputError, _safe_get, fetch_open_pdf
+from topple_pipeline import config, http
+from topple_pipeline.doi_input import DoiInputError, _safe_get, fetch_open_pdf
 
 DOI = "10.1234/abc"
 PUB = "93.184.216.34"

@@ -1,4 +1,4 @@
-import type { Override } from "@jenga/core";
+import type { Override } from "@topple/core";
 
 export function describeOverride(o: Override): string {
   const target = o.node ?? (o.edge ? `${o.edge[0]}→${o.edge[1]}` : "?");

@@ -1,4 +1,4 @@
-import { computeStability, type Edge } from "@jenga/core";
+import { computeStability, type Edge } from "@topple/core";
 import { expect, test } from "vitest";
 import {
   applyEvent,

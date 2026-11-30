@@ -1,8 +1,8 @@
-# Jenga eval
+# Topple eval
 
 This folder holds the hand-labelled sets that produce the accuracy numbers for the submission. You fill
 three inputs, run one command, and read `results.md`. The harness runs the real pipeline code (reference
-lookup, retraction notices, edge grading, hidden-text scan), so the numbers describe what Jenga actually does.
+lookup, retraction notices, edge grading, hidden-text scan), so the numbers describe what Topple actually does.
 
 ```
 eval/
@@ -54,7 +54,7 @@ references" on a topic, as AI tools do when they make citations up. Keep a real 
 make sure the title and DOI are invented. Search the title in Google Scholar, Crossref and OpenAlex to confirm it does
 not exist; discard any the chatbot got right by accident.
 
-The eval measures the `not_found` rule, and Jenga says `not_found` only on positive evidence:
+The eval measures the `not_found` rule, and Topple says `not_found` only on positive evidence:
 
 - With a DOI: OpenAlex, Crossref AND the doi.org handle service must all answer "does not exist". Check that your
   invented DOI really 404s in all three (a fake DOI in a registrant prefix that does not exist usually does; one
@@ -103,7 +103,7 @@ From the repo root, with the pipeline venv active (`pip install -e core -e "pipe
 set (not needed for `--dry-run`, or when you have no edges):
 
 ```
-python -m jenga_pipeline.eval --dry-run
+python -m topple_pipeline.eval --dry-run
 ```
 
 `--dry-run` counts the inputs, estimates the Claude and registry calls and the Claude cost, and calls nothing and
@@ -116,7 +116,7 @@ $2 needs `--yes`, so expect to pass it for a full set. Real cost is far lower: c
 abstract cost nothing. Then the real run:
 
 ```
-python -m jenga_pipeline.eval
+python -m topple_pipeline.eval
 ```
 
 The defaults are `eval/edges.jsonl`, `eval/citations.jsonl`, `eval/hidden`, `--out eval/results.md` and

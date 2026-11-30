@@ -3,7 +3,7 @@
 import re
 import unicodedata
 
-from jenga_pipeline.parse import ParsedDoc, is_off_page, is_tiny, is_white
+from topple_pipeline.parse import ParsedDoc, is_off_page, is_tiny, is_white
 
 MAX_SNIPPET = 200
 

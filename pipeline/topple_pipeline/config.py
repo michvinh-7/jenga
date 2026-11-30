@@ -27,7 +27,7 @@ def _str(name: str, default: str) -> str:
 
 @dataclass(frozen=True)
 class Settings:
-    database_url: str = field(default_factory=lambda: _str("DATABASE_URL", "sqlite:///./jenga.db"), repr=False)
+    database_url: str = field(default_factory=lambda: _str("DATABASE_URL", "sqlite:///./topple.db"), repr=False)
     anthropic_api_key: str | None = field(default_factory=lambda: _opt("ANTHROPIC_API_KEY"), repr=False)
     extract_model: str = field(default_factory=lambda: _str("EXTRACT_MODEL", "claude-sonnet-5-5"))
     grade_model_public: str = field(default_factory=lambda: _str("GRADE_MODEL_PUBLIC", "claude-sonnet-5-5"))

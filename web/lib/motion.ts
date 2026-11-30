@@ -1,4 +1,4 @@
-import { STABLE_MIN, WOBBLE_MIN, type BlockResult, type Layer } from "@jenga/core";
+import { STABLE_MIN, WOBBLE_MIN, type BlockResult, type Layer } from "@topple/core";
 import { BLOCK_H } from "./layout";
 
 export interface Motion {

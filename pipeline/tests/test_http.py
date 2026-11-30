@@ -1,9 +1,9 @@
 import httpx
 import pytest
 
-from jenga_pipeline import http
-from jenga_pipeline.config import get_settings
-from jenga_pipeline.http import UpstreamError, get_json, make_client, polite_params
+from topple_pipeline import http
+from topple_pipeline.config import get_settings
+from topple_pipeline.http import UpstreamError, get_json, make_client, polite_params
 
 
 @pytest.fixture(autouse=True)
@@ -114,7 +114,7 @@ async def test_user_agent_and_mailto(monkeypatch):
 
     c = client_for(h)
     await get_json(c, "https://x.test/w")
-    assert seen == ["jenga/0.1 (mailto:me@example.org)"]
+    assert seen == ["topple/0.1 (mailto:me@example.org)"]
     assert polite_params({"q": "1"}) == {"q": "1", "mailto": "me@example.org"}
     assert c.timeout.read == 15.0
 
@@ -127,7 +127,7 @@ async def test_no_email():
         return httpx.Response(200, json={})
 
     await get_json(client_for(h), "https://x.test/w")
-    assert seen == ["jenga/0.1"]
+    assert seen == ["topple/0.1"]
     assert polite_params({"q": "1"}) == {"q": "1"}
     assert polite_params() == {}
 

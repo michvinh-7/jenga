@@ -19,7 +19,7 @@ origin hostname for SNI and certificate checks). The remaining window is only
 the policy-level check in `_check_url` versus the connect-time check, which
 both use the same resolver. That client has no env proxies (`trust_env=False`;
 a proxy would resolve the name itself), keeps no cookies and sends only the
-generic `User-Agent: jenga/0.1`, never the registry mailto.
+generic `User-Agent: topple/0.1`, never the registry mailto.
 """
 
 from __future__ import annotations
@@ -36,8 +36,8 @@ from urllib.parse import quote
 import httpcore
 import httpx
 
-from jenga_pipeline.http import UpstreamError, get_json, polite_params
-from jenga_pipeline.resolve import normalise_doi
+from topple_pipeline.http import UpstreamError, get_json, polite_params
+from topple_pipeline.resolve import normalise_doi
 
 log = logging.getLogger(__name__)
 
@@ -195,7 +195,7 @@ def make_pdf_client(resolver: Resolver | None = None,
     client = httpx.AsyncClient(
         transport=GuardedTransport(resolver or default_resolver, inner_backend), trust_env=False,
         follow_redirects=False, timeout=15.0,
-        headers={"User-Agent": "jenga/0.1", "Accept-Encoding": "identity"},
+        headers={"User-Agent": "topple/0.1", "Accept-Encoding": "identity"},
     )
     client.cookies.jar.set_policy(http.cookiejar.DefaultCookiePolicy(allowed_domains=[]))
     return client

@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from jenga_core.schema import (
+from topple_core.schema import (
     Graph,
     GraphError,
     export_json_schema,
@@ -148,7 +148,7 @@ def test_status_forbidden_on_claims_and_conclusions():
 
 
 def test_output_only_fields_parse_and_are_ignored():
-    from jenga_core.stability import compute_stability
+    from topple_core.stability import compute_stability
 
     d = base_dict()
     _node(d, "ref3")["health"] = 0.9  # engine must not read this

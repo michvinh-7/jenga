@@ -7,7 +7,7 @@ import logging
 
 import httpx
 
-from jenga_pipeline.config import get_settings
+from topple_pipeline.config import get_settings
 
 log = logging.getLogger(__name__)
 
@@ -34,7 +34,7 @@ class UpstreamError(Exception):
 
 def make_client(transport: httpx.AsyncBaseTransport | None = None) -> httpx.AsyncClient:
     email = get_settings().contact_email
-    ua = f"jenga/0.1 (mailto:{email})" if email else "jenga/0.1"
+    ua = f"topple/0.1 (mailto:{email})" if email else "topple/0.1"
     return httpx.AsyncClient(timeout=15.0, headers={"User-Agent": ua}, transport=transport)
 
 

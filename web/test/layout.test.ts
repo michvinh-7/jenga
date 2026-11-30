@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { computeStability, pull, type Graph } from "@jenga/core";
+import { computeStability, pull, type Graph } from "@topple/core";
 import { BLOCK_H, GAP, LAYER_WIDTH, layoutTower, SLIDE_BAND, type BlockBox } from "../lib/layout";
 import { motionFor } from "../lib/motion";
 import { big, demo } from "./fixtures";

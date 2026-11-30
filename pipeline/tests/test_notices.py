@@ -6,13 +6,13 @@ from urllib.parse import parse_qs, urlparse
 import httpx
 import pytest
 
-from jenga_pipeline import http, resolve
-from jenga_pipeline.config import get_settings
-from jenga_pipeline.extract import RefInput
-from jenga_pipeline.http import make_client
-from jenga_pipeline.notices import NoticeResult, check_notices, citation_node
-from jenga_pipeline.resolve import Resolved, resolve_reference
-from jenga_pipeline.store import Store
+from topple_pipeline import http, resolve
+from topple_pipeline.config import get_settings
+from topple_pipeline.extract import RefInput
+from topple_pipeline.http import make_client
+from topple_pipeline.notices import NoticeResult, check_notices, citation_node
+from topple_pipeline.resolve import Resolved, resolve_reference
+from topple_pipeline.store import Store
 
 DATA = Path(__file__).parent / "http"
 DOI = "10.1234/abc.2020.1"

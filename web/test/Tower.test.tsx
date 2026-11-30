@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, test, vi } from "vitest";
-import type { Graph } from "@jenga/core";
+import type { Graph } from "@topple/core";
 import Tower from "../components/Tower";
 import Home from "../app/page";
 import { SLIDE_DOWN } from "../lib/motion";
@@ -9,7 +9,7 @@ import { stateStyle } from "../lib/style";
 import { initTower, useTower } from "../lib/towerState";
 import { big, demo } from "./fixtures";
 
-const SLATE = stateStyle("stable", "own_data").fill;
+const SLATE = stateStyle("stable", "own_data", "dark").fill;
 /** The block body's fill (the first rect inside the block that has a fill colour). */
 const fill = (id: string) =>
   Array.from(document.querySelectorAll(`[data-id="${id}"] rect`))
@@ -184,11 +184,11 @@ describe("Tower", () => {
 });
 
 describe("Home", () => {
-  test("home page shows the demo badge", async () => {
+  test("home page names the sample paper", async () => {
     render(await Home());
-    expect(screen.getByText("Demo paper")).toBeTruthy();
+    // The "Demo paper" badge was replaced by the sample tab and the source caption on purpose.
     expect(screen.getByText("Sample tower (demo)")).toBeTruthy();
-    // 6 blocks + the "Ask Claude" and "Undo last change" buttons
-    expect(screen.getAllByRole("button")).toHaveLength(8);
+    // 6 blocks + the theme toggle + the "Ask Claude" and "Undo last change" buttons
+    expect(screen.getAllByRole("button")).toHaveLength(9);
   });
 });

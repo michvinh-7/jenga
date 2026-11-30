@@ -30,4 +30,4 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
 
 # One worker only: run locks, the event bus and run slots live in process memory.
 # Shell form so ${PORT} expands; exec makes uvicorn PID 1 so it receives SIGTERM.
-CMD exec uvicorn jenga_pipeline.main:app --host 0.0.0.0 --port ${PORT} --workers 1
+CMD exec uvicorn topple_pipeline.main:app --host 0.0.0.0 --port ${PORT} --workers 1

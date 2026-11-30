@@ -4,12 +4,12 @@ import json
 import httpx
 import pytest
 
-from jenga_pipeline import grade as grade_mod
-from jenga_pipeline import http
-from jenga_pipeline.claude import ClaudeClient, SpendMeter
-from jenga_pipeline.grade import GradeResult, grade_edge, to_edge
-from jenga_pipeline.resolve import Resolved
-from jenga_pipeline.store import Store
+from topple_pipeline import grade as grade_mod
+from topple_pipeline import http
+from topple_pipeline.claude import ClaudeClient, SpendMeter
+from topple_pipeline.grade import GradeResult, grade_edge, to_edge
+from topple_pipeline.resolve import Resolved
+from topple_pipeline.store import Store
 
 MODEL = "claude-sonnet-5-5"
 CLAIM = "Drug X reduces mortality."

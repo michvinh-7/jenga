@@ -11,8 +11,8 @@ from datetime import date, datetime, timezone
 
 import httpx
 
-from jenga_pipeline import http
-from jenga_pipeline.store import Store
+from topple_pipeline import http
+from topple_pipeline.store import Store
 
 log = logging.getLogger(__name__)
 
@@ -52,7 +52,7 @@ class _RunSpend:
 
 # The spend of the run this task belongs to. A task copies the context it was created in, so
 # every stage task of one run shares the run's accumulator and concurrent runs never share one.
-_RUN_SPEND: ContextVar[_RunSpend | None] = ContextVar("jenga_run_spend", default=None)
+_RUN_SPEND: ContextVar[_RunSpend | None] = ContextVar("topple_run_spend", default=None)
 
 
 @contextmanager

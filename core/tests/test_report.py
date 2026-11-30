@@ -1,9 +1,9 @@
 import re
 from pathlib import Path
 
-from jenga_core.report import _safe, render_markdown
-from jenga_core.schema import Override, load_graph
-from jenga_core.stability import compute_stability, sinking_sources
+from topple_core.report import _safe, render_markdown
+from topple_core.schema import Override, load_graph
+from topple_core.stability import compute_stability, sinking_sources
 
 FIX = Path(__file__).resolve().parents[2] / "fixtures/towers"
 
@@ -91,7 +91,7 @@ def test_sinking_sources_overrides():
 
 
 def _two_edge_graph():
-    from jenga_core.schema import Graph
+    from topple_core.schema import Graph
 
     return Graph.model_validate({
         "paper": {"title": "T"}, "integrity": {"status": "clean"},
@@ -218,7 +218,7 @@ def test_pinned_claim_cause():
 
 
 def test_no_single_source_line(monkeypatch):
-    import jenga_core.report as report
+    import topple_core.report as report
 
     monkeypatch.setattr(report, "sinking_edges", lambda g, r, nid: [])
     md = report.render_markdown(load_graph(FIX / "mock_tower.json"))

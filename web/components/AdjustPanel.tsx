@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { Override } from "@jenga/core";
+import type { Override } from "@topple/core";
 import { INSTRUCTION_MAX } from "../lib/adjust";
 import { previewOps, type TowerState } from "../lib/towerState";
 import OverrideLog from "./OverrideLog";

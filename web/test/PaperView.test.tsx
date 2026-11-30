@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, test, vi } from "vitest";
-import type { Graph } from "@jenga/core";
+import type { Graph } from "@topple/core";
 import PaperView from "../components/PaperView";
 import type { StreamEvent } from "../lib/events";
 import { createFixtureSource, type PaperSource } from "../lib/source";
@@ -33,7 +33,7 @@ function liveView() {
 }
 
 describe("PaperView layout", () => {
-  test("only the tower and the block card share the flex row", async () => {
+  test("only the stage (tower and adjust bar) and the block card share the flex row", async () => {
     const user = userEvent.setup();
     const { emit } = liveView();
     emit({ type: "graph", graph: demo });
@@ -41,22 +41,22 @@ describe("PaperView layout", () => {
     const row = document.querySelector(".paper-main")!;
     expect(row).not.toBeNull();
     const kids = Array.from(row.children).map((c) => c.className);
-    expect(kids).toEqual(["tower", "block-card"]);
+    expect(kids).toEqual([expect.stringContaining("stage-wrap"), "block-card"]);
     const view = document.querySelector(".paper-view")!;
-    for (const sel of [".progress-strip", ".adjust-panel"]) {
-      const el = view.querySelector(sel)!;
-      expect(el).not.toBeNull();
-      expect(row.contains(el)).toBe(false);
-    }
+    const strip = view.querySelector(".progress-strip")!;
+    expect(strip).not.toBeNull();
+    expect(row.contains(strip)).toBe(false);
+    // The adjust panel is the stage's bottom bar now, so it lives inside the stage, not beside it.
+    expect(row.querySelector(".stage-bar .adjust-panel")).not.toBeNull();
     expect(row.contains(log())).toBe(false);
   });
 
-  test("CSS: the page is not one flex row and the tower keeps its 960 px", () => {
+  test("CSS: the page is not one flex row and the stage can shrink instead of overflowing", () => {
     const css = readFileSync(resolve(__dirname, "../app/globals.css"), "utf8");
     const rule = (sel: string) => css.match(new RegExp(`(^|\\n)${sel.replace(/[.>]/g, "\\$&")}\\s*\\{([^}]*)\\}`))?.[2] ?? "";
     expect(rule(".paper-view")).not.toMatch(/display:\s*flex/);
     expect(rule(".paper-main")).toMatch(/display:\s*flex/);
-    expect(rule(".paper-main > .tower")).toMatch(/flex:\s*none|min-width:\s*960px/);
+    expect(rule(".paper-main > .stage-wrap")).toMatch(/min-width:\s*0/);
   });
 });
 

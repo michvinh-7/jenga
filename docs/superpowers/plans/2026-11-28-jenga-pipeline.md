@@ -1,19 +1,19 @@
-# Jenga Pipeline Implementation Plan
+# Topple Pipeline Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Build the Python service that turns an uploaded paper (PDF, pasted text or DOI) into a scored Jenga graph — parse, hidden-text scan, claim extraction, reference lookup, retraction check, evidence grading, scoring — and serves it to the web app over the API and event stream it already expects.
+**Goal:** Build the Python service that turns an uploaded paper (PDF, pasted text or DOI) into a scored Topple graph — parse, hidden-text scan, claim extraction, reference lookup, retraction check, evidence grading, scoring — and serves it to the web app over the API and event stream it already expects.
 
-**Architecture:** `pipeline/jenga_pipeline/` is a FastAPI app plus one module per stage. Each stage is a plain function over typed inputs, with every outside call (Claude, OpenAlex, Crossref, PubMed) going through one injectable `httpx.AsyncClient`, so tests run offline against `httpx.MockTransport`. A `Runner` runs the stages in order for one paper, emits `PipelineEvent`s to an in-process `EventBus`, caches lookups and grades in the store, and saves the final graph. Scoring, validation, overrides and the Markdown report come from `jenga_core`. One process, one instance (Render), SQLite locally and Supabase Postgres in production via SQLAlchemy Core.
+**Architecture:** `pipeline/topple_pipeline/` is a FastAPI app plus one module per stage. Each stage is a plain function over typed inputs, with every outside call (Claude, OpenAlex, Crossref, PubMed) going through one injectable `httpx.AsyncClient`, so tests run offline against `httpx.MockTransport`. A `Runner` runs the stages in order for one paper, emits `PipelineEvent`s to an in-process `EventBus`, caches lookups and grades in the store, and saves the final graph. Scoring, validation, overrides and the Markdown report come from `topple_core`. One process, one instance (Render), SQLite locally and Supabase Postgres in production via SQLAlchemy Core.
 
-**Tech Stack:** Python 3.12, FastAPI, uvicorn, httpx, PyMuPDF (`pymupdf`), SQLAlchemy 2 (Core) with `psycopg[binary]` for Postgres, pydantic 2, sse via `StreamingResponse`, pytest + pytest-asyncio. `jenga_core` installed from `../core`.
+**Tech Stack:** Python 3.12, FastAPI, uvicorn, httpx, PyMuPDF (`pymupdf`), SQLAlchemy 2 (Core) with `psycopg[binary]` for Postgres, pydantic 2, sse via `StreamingResponse`, pytest + pytest-asyncio. `topple_core` installed from `../core`.
 
 **Spec:** `docs/superpowers/specs/2026-11-27-jenga-design.md` (§5 stability + citation health, §6 pipeline stages, API, storage and public deployment, §10 acceptance, §11 eval, §12 risks). Wire contract: `contract/events.md` and `contract/graph.schema.json` (both binding; the web app is already built against them).
 
 ## Global Constraints
 
 - **Wire contract:** every endpoint, request/response body, SSE framing, event type, stage order and error rule in `contract/events.md` is implemented exactly as written, including `PUT /papers/{id}/overrides`, the 15 s `: ping` keep-alive, "node before any edge that references it", "error is terminal", and non-2xx bodies `{"detail": "<message>"}`.
-- Every graph the service stores or sends passes `jenga_core.validate_graph`. Scoring, overrides and the report come only from `jenga_core` (`compute_stability`, `apply_overrides`, `render_markdown`).
+- Every graph the service stores or sends passes `topple_core.validate_graph`. Scoring, overrides and the report come only from `topple_core` (`compute_stability`, `apply_overrides`, `render_markdown`).
 - Node ids: citations `cit_<n>`, claims `clm_<n>`, conclusions `con_<n>` (n from 1, in reading order).
 - Citation status mapping (spec §5): exists, no notices → `ok`; correction/erratum → `corrected`; expression of concern → `concern`; retraction → `retracted`; **`not_found` only on positive evidence** (a DOI or PMID that the registry answers 404 for, or a reference with a title, a year and a journal that matches nothing in OpenAlex or Crossref); every other failure (books, reports, web pages, unparseable, network errors) → `unresolved`. When several notices exist: retracted > concern > corrected.
 - Grading: verdict ∈ supported/partly/contradicted/cant_verify; a verdict other than `cant_verify` needs a quote that appears verbatim (after whitespace normalization) in the source text sent to Claude, otherwise it becomes `cant_verify`. No source text → `cant_verify` without a Claude call.
@@ -40,21 +40,21 @@
 
 ```
 pipeline/pyproject.toml                 # jenga-pipeline; depends on jenga-core (path) + stack above
-pipeline/jenga_pipeline/config.py       # Settings from env
-pipeline/jenga_pipeline/store.py        # SQLAlchemy Core tables + Store
-pipeline/jenga_pipeline/http.py         # make_client(), get_json() with timeout/retry
-pipeline/jenga_pipeline/claude.py       # ClaudeClient.call_tool(), SpendMeter
-pipeline/jenga_pipeline/parse.py        # ParsedDoc, parse_pdf, parse_text
-pipeline/jenga_pipeline/hidden.py       # scan_hidden_text
-pipeline/jenga_pipeline/extract.py      # extract_structure, to_graph_parts
-pipeline/jenga_pipeline/resolve.py      # resolve_reference
-pipeline/jenga_pipeline/notices.py      # check_notices
-pipeline/jenga_pipeline/grade.py        # grade_edge
-pipeline/jenga_pipeline/runner.py       # Runner, EventBus
-pipeline/jenga_pipeline/api.py          # FastAPI app
-pipeline/jenga_pipeline/doi_input.py    # fetch_open_pdf
-pipeline/jenga_pipeline/precompute.py   # CLI: run a paper with the demo model, export demo.json
-pipeline/jenga_pipeline/eval.py         # eval harness CLI
+pipeline/topple_pipeline/config.py       # Settings from env
+pipeline/topple_pipeline/store.py        # SQLAlchemy Core tables + Store
+pipeline/topple_pipeline/http.py         # make_client(), get_json() with timeout/retry
+pipeline/topple_pipeline/claude.py       # ClaudeClient.call_tool(), SpendMeter
+pipeline/topple_pipeline/parse.py        # ParsedDoc, parse_pdf, parse_text
+pipeline/topple_pipeline/hidden.py       # scan_hidden_text
+pipeline/topple_pipeline/extract.py      # extract_structure, to_graph_parts
+pipeline/topple_pipeline/resolve.py      # resolve_reference
+pipeline/topple_pipeline/notices.py      # check_notices
+pipeline/topple_pipeline/grade.py        # grade_edge
+pipeline/topple_pipeline/runner.py       # Runner, EventBus
+pipeline/topple_pipeline/api.py          # FastAPI app
+pipeline/topple_pipeline/doi_input.py    # fetch_open_pdf
+pipeline/topple_pipeline/precompute.py   # CLI: run a paper with the demo model, export demo.json
+pipeline/topple_pipeline/eval.py         # eval harness CLI
 pipeline/tests/...                      # one test file per module; tests/http/*.json canned API responses
 pipeline/Dockerfile, render.yaml, pipeline/README.md, pipeline/.env.example
 eval/README.md                          # how Michvn fills the eval files
@@ -66,15 +66,15 @@ eval/README.md                          # how Michvn fills the eval files
 ### Task 1: Package, settings and store
 
 **Files:**
-- Create: `pipeline/pyproject.toml`, `pipeline/jenga_pipeline/{__init__,config,store}.py`, `pipeline/tests/test_store.py`, `pipeline/.env.example`
+- Create: `pipeline/pyproject.toml`, `pipeline/topple_pipeline/{__init__,config,store}.py`, `pipeline/tests/test_store.py`, `pipeline/.env.example`
 - Modify: `.github/workflows/core.yml` (job `pipeline`: Python 3.12, `pip install -e core -e "pipeline[dev]"`, `pytest -q` in `pipeline/`)
 
 **Interfaces:**
 - Produces:
-  - `Settings` (pydantic-settings or plain dataclass from `os.environ`): `database_url="sqlite:///./jenga.db"`, `anthropic_api_key: str | None`, `extract_model`, `grade_model_public`, `grade_model_demo` (defaults above), `daily_spend_cap_usd=10.0`, `allowed_origins: list[str]` (comma-separated env, default `["http://localhost:3000"]`), `contact_email: str | None`, `upload_dir="./uploads"`, `retention_days=7`. `get_settings() -> Settings` (cached).
+  - `Settings` (pydantic-settings or plain dataclass from `os.environ`): `database_url="sqlite:///./topple.db"`, `anthropic_api_key: str | None`, `extract_model`, `grade_model_public`, `grade_model_demo` (defaults above), `daily_spend_cap_usd=10.0`, `allowed_origins: list[str]` (comma-separated env, default `["http://localhost:3000"]`), `contact_email: str | None`, `upload_dir="./uploads"`, `retention_days=7`. `get_settings() -> Settings` (cached).
   - Tables: `papers(id TEXT PK, status TEXT ['queued','running','done','failed'], source_kind TEXT ['pdf','text','doi'], source_ref TEXT, client_ip TEXT, created_at TIMESTAMP, graph_json TEXT NULL, error_stage TEXT NULL, error_message TEXT NULL, grade_model TEXT)`, `cache(kind TEXT, key TEXT, value_json TEXT, created_at TIMESTAMP, PK(kind,key))`, `spend(day DATE PK, usd REAL)`.
   - `class Store(url: str)`: `create_paper(source_kind, source_ref, client_ip, grade_model) -> str` (id `p_` + 12 url-safe chars); `get_paper(id) -> PaperRow | None`; `set_status(id, status)`; `save_graph(id, graph: Graph)`; `fail(id, stage, message)`; `cache_get(kind, key) -> dict | None`; `cache_put(kind, key, value: dict)`; `add_spend(day: date, usd: float)`; `spend_on(day) -> float`; `count_recent_papers(ip, since: datetime) -> int`; `delete_older_than(cutoff: datetime) -> list[str]` (returns ids so files can be removed).
-  - `PaperRow` dataclass mirroring the columns, with `graph: Graph | None` parsed through `jenga_core.Graph.model_validate_json`.
+  - `PaperRow` dataclass mirroring the columns, with `graph: Graph | None` parsed through `topple_core.Graph.model_validate_json`.
 
 - [ ] **Step 1: Write the failing tests** — round-trip a paper (create, running, save the mock tower graph from `fixtures/towers/mock_tower.json`, read back equal); `fail` stores stage and message; cache put/get and miss → `None`; spend adds up per day; `count_recent_papers` counts only that IP after `since`; `delete_older_than` removes old rows and returns their ids. All on `sqlite:///:memory:`-equivalent temp file.
 - [ ] **Step 2: Run** `cd pipeline && pytest -q` → FAIL.
@@ -86,7 +86,7 @@ eval/README.md                          # how Michvn fills the eval files
 ### Task 2: HTTP helper, Claude client and spend meter
 
 **Files:**
-- Create: `pipeline/jenga_pipeline/{http,claude}.py`, `pipeline/tests/{test_http,test_claude}.py`
+- Create: `pipeline/topple_pipeline/{http,claude}.py`, `pipeline/tests/{test_http,test_claude}.py`
 
 **Interfaces:**
 - Produces:
@@ -105,7 +105,7 @@ eval/README.md                          # how Michvn fills the eval files
 ### Task 3: Parse and hidden-text scan
 
 **Files:**
-- Create: `pipeline/jenga_pipeline/{parse,hidden}.py`, `pipeline/tests/{test_parse,test_hidden}.py`, `pipeline/tests/pdfs.py` (helpers that build test PDFs with PyMuPDF)
+- Create: `pipeline/topple_pipeline/{parse,hidden}.py`, `pipeline/tests/{test_parse,test_hidden}.py`, `pipeline/tests/pdfs.py` (helpers that build test PDFs with PyMuPDF)
 
 **Interfaces:**
 - Produces:
@@ -123,7 +123,7 @@ eval/README.md                          # how Michvn fills the eval files
 ### Task 4: Extract claims, conclusions and references
 
 **Files:**
-- Create: `pipeline/jenga_pipeline/extract.py`, `pipeline/tests/test_extract.py`
+- Create: `pipeline/topple_pipeline/extract.py`, `pipeline/tests/test_extract.py`
 
 **Interfaces:**
 - Consumes: `ClaudeClient.call_tool`, `ParsedDoc`.
@@ -142,7 +142,7 @@ eval/README.md                          # how Michvn fills the eval files
 ### Task 5: Resolve references
 
 **Files:**
-- Create: `pipeline/jenga_pipeline/resolve.py`, `pipeline/tests/test_resolve.py`, `pipeline/tests/http/{openalex_work,openalex_search,crossref_work,pubmed_idconv}.json`
+- Create: `pipeline/topple_pipeline/resolve.py`, `pipeline/tests/test_resolve.py`, `pipeline/tests/http/{openalex_work,openalex_search,crossref_work,pubmed_idconv}.json`
 
 **Interfaces:**
 - Consumes: `get_json`, `Store.cache_get/put` (kind `"resolve"`, key = DOI lowercased, else `pmid:<id>`, else `title:<normalized title>|<year>`).
@@ -159,7 +159,7 @@ eval/README.md                          # how Michvn fills the eval files
 ### Task 6: Retraction and correction notices
 
 **Files:**
-- Create: `pipeline/jenga_pipeline/notices.py`, `pipeline/tests/test_notices.py`, `pipeline/tests/http/{crossref_updates_retraction,crossref_updates_correction,crossref_updates_none}.json`
+- Create: `pipeline/topple_pipeline/notices.py`, `pipeline/tests/test_notices.py`, `pipeline/tests/http/{crossref_updates_retraction,crossref_updates_correction,crossref_updates_none}.json`
 
 **Interfaces:**
 - Consumes: `get_json`, cache kind `"notices"` keyed by DOI.
@@ -178,7 +178,7 @@ eval/README.md                          # how Michvn fills the eval files
 ### Task 7: Grade claim–citation links
 
 **Files:**
-- Create: `pipeline/jenga_pipeline/grade.py`, `pipeline/tests/test_grade.py`
+- Create: `pipeline/topple_pipeline/grade.py`, `pipeline/tests/test_grade.py`
 
 **Interfaces:**
 - Consumes: `ClaudeClient.call_tool`, cache kind `"grade"` keyed by `sha256(model + "\n" + claim_text + "\n" + doi)`.
@@ -197,10 +197,10 @@ eval/README.md                          # how Michvn fills the eval files
 ### Task 8: Runner and event bus
 
 **Files:**
-- Create: `pipeline/jenga_pipeline/runner.py`, `pipeline/tests/test_runner.py`
+- Create: `pipeline/topple_pipeline/runner.py`, `pipeline/tests/test_runner.py`
 
 **Interfaces:**
-- Consumes: Tasks 1–7; `jenga_core.Graph`, `validate_graph`, `compute_stability`.
+- Consumes: Tasks 1–7; `topple_core.Graph`, `validate_graph`, `compute_stability`.
 - Produces:
   - `class EventBus`: `publish(paper_id, event: dict)`; `async subscribe(paper_id) -> AsyncIterator[dict]` — yields every event published so far for that paper, then new ones, and stops after a `graph` or `error` event; `close(paper_id)` drops the log 10 minutes after a terminal event.
   - `class Runner(store, bus, client, claude)`: `async run(paper_id, source: bytes | str, source_kind, grade_model) -> None` — stages in contract order, each wrapped in `stage start`/`stage done` events:
@@ -222,17 +222,17 @@ eval/README.md                          # how Michvn fills the eval files
 ### Task 9: HTTP API
 
 **Files:**
-- Create: `pipeline/jenga_pipeline/api.py`, `pipeline/tests/test_api.py`
+- Create: `pipeline/topple_pipeline/api.py`, `pipeline/tests/test_api.py`
 
 **Interfaces:**
-- Consumes: `Runner`, `EventBus`, `Store`, `SpendMeter`, `jenga_core` (`apply_overrides`, `compute_stability`, `render_markdown`, `Override`).
+- Consumes: `Runner`, `EventBus`, `Store`, `SpendMeter`, `topple_core` (`apply_overrides`, `compute_stability`, `render_markdown`, `Override`).
 - Produces: `create_app(settings, store=None, client=None) -> FastAPI` with CORS for `allowed_origins`, and exactly the contract endpoints:
   - `POST /papers` — multipart `file` (PDF, `application/pdf`, ≤ 20 MB → else 413/415) or JSON `{text}` or `{doi}` (exactly one → else 400). Checks rate limit (3 per IP per hour → 429 "You've checked 3 papers this hour — try again later") and spend cap (503, message in Global Constraints). Saves the upload under `upload_dir`, creates the paper with `grade_model_public`, starts `Runner.run` as a background `asyncio` task, returns `{"id"}`. DOI input runs `doi_input.fetch_open_pdf` first (Task 10); until then `{doi}` returns 501 "DOI input isn't available yet".
   - `GET /papers/{id}/graph` → stored graph (404 if unknown, 409 "Still checking" if not done).
   - `GET /papers/{id}/events` → `text/event-stream` from `EventBus.subscribe`; for a paper not running: done → one `graph` event, failed → one `error` event; `: ping\n\n` every 15 s while waiting; one JSON line per `data:`.
   - `POST /papers/{id}/pull {node, pulled}` → updates `pulled` (no duplicates), saves, returns the graph with recomputed `stability`. Unknown node → 400.
   - `POST /papers/{id}/override {ops}` → appends after checking `apply_overrides` on the result (`OverrideError` → 400 with its message); `PUT /papers/{id}/overrides {overrides}` → replaces the list with the same check. Both return the graph with recomputed `stability`.
-  - `GET /papers/{id}/report?format=md` → `text/markdown` attachment `jenga-report-<id>.md` from `render_markdown`; `format=pdf` → 501 "PDF export isn't available yet".
+  - `GET /papers/{id}/report?format=md` → `text/markdown` attachment `topple-report-<id>.md` from `render_markdown`; `format=pdf` → 501 "PDF export isn't available yet".
   - `GET /healthz` → `{"ok": true}`.
   - Startup: delete papers older than `retention_days` and their files; repeat every 6 h.
   - All errors as `{"detail": "..."}`.
@@ -246,15 +246,15 @@ eval/README.md                          # how Michvn fills the eval files
 ### Task 10: DOI input and the demo paper
 
 **Files:**
-- Create: `pipeline/jenga_pipeline/{doi_input,precompute}.py`, `pipeline/tests/{test_doi_input,test_precompute}.py`
-- Modify: `pipeline/jenga_pipeline/api.py` (DOI path live)
+- Create: `pipeline/topple_pipeline/{doi_input,precompute}.py`, `pipeline/tests/{test_doi_input,test_precompute}.py`
+- Modify: `pipeline/topple_pipeline/api.py` (DOI path live)
 
 **Interfaces:**
 - Produces:
   - `async fetch_open_pdf(client, doi) -> bytes` — OpenAlex work `best_oa_location.pdf_url` (else first `oa_locations[].pdf_url`), GET it (≤ 20 MB, `content-type` must contain `pdf`); raises `DoiInputError("No open-access PDF found for this DOI — upload the PDF instead")` or `DoiInputError("This DOI wasn't found")`.
-  - CLI `python -m jenga_pipeline.precompute <pdf-path> --id demo --out web/public/papers/demo.json [--title "…"]` — runs the full pipeline in-process with `grade_model_demo`, stores it under id `demo` (so the API serves `/papers/demo/*`), and writes the final graph to `--out` with `paper.title` overridden if given and `paper.demo = true`. Prints the fallen and wobbling conclusions when done.
+  - CLI `python -m topple_pipeline.precompute <pdf-path> --id demo --out web/public/papers/demo.json [--title "…"]` — runs the full pipeline in-process with `grade_model_demo`, stores it under id `demo` (so the API serves `/papers/demo/*`), and writes the final graph to `--out` with `paper.title` overridden if given and `paper.demo = true`. Prints the fallen and wobbling conclusions when done.
 
-- [ ] **Step 1: Write the failing tests** — OA PDF found → bytes; no OA location → the "upload the PDF instead" message; DOI 404 → "wasn't found"; API `{doi}` path → paper runs; precompute on a test PDF with fakes writes a file that `jenga_core.load_graph` accepts and contains `"demo": true`.
+- [ ] **Step 1: Write the failing tests** — OA PDF found → bytes; no OA location → the "upload the PDF instead" message; DOI 404 → "wasn't found"; API `{doi}` path → paper runs; precompute on a test PDF with fakes writes a file that `topple_core.load_graph` accepts and contains `"demo": true`.
 - [ ] **Step 2: Run** → FAIL. **Step 3: Implement.** **Step 4: Run** → PASS.
 - [ ] **Step 5: Commit** `feat(pipeline): DOI input and demo-paper precompute`
 
@@ -263,28 +263,28 @@ eval/README.md                          # how Michvn fills the eval files
 ### Task 11: Deploy and end-to-end check
 
 **Files:**
-- Create: `pipeline/Dockerfile` (python:3.12-slim; installs `core` and `pipeline`; `uvicorn jenga_pipeline.api:app --host 0.0.0.0 --port $PORT`), `render.yaml` (one web service, `rootDir: .`, Docker, health check `/healthz`, env vars listed without values), `pipeline/README.md`, `pipeline/jenga_pipeline/api.py` module-level `app = create_app(get_settings())`
-- Test: `pipeline/tests/test_live.py` marked `@pytest.mark.live` (skipped unless `JENGA_LIVE=1`): uploads a small open-access paper by DOI against `JENGA_API_URL` and asserts a `graph` event arrives within 180 s with at least one citation `ok`.
+- Create: `pipeline/Dockerfile` (python:3.12-slim; installs `core` and `pipeline`; `uvicorn topple_pipeline.api:app --host 0.0.0.0 --port $PORT`), `render.yaml` (one web service, `rootDir: .`, Docker, health check `/healthz`, env vars listed without values), `pipeline/README.md`, `pipeline/topple_pipeline/api.py` module-level `app = create_app(get_settings())`
+- Test: `pipeline/tests/test_live.py` marked `@pytest.mark.live` (skipped unless `TOPPLE_LIVE=1`): uploads a small open-access paper by DOI against `TOPPLE_API_URL` and asserts a `graph` event arrives within 180 s with at least one citation `ok`.
 
 - [ ] **Step 1: Write** the Dockerfile, `render.yaml`, README (env vars: `ANTHROPIC_API_KEY`, `DATABASE_URL` (Supabase pooled URL), `ALLOWED_ORIGINS` (the Vercel URL), `CONTACT_EMAIL`, `DAILY_SPEND_CAP_USD`, model vars) and the live test.
 - [ ] **Step 2: Run** `docker build -f pipeline/Dockerfile .` → succeeds; `docker run -p 8000:8000 -e PORT=8000 …` and `curl localhost:8000/healthz` → `{"ok":true}`. If Docker isn't available, run `uvicorn` directly and note it in the report.
 - [ ] **Step 3: Run** the web app against the local API (`NEXT_PUBLIC_API_URL=http://localhost:8000 npm run dev -w web`), upload a small text paper, and confirm the tower builds live and the report downloads. Record what you saw in the report.
 - [ ] **Step 4: Commit** `chore(pipeline): Docker, Render blueprint and live smoke test`
-- [ ] **Step 5: Hand-off (Michvn, manual):** create the Supabase project and the Render service from `render.yaml`, set the env vars, set `NEXT_PUBLIC_API_URL` in Vercel, then run `JENGA_LIVE=1 JENGA_API_URL=<render url> pytest -m live`.
+- [ ] **Step 5: Hand-off (Michvn, manual):** create the Supabase project and the Render service from `render.yaml`, set the env vars, set `NEXT_PUBLIC_API_URL` in Vercel, then run `TOPPLE_LIVE=1 TOPPLE_API_URL=<render url> pytest -m live`.
 
 ---
 
 ### Task 12: Eval harness
 
 **Files:**
-- Create: `pipeline/jenga_pipeline/eval.py`, `pipeline/tests/test_eval.py`, `eval/README.md`, `eval/edges.example.jsonl`, `eval/citations.example.jsonl`
+- Create: `pipeline/topple_pipeline/eval.py`, `pipeline/tests/test_eval.py`, `eval/README.md`, `eval/edges.example.jsonl`, `eval/citations.example.jsonl`
 
 **Interfaces:**
 - Input files (filled by Michvn; examples show the format):
   - `eval/edges.jsonl`: `{"claim": str, "doi": str, "label": "supported"|"partly"|"contradicted"|"cant_verify"}` per line (~40).
   - `eval/citations.jsonl`: `{"raw": str, "doi": str | null, "label": "retracted"|"ok"|"fabricated"}` per line (~20 retracted, ~20 ok, ~10 fabricated).
   - `eval/hidden/{planted,clean}/*.pdf` (5 + 5).
-- Produces: `python -m jenga_pipeline.eval [--model …] --out eval/results.md` — runs resolve+grade on edges, resolve+notices on citations, the hidden-text scan on PDFs, and writes a Markdown table: edge accuracy, false-Supported rate (labelled not-supported but graded supported), retraction recall, fabrication catch rate (labelled fabricated → not_found), false not_found rate on real references, hidden-text detection on planted and false alarms on clean. Uses the cache, so reruns are cheap.
+- Produces: `python -m topple_pipeline.eval [--model …] --out eval/results.md` — runs resolve+grade on edges, resolve+notices on citations, the hidden-text scan on PDFs, and writes a Markdown table: edge accuracy, false-Supported rate (labelled not-supported but graded supported), retraction recall, fabrication catch rate (labelled fabricated → not_found), false not_found rate on real references, hidden-text detection on planted and false alarms on clean. Uses the cache, so reruns are cheap.
 
 - [ ] **Step 1: Write the failing tests** with fakes: metric math on a tiny labelled set (e.g. 3/4 correct → 75%; one false Supported out of 2 non-supported → 50%); the results file contains each metric line.
 - [ ] **Step 2: Run** → FAIL. **Step 3: Implement**; write `eval/README.md` explaining where to find retracted papers (Retraction Watch database), how to make fabricated references, and how to label edges. **Step 4: Run** → PASS.

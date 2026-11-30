@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: jenga-pipeline
+    name: topple-pipeline
     runtime: docker
     dockerfilePath: ./pipeline/Dockerfile
     dockerContext: .

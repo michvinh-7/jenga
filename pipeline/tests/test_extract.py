@@ -3,12 +3,12 @@ import json
 import httpx
 import pytest
 
-from jenga_pipeline import http
-from jenga_pipeline.claude import ClaudeClient, SpendMeter
-from jenga_pipeline.extract import ExtractError, extract_structure, to_graph_parts, validate
-from jenga_pipeline.prompts import escape_tags
-from jenga_pipeline.parse import ParsedDoc
-from jenga_pipeline.store import Store
+from topple_pipeline import http
+from topple_pipeline.claude import ClaudeClient, SpendMeter
+from topple_pipeline.extract import ExtractError, extract_structure, to_graph_parts, validate
+from topple_pipeline.prompts import escape_tags
+from topple_pipeline.parse import ParsedDoc
+from topple_pipeline.store import Store
 
 BAD = "Couldn't read this paper's structure"
 
@@ -321,7 +321,7 @@ def test_list_caps_count_dropped():
 
 
 def test_link_caps_per_claim_and_conclusion():
-    from jenga_pipeline.extract import MAX_CITES_PER_CLAIM, MAX_RESTS_ON
+    from topple_pipeline.extract import MAX_CITES_PER_CLAIM, MAX_RESTS_ON
     assert (MAX_CITES_PER_CLAIM, MAX_RESTS_ON) == (8, 20)
     refs = [{"key": f"R{i}", "raw": f"ref {i}", "kind": "other"} for i in range(12)]
     claims = [{"key": f"C{i}", "text": f"claim {i}", "kind": "cited",
@@ -337,7 +337,7 @@ def test_link_caps_per_claim_and_conclusion():
 
 
 def test_total_cite_links_capped_in_claim_order():
-    from jenga_pipeline.extract import MAX_LINKS
+    from topple_pipeline.extract import MAX_LINKS
     assert MAX_LINKS == 400
     refs = [{"key": f"R{i}", "raw": f"ref {i}", "kind": "other"} for i in range(8)]
     claims = [{"key": f"C{i}", "text": f"claim {i}", "kind": "cited",

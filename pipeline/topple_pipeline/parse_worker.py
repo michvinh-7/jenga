@@ -1,4 +1,4 @@
-"""Child process that parses one PDF: `python -I -m jenga_pipeline.parse_worker [--memory-mb N] [--cpu-s N]`.
+"""Child process that parses one PDF: `python -I -m topple_pipeline.parse_worker [--memory-mb N] [--cpu-s N]`.
 
 Reads the PDF bytes from stdin and writes ONE JSON document to stdout: the ParsedDoc fields
 (text, pages, title and the hidden-text scan; no spans, plus `rlimit_as`: whether the memory limit was applied), or `{"error": "..."}`
@@ -44,15 +44,15 @@ def _limit(memory_mb: int, cpu_s: int) -> bool:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(prog="jenga_pipeline.parse_worker")
+    ap = argparse.ArgumentParser(prog="topple_pipeline.parse_worker")
     ap.add_argument("--memory-mb", type=int, default=0)
     ap.add_argument("--cpu-s", type=int, default=0)
     args = ap.parse_args(argv)
     limited = _limit(args.memory_mb, args.cpu_s)
 
     data = sys.stdin.buffer.read()
-    from jenga_pipeline.hidden import scan_hidden_text
-    from jenga_pipeline.parse import ParseError, doc_to_json, parse_pdf  # imports PyMuPDF
+    from topple_pipeline.hidden import scan_hidden_text
+    from topple_pipeline.parse import ParseError, doc_to_json, parse_pdf  # imports PyMuPDF
 
     try:
         doc = parse_pdf(data)

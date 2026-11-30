@@ -1,4 +1,4 @@
-import { validateGraph, type Edge, type Graph, type GraphNode } from "@jenga/core";
+import { validateGraph, type Edge, type Graph, type GraphNode } from "@topple/core";
 
 export type Stage = "parse" | "extract" | "resolve" | "check" | "grade" | "score";
 export const STAGES: Stage[] = ["parse", "extract", "resolve", "check", "grade", "score"];

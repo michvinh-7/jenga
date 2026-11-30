@@ -9,8 +9,8 @@ from urllib.parse import unquote
 
 import httpx
 
-from jenga_pipeline.claude import ClaudeClient, SpendMeter
-from jenga_pipeline.store import Store
+from topple_pipeline.claude import ClaudeClient, SpendMeter
+from topple_pipeline.store import Store
 
 
 def invert(text: str) -> dict:

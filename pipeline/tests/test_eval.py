@@ -5,9 +5,9 @@ from pathlib import Path
 import httpx
 import pytest
 
-from jenga_pipeline import http
-from jenga_pipeline import eval as ev
-from jenga_pipeline.store import Store
+from topple_pipeline import http
+from topple_pipeline import eval as ev
+from topple_pipeline.store import Store
 
 from fakes import World
 from pdfs import WHITE, build_pdf
@@ -164,8 +164,8 @@ def test_grading_outage_is_scored_as_cant_verify(tmp_path):
 
 
 def test_unavailable_flag_is_not_cached_or_on_the_wire():
-    from jenga_pipeline import grade
-    from jenga_pipeline.grade import GradeResult, _from_dict, _to_dict, to_edge
+    from topple_pipeline import grade
+    from topple_pipeline.grade import GradeResult, _from_dict, _to_dict, to_edge
 
     assert grade._UNAVAILABLE.unavailable is True
     assert GradeResult("supported", "q", "abstract", "r").unavailable is False
@@ -421,7 +421,7 @@ def test_header_has_date_model_counts_spend_and_version(tmp_path):
     assert "claude-demo-model" in head
     assert "4 edges" in head and "1 citations" in head
     assert "Spend (USD): $" in head
-    assert "Tool version: jenga_pipeline 0.1.0" in head
+    assert "Tool version: topple_pipeline 0.1.0" in head
     import re
     assert re.search(r"\d{4}-\d{2}-\d{2}", head)
 
@@ -581,7 +581,7 @@ def test_out_that_is_the_same_file_as_an_input_is_refused(tmp_path):
 def test_spend_is_summed_across_a_utc_midnight_change(tmp_path, monkeypatch):
     import itertools
     from datetime import date
-    from jenga_pipeline import claude as claude_mod
+    from topple_pipeline import claude as claude_mod
 
     days = itertools.cycle([date(2026, 1, 1), date(2026, 1, 2)])
     monkeypatch.setattr(claude_mod, "_today", lambda: next(days))

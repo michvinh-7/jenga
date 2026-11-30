@@ -1,4 +1,4 @@
-import { validateGraph, type Graph } from "@jenga/core";
+import { validateGraph, type Graph } from "@topple/core";
 import { parsePipelineEvent, type StreamEvent } from "./events";
 import { withoutLastOverride, type TowerAction } from "./towerState";
 

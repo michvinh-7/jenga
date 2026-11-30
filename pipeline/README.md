@@ -1,6 +1,6 @@
-# Jenga pipeline
+# Topple pipeline
 
-FastAPI service that turns an uploaded paper (PDF, pasted text or a DOI) into a citation graph: it extracts claims and conclusions with Claude, resolves and checks each reference against Crossref/OpenAlex (retractions, abstracts), has Claude grade whether each source supports the claim citing it, and streams the result to the web app. Scoring itself is the sibling `core/` package (`jenga_core`).
+FastAPI service that turns an uploaded paper (PDF, pasted text or a DOI) into a citation graph: it extracts claims and conclusions with Claude, resolves and checks each reference against Crossref/OpenAlex (retractions, abstracts), has Claude grade whether each source supports the claim citing it, and streams the result to the web app. Scoring itself is the sibling `core/` package (`topple_core`).
 
 ## Endpoints
 
@@ -12,7 +12,7 @@ See `.env.example`. Secrets are marked; set them in the host's dashboard, never 
 
 | Variable | Default | Secret | Meaning |
 | --- | --- | --- | --- |
-| `DATABASE_URL` | `sqlite:///./jenga.db` | yes | SQLAlchemy URL. In production the Supabase **pooled** Postgres connection string; `postgres://` and `postgresql://` are rewritten to the psycopg 3 driver, with prepared statements off (pgbouncer transaction mode); Prisma-style params `pgbouncer`, `connection_limit`, `pool_timeout` and `schema` are dropped. |
+| `DATABASE_URL` | `sqlite:///./topple.db` | yes | SQLAlchemy URL. In production the Supabase **pooled** Postgres connection string; `postgres://` and `postgresql://` are rewritten to the psycopg 3 driver, with prepared statements off (pgbouncer transaction mode); Prisma-style params `pgbouncer`, `connection_limit`, `pool_timeout` and `schema` are dropped. |
 | `ANTHROPIC_API_KEY` | none | yes | Key for extraction and grading. Without it, runs fail with a clear message. |
 | `ALLOWED_ORIGINS` | `http://localhost:3000` | no | Comma-separated CORS origins: the exact web origin(s), scheme and host, no trailing slash. |
 | `CONTACT_EMAIL` | none | no (personal) | Put in the User-Agent sent to Crossref/OpenAlex (their polite pool). |
@@ -30,19 +30,19 @@ See `.env.example`. Secrets are marked; set them in the host's dashboard, never 
 | `TRUSTED_PROXY_HOPS` | `1` | no | Proxies in front of the service that append to `X-Forwarded-For`. See operating notes. |
 | `PORT` | `8000` (image) | no | Listen port used by the Docker `CMD`; Render sets it. |
 
-## The `jenga` command
+## The `topple` command
 
-After `pip install -e pipeline` there is a `jenga` command with plain-language help:
+After `pip install -e pipeline` there is a `topple` command with plain-language help:
 
 ```
-jenga               what you can do, and a first-time checklist
-jenga doctor        check your setup (free, offline)
-jenga serve         start the API server (--port, --reload)
-jenga precompute    build the demo paper (spends Claude money)
-jenga eval          measure accuracy on your labelled examples (spends Claude money)
+topple               what you can do, and a first-time checklist
+topple doctor        check your setup (free, offline)
+topple serve         start the API server (--port, --reload)
+topple precompute    build the demo paper (spends Claude money)
+topple eval          measure accuracy on your labelled examples (spends Claude money)
 ```
 
-Add `--help` to any command for examples. The older `python -m jenga_pipeline.precompute` and `python -m jenga_pipeline.eval` forms still work.
+Add `--help` to any command for examples. The older `python -m topple_pipeline.precompute` and `python -m topple_pipeline.eval` forms still work.
 
 ## Run locally
 
@@ -51,7 +51,7 @@ From the repo root, in a Python 3.12+ venv (`core` is installed separately; `pip
 ```sh
 pip install -c pipeline/constraints.txt "pydantic==2.13.5" -e core -e "pipeline[dev]"
 cd pipeline   # the next commands run from pipeline/
-DATABASE_URL=sqlite:///./jenga.db UPLOAD_DIR=./uploads ANTHROPIC_API_KEY=... uvicorn jenga_pipeline.main:app --reload
+DATABASE_URL=sqlite:///./topple.db UPLOAD_DIR=./uploads ANTHROPIC_API_KEY=... uvicorn topple_pipeline.main:app --reload
 pytest -q
 ```
 
@@ -59,16 +59,16 @@ Nothing loads a `.env` file by itself: export the variables, or pass `uvicorn --
 
 **Pinned dependencies:** `pipeline/constraints.txt` pins every runtime dependency (of `pipeline` and `core`) to the versions the test suite passed with; the Docker image and CI install with `-c pipeline/constraints.txt`. To upgrade: in a fresh venv run `pip install "pydantic==2.13.5" -e core -e "pipeline[dev]"` without the constraints, run the tests, then replace the list in `constraints.txt` with `pip freeze` minus the dev tools (`pytest`, `pytest-asyncio`, `iniconfig`, `pluggy`, `Pygments`) and the two `-e` lines, and update the date in its header.
 
-The local sqlite file `jenga.db` and `uploads/` are git- and docker-ignored. Live tests (`-m live`) are skipped unless their env vars are set: `JENGA_PG_URL` (a throwaway Postgres, for `tests/test_store_postgres.py`; it drops and recreates the store's tables) and `JENGA_LIVE=1` with `JENGA_API_URL` (`tests/test_live.py`).
+The local sqlite file `topple.db` and `uploads/` are git- and docker-ignored. Live tests (`-m live`) are skipped unless their env vars are set: `TOPPLE_PG_URL` (a throwaway Postgres, for `tests/test_store_postgres.py`; it drops and recreates the store's tables) and `TOPPLE_LIVE=1` with `TOPPLE_API_URL` (`tests/test_live.py`).
 
-Docker, from the repo root: `docker build -f pipeline/Dockerfile -t jenga-pipeline .` then `docker run --rm -p 8000:8000 -e PORT=8000 -e DATABASE_URL=sqlite:////tmp/j.db jenga-pipeline`.
+Docker, from the repo root: `docker build -f pipeline/Dockerfile -t topple-pipeline .` then `docker run --rm -p 8000:8000 -e PORT=8000 -e DATABASE_URL=sqlite:////tmp/j.db topple-pipeline`.
 
 ## Demo paper
 
 The web app ships a demo tower; to precompute a real one (spends Claude money). Run from the **repo root**, with `ANTHROPIC_API_KEY` and, to load it into production, the production `DATABASE_URL` in the environment:
 
 ```sh
-python -m jenga_pipeline.precompute <paper.pdf> --id demo --out web/public/papers/demo.json
+python -m topple_pipeline.precompute <paper.pdf> --id demo --out web/public/papers/demo.json
 ```
 
 It meters its Claude calls into the `spend` table of that database, so an Opus demo run against production eats into that UTC day's public `DAILY_SPEND_CAP_USD`. It has its own per-run limits for this operator-run, Opus-graded demo, which override the public `RUN_BUDGET_USD` / `MAX_GRADED_LINKS` for this command only (the server's settings are not changed): `--run-budget USD` (default 25.0; Opus grading costs roughly $0.05 per link) and `--max-graded-links N` (default 400). If any link still comes out "Not graded" (run budget, link limit or the daily cap), it prints a `WARNING: N links were not graded (...)` to stderr naming the limit, and exits **3** without replacing the demo and without writing `--out`; the previous demo stays untouched. Rerun with a higher limit, or pass `--allow-ungraded` to keep the incomplete demo anyway (it still warns). Exit codes: 0 ok, 1 the run failed, 2 bad usage or setup, 3 links left ungraded. It runs under a temporary id and replaces the old demo only after success. It stores the paper as `demo` in the database named by `DATABASE_URL` (the API serves `/papers/demo` from the database) and writes `web/public/papers/demo.json` (the website home page uses this static file). To publish: commit the exported `web/public/papers/demo.json` and redeploy Vercel.
@@ -82,7 +82,7 @@ It meters its Claude calls into the `spend` table of that database, so an Opus d
 5. Load the demo paper if you want `/papers/demo` served: see "Demo paper" above.
 6. Set `NEXT_PUBLIC_API_URL` in Vercel to the Render URL and **redeploy** the web app: the value is baked in at build time.
    Deploy (and redeploy) while the service is idle: a new instance marks every run the old one still had in flight as failed ("The check was interrupted by a restart").
-7. Run the smoke test from `pipeline/`: `JENGA_LIVE=1 JENGA_API_URL=https://<render host> pytest -m live -s` (optionally `JENGA_LIVE_DOI=<doi>`, `JENGA_LIVE_TIMEOUT=<seconds>`). It spends a little Claude money and counts toward the **3 papers per IP per hour** limit; a 429 means wait an hour, or `TRUSTED_PROXY_HOPS` is wrong (all visitors share one IP). It passes when a graph arrives, validates, has at least one citation, and the stored graph and markdown report match; it does not require any citation to be `ok`. A failure at fetch or resolve may be the chosen paper, not the deploy: the default DOI is unverified, so try another open-access paper (for example from PLOS ONE or eLife with a modest reference list) via `JENGA_LIVE_DOI`.
+7. Run the smoke test from `pipeline/`: `TOPPLE_LIVE=1 TOPPLE_API_URL=https://<render host> pytest -m live -s` (optionally `TOPPLE_LIVE_DOI=<doi>`, `TOPPLE_LIVE_TIMEOUT=<seconds>`). It spends a little Claude money and counts toward the **3 papers per IP per hour** limit; a 429 means wait an hour, or `TRUSTED_PROXY_HOPS` is wrong (all visitors share one IP). It passes when a graph arrives, validates, has at least one citation, and the stored graph and markdown report match; it does not require any citation to be `ok`. A failure at fetch or resolve may be the chosen paper, not the deploy: the default DOI is unverified, so try another open-access paper (for example from PLOS ONE or eLife with a modest reference list) via `TOPPLE_LIVE_DOI`.
 8. Run two real papers through the deployed service, one with about 20 references and one with about 60, and record the extract latency (the time between the `extract` stage's start and done events) and the day's spend for each (the `spend` table). Extraction has a 240 s limit and a timeout is not retried; if extraction gets near 240 s, the next step is streaming the extract call. Also check that both PDFs parse (a "Couldn't read this PDF" on a normal paper means `PARSE_MEMORY_MB` is too low for this host).
 
 ## Operating notes
@@ -91,7 +91,7 @@ It meters its Claude calls into the `spend` table of that database, so an Opus d
 - **`TRUSTED_PROXY_HOPS`** is how many trusted proxies append to `X-Forwarded-For`; the client IP (used only for the per-IP limit) is that many entries from the right, and must parse as an IP, else the socket peer is used. `1` is meant for Render's proxy; `0` ignores the header (use it with no proxy). Verify once after deploy that Render appends the client IP as the last entry (for example, check that two different clients are not counted as one IP), because a wrong value lets clients dodge or share the per-IP limit.
 - **Database pool:** each worker keeps a SQLAlchemy pool of 5 connections plus 10 overflow, fine behind Supabase's pooler.
 - **Retention:** papers older than `RETENTION_DAYS` and their uploaded files are deleted at startup and every 6 hours. The demo paper is kept. On startup any paper left queued or running is marked failed ("The check was interrupted by a restart"). The upload directory is ephemeral on Render, which is fine: files are only kept for retention.
-- **PDF parsing is isolated.** The server never parses a PDF itself: each one is parsed in a child process (`python -I -m jenga_pipeline.parse_worker`) limited to `PARSE_MEMORY_MB` of virtual memory and to CPU time, with a `PARSE_TIMEOUT_S` wall-clock limit, and is killed on timeout, failure or cancellation. A PDF that needs more ("Couldn't read this PDF" / "Couldn't read this file as a PDF") or takes too long ("This PDF took too long to read") fails only its own run. Parses run one at a time; extraction and grading of other runs still overlap. PDFs over 300 pages are refused. Measured on Linux (PyMuPDF 2.2, Python 3.12 image): the idle worker is ~90 MB virtual (~47 MB resident); a 40-page paper peaks at ~104 MB virtual and a 16 MB PDF with a 23 MB embedded font at ~166 MB; the default 391 MB is 1.5 x idle + 256 MB. A 23 KB PDF that expands to ~1 GB inside the extractor is stopped at the limit in about a second while the server stays at ~73 MB. `RLIMIT_AS` counts virtual memory, so do not tune the limit to resident memory; the limit is not enforced on macOS (local development).
+- **PDF parsing is isolated.** The server never parses a PDF itself: each one is parsed in a child process (`python -I -m topple_pipeline.parse_worker`) limited to `PARSE_MEMORY_MB` of virtual memory and to CPU time, with a `PARSE_TIMEOUT_S` wall-clock limit, and is killed on timeout, failure or cancellation. A PDF that needs more ("Couldn't read this PDF" / "Couldn't read this file as a PDF") or takes too long ("This PDF took too long to read") fails only its own run. Parses run one at a time; extraction and grading of other runs still overlap. PDFs over 300 pages are refused. Measured on Linux (PyMuPDF 2.2, Python 3.12 image): the idle worker is ~90 MB virtual (~47 MB resident); a 40-page paper peaks at ~104 MB virtual and a 16 MB PDF with a 23 MB embedded font at ~166 MB; the default 391 MB is 1.5 x idle + 256 MB. A 23 KB PDF that expands to ~1 GB inside the extractor is stopped at the limit in about a second while the server stays at ~73 MB. `RLIMIT_AS` counts virtual memory, so do not tune the limit to resident memory; the limit is not enforced on macOS (local development).
 - **Public limits:** 20 MB PDFs, 300 pages, 60 references per paper (a longer reference list fails the run with "Paper has more than 60 references"), 3 papers per IP per hour, 20 pending (queued plus running) runs, 3 concurrent runs, and the daily spend cap (new runs get a "budget reached" error once it is hit).
 - **Cost bounds:** each run is bounded three ways, all leaving the excess links as cant_verify with a "Not graded: ..." reason (excluded from scoring, so nothing falls because of it, and never cached): at most `MAX_LINKS` (400) citation links are kept, at most `MAX_GRADED_LINKS` (200) are graded, and before every grade call the daily cap and the run's own `RUN_BUDGET_USD` ($2.00, extraction included) are checked. So the daily cap can be overshot by at most (concurrent runs) x `RUN_BUDGET_USD` = 3 x $2 = **$6** by default, plus one extraction per run when extraction alone exceeds the run budget (it always runs) and the up to 5 grade calls per run already in flight when a budget trips (a few cents each). A timeout or 5xx after the server began work may also be billed without visible usage.
 

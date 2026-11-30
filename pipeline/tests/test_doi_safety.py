@@ -4,8 +4,8 @@ import httpcore
 import httpx
 import pytest
 
-from jenga_pipeline import http
-from jenga_pipeline.doi_input import (
+from topple_pipeline import http
+from topple_pipeline.doi_input import (
     DoiInputError, GuardedBackend, GuardedTransport, _check_url, _safe_get, fetch_open_pdf, make_pdf_client,
 )
 
@@ -236,7 +236,7 @@ async def test_guarded_backend_falls_back_to_the_next_vetted_address_on_timeout(
 async def test_pdf_client_settings():
     c = make_pdf_client(resolver)
     try:
-        assert c.headers["user-agent"] == "jenga/0.1" and c.headers["accept-encoding"] == "identity"
+        assert c.headers["user-agent"] == "topple/0.1" and c.headers["accept-encoding"] == "identity"
         assert c.follow_redirects is False and c.trust_env is False
         assert isinstance(c._transport, GuardedTransport)
     finally:

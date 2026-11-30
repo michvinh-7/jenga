@@ -1,10 +1,10 @@
-"""The `jenga` command: one front door to the pipeline's tools, with plain-language help.
+"""The `topple` command: one front door to the pipeline's tools, with plain-language help.
 
-    jenga                 show what you can do
-    jenga doctor          check your setup (no network, no cost)
-    jenga serve           start the API server
-    jenga precompute ...  build the demo paper (spends Claude money)
-    jenga eval ...        measure accuracy on your labelled examples (spends Claude money)
+    topple                 show what you can do
+    topple doctor          check your setup (no network, no cost)
+    topple serve           start the API server
+    topple precompute ...  build the demo paper (spends Claude money)
+    topple eval ...        measure accuracy on your labelled examples (spends Claude money)
 """
 
 from __future__ import annotations
@@ -16,25 +16,25 @@ import sys
 from pathlib import Path
 
 HOME_HELP = """\
-jenga: check how solid a research paper's sources are.
+topple: check how solid a research paper's sources are.
 
 WHAT YOU CAN DO
-  jenga doctor       Check your setup. Free, takes a second. Start here.
-  jenga serve        Start the server the web app talks to.
-  jenga precompute   Run one paper through the whole check and save it as the demo.
+  topple doctor       Check your setup. Free, takes a second. Start here.
+  topple serve        Start the server the web app talks to.
+  topple precompute   Run one paper through the whole check and save it as the demo.
                      Costs real Claude money.
-  jenga eval         Measure how accurate the checks are on examples you labelled.
+  topple eval         Measure how accurate the checks are on examples you labelled.
                      Costs real Claude money, and asks first when it could be a lot.
 
 FIRST TIME
   1. export ANTHROPIC_API_KEY=sk-ant-...      (your key, kept out of the code)
-  2. jenga doctor                             (tells you what is missing)
-  3. jenga serve                              (then run the web app: npm run dev -w web)
+  2. topple doctor                             (tells you what is missing)
+  3. topple serve                              (then run the web app: npm run dev -w web)
 
 GET HELP ON ONE COMMAND
-  jenga serve --help
-  jenga precompute --help
-  jenga eval --help
+  topple serve --help
+  topple precompute --help
+  topple eval --help
 
 Nothing here changes your files or spends money unless the command says it does.
 More detail: pipeline/README.md (deploying) and eval/README.md (labelled examples).
@@ -52,9 +52,9 @@ It always runs one worker: runs and rate limits are kept in memory, so more woul
 
 SERVE_EXAMPLES = """\
 examples:
-  jenga serve                    http://127.0.0.1:8000
-  jenga serve --port 8001        use another port (8001 may be taken by another project)
-  jenga serve --reload           restart on code changes, for development
+  topple serve                    http://127.0.0.1:8000
+  topple serve --port 8001        use another port (8001 may be taken by another project)
+  topple serve --reload           restart on code changes, for development
 
 then point the web app at it:
   NEXT_PUBLIC_API_URL=http://127.0.0.1:8000 npm run dev -w web
@@ -79,10 +79,10 @@ def _note(msg: str) -> None:
 
 
 def doctor(argv: list[str]) -> int:
-    ap = argparse.ArgumentParser(prog="jenga doctor", description=DOCTOR_HELP,
+    ap = argparse.ArgumentParser(prog="topple doctor", description=DOCTOR_HELP,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.parse_args(argv)
-    from jenga_pipeline.config import Settings
+    from topple_pipeline.config import Settings
 
     problems = 0
     print("Checking your setup\n")
@@ -101,12 +101,12 @@ def doctor(argv: list[str]) -> int:
         problems += 1
 
     for name, label in (("pymupdf", "PDF reader (PyMuPDF)"), ("fastapi", "web framework (FastAPI)"),
-                        ("uvicorn", "server (uvicorn)"), ("jenga_core", "scoring engine (jenga_core)")):
+                        ("uvicorn", "server (uvicorn)"), ("topple_core", "scoring engine (topple_core)")):
         try:
             importlib.import_module(name)
             _ok(label)
         except ImportError:
-            hint = "pip install -e core" if name == "jenga_core" else "pip install -e 'pipeline[dev]' -c pipeline/constraints.txt"
+            hint = "pip install -e core" if name == "topple_core" else "pip install -e 'pipeline[dev]' -c pipeline/constraints.txt"
             _bad(f"{label} is missing. Run: {hint}")
             problems += 1
 
@@ -126,14 +126,14 @@ def doctor(argv: list[str]) -> int:
     print(f"  models   read and grade: {settings.extract_model}; demo grading: {settings.grade_model_demo}")
 
     if problems:
-        print(f"\n{problems} thing(s) to fix. Then run `jenga doctor` again.")
+        print(f"\n{problems} thing(s) to fix. Then run `topple doctor` again.")
         return 1
-    print("\nAll good. Next: `jenga serve`")
+    print("\nAll good. Next: `topple serve`")
     return 0
 
 
 def serve(argv: list[str]) -> int:
-    ap = argparse.ArgumentParser(prog="jenga serve", description=SERVE_HELP, epilog=SERVE_EXAMPLES,
+    ap = argparse.ArgumentParser(prog="topple serve", description=SERVE_HELP, epilog=SERVE_EXAMPLES,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--host", default="127.0.0.1",
                     help="address to listen on (default 127.0.0.1, only this computer)")
@@ -141,12 +141,12 @@ def serve(argv: list[str]) -> int:
     ap.add_argument("--reload", action="store_true", help="restart when code changes (development only)")
     args = ap.parse_args(argv)
     if not os.environ.get("ANTHROPIC_API_KEY"):
-        print("Note: ANTHROPIC_API_KEY is not set, so papers can't be checked yet. Run `jenga doctor`.\n",
+        print("Note: ANTHROPIC_API_KEY is not set, so papers can't be checked yet. Run `topple doctor`.\n",
               file=sys.stderr)
     import uvicorn
 
     print(f"Starting on http://{args.host}:{args.port}  (Ctrl+C to stop)")
-    uvicorn.run("jenga_pipeline.main:app", host=args.host, port=args.port, workers=1, reload=args.reload)
+    uvicorn.run("topple_pipeline.main:app", host=args.host, port=args.port, workers=1, reload=args.reload)
     return 0
 
 
@@ -161,13 +161,13 @@ def main(argv: list[str] | None = None) -> int:
     if cmd == "serve":
         return serve(rest)
     if cmd == "precompute":
-        from jenga_pipeline import precompute
-        return precompute.main(rest, prog="jenga precompute")
+        from topple_pipeline import precompute
+        return precompute.main(rest, prog="topple precompute")
     if cmd == "eval":
-        from jenga_pipeline import eval as eval_mod
-        return eval_mod.main(rest, prog="jenga eval")
-    print(f"jenga: '{cmd}' is not a command.\n", file=sys.stderr)
-    print("Commands: doctor, serve, precompute, eval. Run `jenga` to see what each does.", file=sys.stderr)
+        from topple_pipeline import eval as eval_mod
+        return eval_mod.main(rest, prog="topple eval")
+    print(f"topple: '{cmd}' is not a command.\n", file=sys.stderr)
+    print("Commands: doctor, serve, precompute, eval. Run `topple` to see what each does.", file=sys.stderr)
     return 2
 
 

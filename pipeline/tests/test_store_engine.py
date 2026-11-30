@@ -5,7 +5,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.schema import CreateTable
 
-from jenga_pipeline.store import engine_kwargs, normalize_database_url, spend
+from topple_pipeline.store import engine_kwargs, normalize_database_url, spend
 
 
 @pytest.mark.parametrize("url,expected", [
@@ -52,12 +52,12 @@ def test_spend_column_is_double_precision():
 def test_postgres_test_guard_refuses_populated_databases(monkeypatch):
     from test_store_postgres import refuse_if_populated
 
-    from jenga_pipeline.store import Store
-    monkeypatch.delenv("JENGA_PG_ALLOW_WIPE", raising=False)
+    from topple_pipeline.store import Store
+    monkeypatch.delenv("TOPPLE_PG_ALLOW_WIPE", raising=False)
     store = Store("sqlite:///:memory:")
     refuse_if_populated(store.engine)  # empty papers table: fine
     store.create_paper("text", "x", None, "m")
     with pytest.raises(RuntimeError, match="refusing"):
         refuse_if_populated(store.engine)
-    monkeypatch.setenv("JENGA_PG_ALLOW_WIPE", "1")
+    monkeypatch.setenv("TOPPLE_PG_ALLOW_WIPE", "1")
     refuse_if_populated(store.engine)

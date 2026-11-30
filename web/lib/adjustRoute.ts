@@ -1,4 +1,4 @@
-import { GraphError, validateGraph, type Graph } from "@jenga/core";
+import { GraphError, validateGraph, type Graph } from "@topple/core";
 import {
   ADJUST_DAILY_LIMIT,
   AdjustError,

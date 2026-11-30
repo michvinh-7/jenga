@@ -13,9 +13,9 @@ import pdfs
 import pymupdf
 import pytest
 
-from jenga_pipeline import parse
-from jenga_pipeline.hidden import scan_hidden_text
-from jenga_pipeline.parse import MAX_PAGES, ParseError, parse_pdf, parse_pdf_safe
+from topple_pipeline import parse
+from topple_pipeline.hidden import scan_hidden_text
+from topple_pipeline.parse import MAX_PAGES, ParseError, parse_pdf, parse_pdf_safe
 
 LINUX = sys.platform.startswith("linux")
 RSS_UNIT = 1 if sys.platform == "darwin" else 1024  # ru_maxrss: bytes on macOS, KiB on Linux
@@ -57,7 +57,7 @@ def many_pages(n: int) -> bytes:
 
 
 def run_worker(data: bytes, *args: str) -> subprocess.CompletedProcess:
-    return subprocess.run([sys.executable, "-I", "-m", "jenga_pipeline.parse_worker", *args],
+    return subprocess.run([sys.executable, "-I", "-m", "topple_pipeline.parse_worker", *args],
                           input=data, capture_output=True, timeout=120)
 
 
@@ -232,5 +232,5 @@ async def test_parses_are_serialised(monkeypatch):
 
 def test_worker_command_is_isolated_and_carries_the_limits():
     cmd = parse._worker_command(512, 60)
-    assert cmd[:4] == [sys.executable, "-I", "-m", "jenga_pipeline.parse_worker"]
+    assert cmd[:4] == [sys.executable, "-I", "-m", "topple_pipeline.parse_worker"]
     assert cmd[cmd.index("--memory-mb") + 1] == "512" and "--cpu-s" in cmd

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { Edge, GraphNode, Override, Verdict } from "@jenga/core";
+import type { Edge, GraphNode, Override, Verdict } from "@topple/core";
 
 const VERDICTS: [Verdict, string][] = [
   ["supported", "Supported"],

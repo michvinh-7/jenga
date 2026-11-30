@@ -1,18 +1,18 @@
-# Jenga Tower Implementation Plan
+# Topple Tower Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Build the Next.js web app that shows a paper as a stress-testable tower (inspect, pull/restore, built-in overrides, "Ask Claude to adjust"), runs fully on the demo paper with no backend, and talks to the pipeline API when one is configured.
 
-**Architecture:** `web/` is a Next.js App Router app that imports `@jenga/core` (the TypeScript engine in `core-ts/`) for all scoring, so every pull and edit recomputes in the browser. A `PaperSource` interface hides where graphs come from: `FixtureSource` (static demo JSON, no server) or `ApiSource` (the FastAPI pipeline's endpoints and server-sent events, built by later lanes). Pure functions (`towerReducer`, `layoutTower`, `stateStyle`, adjust request/response helpers) carry the logic and are unit-tested; React components stay thin. The one server piece this lane owns is `/api/adjust`, a Next route that asks Claude for a patch made only of built-in override ops.
+**Architecture:** `web/` is a Next.js App Router app that imports `@topple/core` (the TypeScript engine in `core-ts/`) for all scoring, so every pull and edit recomputes in the browser. A `PaperSource` interface hides where graphs come from: `FixtureSource` (static demo JSON, no server) or `ApiSource` (the FastAPI pipeline's endpoints and server-sent events, built by later lanes). Pure functions (`towerReducer`, `layoutTower`, `stateStyle`, adjust request/response helpers) carry the logic and are unit-tested; React components stay thin. The one server piece this lane owns is `/api/adjust`, a Next route that asks Claude for a patch made only of built-in override ops.
 
-**Tech Stack:** Next.js 15 (App Router, TypeScript), React 19, SVG, vitest + @testing-library/react + jsdom, `@jenga/core` via `file:../core-ts`, Anthropic Messages API over `fetch` (no SDK). Framer Motion only in the stretch task.
+**Tech Stack:** Next.js 15 (App Router, TypeScript), React 19, SVG, vitest + @testing-library/react + jsdom, `@topple/core` via `file:../core-ts`, Anthropic Messages API over `fetch` (no SDK). Framer Motion only in the stretch task.
 
 **Spec:** `docs/superpowers/specs/2026-11-27-jenga-design.md` (§2 anti-goals, §5 overrides and interjection, §6 API + public deployment, §8 web UI, §9 tower lane, §10 acceptance). Builds on `docs/superpowers/plans/2026-11-27-jenga-core.md` (merged).
 
 ## Global Constraints
 
-- All scoring comes from `@jenga/core` (`computeStability`, `applyOverrides`, `pull`, `restore`, `sinkingSources`, `validateGraph`, `stateFor`). The web app never reimplements scoring or override rules.
+- All scoring comes from `@topple/core` (`computeStability`, `applyOverrides`, `pull`, `restore`, `sinkingSources`, `validateGraph`, `stateFor`). The web app never reimplements scoring or override rules.
 - Pull/restore recompute in the browser in < 200 ms on a 60-reference paper; no server call is needed to recompute.
 - Color carries one meaning: stable green `#2e9d5b`, wobbling yellow `#e0b023`, fallen red `#d64541`, unscored/unresolved hatched grey `#9aa0a6`, floating hatched outline, excluded dimmed at 35% opacity. Own-data claims are solid slate `#5b6b7f` with an "Own data" label, never green/yellow/red.
 - Layer width fixed at 960 px. At most 12 blocks per row in every layer; citations wrap to at most 2 rows, the rest show as one "+N more" overflow chip.
@@ -37,7 +37,7 @@
 ## File Structure
 
 ```
-core/jenga_core/schema.py              # Task 1 (strict validation)
+core/topple_core/schema.py              # Task 1 (strict validation)
 fixtures/towers/reject/*.json          # Task 1 (4 new reject fixtures)
 contract/events.md                     # Task 7 (event stream contract for the pipeline lane)
 package.json                           # root npm workspaces: core-ts, web
@@ -63,7 +63,7 @@ web/README.md                          # env vars, local run, Vercel steps
 ### Task 1: Strict Python validation (parked item from core)
 
 **Files:**
-- Modify: `core/jenga_core/schema.py`
+- Modify: `core/topple_core/schema.py`
 - Create: `fixtures/towers/reject/{page_string,health_string,excluded_int,from_underscore}.json`
 - Test: `core/tests/test_schema.py` (existing reject-fixture test picks the new files up; core-ts parity test does too)
 
@@ -81,12 +81,12 @@ web/README.md                          # env vars, local run, Vercel steps
 ### Task 2: Web app scaffold and tower state
 
 **Files:**
-- Create: root `package.json` (`"workspaces": ["core-ts", "web"]`), `web/package.json` (dependency `"@jenga/core": "file:../core-ts"`), `web/next.config.ts` (`transpilePackages: ["@jenga/core"]`), `web/tsconfig.json`, `web/vitest.config.ts` (jsdom), `web/vitest.setup.ts`, `web/public/papers/demo.json` (copy of `fixtures/towers/mock_tower.json`'s graph, `paper.title` set to "Sample tower (demo)"), `web/lib/towerState.ts`
+- Create: root `package.json` (`"workspaces": ["core-ts", "web"]`), `web/package.json` (dependency `"@topple/core": "file:../core-ts"`), `web/next.config.ts` (`transpilePackages: ["@topple/core"]`), `web/tsconfig.json`, `web/vitest.config.ts` (jsdom), `web/vitest.setup.ts`, `web/public/papers/demo.json` (copy of `fixtures/towers/mock_tower.json`'s graph, `paper.title` set to "Sample tower (demo)"), `web/lib/towerState.ts`
 - Modify: `.github/workflows/core.yml` (add a `web` job: Node 22, `npm ci` at root, `npm test -w web`, `npm run typecheck -w web`, `npm run build -w web`)
 - Test: `web/test/towerState.test.ts`
 
 **Interfaces:**
-- Consumes: `@jenga/core` exports listed in Global Constraints; types `Graph`, `Override`, `BlockResult`.
+- Consumes: `@topple/core` exports listed in Global Constraints; types `Graph`, `Override`, `BlockResult`.
 - Produces (`web/lib/towerState.ts`):
   - `type TowerAction = { type: "pull"; id: string } | { type: "restore"; id: string } | { type: "apply"; ops: Override[] } | { type: "load"; graph: Graph }`
   - `interface TowerState { graph: Graph; results: Record<string, BlockResult>; error: string | null }`
@@ -148,7 +148,7 @@ test("styles", () => { expect(stateStyle("fallen").fill).toBe("#d64541"); expect
 ### Task 4: Tower view on the demo page
 
 **Files:**
-- Create: `web/components/Tower.tsx`, `web/components/Block.tsx`, `web/app/page.tsx` (replace scaffold page), `web/app/layout.tsx` (title "Jenga")
+- Create: `web/components/Tower.tsx`, `web/components/Block.tsx`, `web/app/page.tsx` (replace scaffold page), `web/app/layout.tsx` (title "Topple")
 - Test: `web/test/Tower.test.tsx`
 
 **Interfaces:**
@@ -305,7 +305,7 @@ test("panel previews then applies only on Accept", async () => { /* fake fetch r
 
 **Files:**
 - Create: `web/README.md`, `web/.env.example`
-- Modify: `web/app/page.tsx` (footer: "Scores test the paper's sources, not its own experiments."), root `README.md` (create if missing: what Jenga is, repo layout, how to run core and web)
+- Modify: `web/app/page.tsx` (footer: "Scores test the paper's sources, not its own experiments."), root `README.md` (create if missing: what Topple is, repo layout, how to run core and web)
 - Test: `web/test/home.test.tsx`
 
 **Interfaces:**

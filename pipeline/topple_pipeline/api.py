@@ -19,21 +19,21 @@ from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response, StreamingResponse
-from jenga_core.overrides import OverrideError, apply_overrides
-from jenga_core.report import render_markdown
-from jenga_core.schema import Graph, GraphError, Override
-from jenga_core.stability import compute_stability
+from topple_core.overrides import OverrideError, apply_overrides
+from topple_core.report import render_markdown
+from topple_core.schema import Graph, GraphError, Override
+from topple_core.stability import compute_stability
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr
 from starlette.datastructures import Headers, UploadFile
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from jenga_pipeline.claude import ClaudeClient, SpendMeter
-from jenga_pipeline.config import Settings
-from jenga_pipeline.doi_input import FETCH_FAILED, DoiInputError, fetch_open_pdf
-from jenga_pipeline.http import make_client
-from jenga_pipeline.resolve import CACHE_TTL, normalise_doi
-from jenga_pipeline.runner import EventBus, Runner
-from jenga_pipeline.store import DEMO_ID, PaperRow, Store
+from topple_pipeline.claude import ClaudeClient, SpendMeter
+from topple_pipeline.config import Settings
+from topple_pipeline.doi_input import FETCH_FAILED, DoiInputError, fetch_open_pdf
+from topple_pipeline.http import make_client
+from topple_pipeline.resolve import CACHE_TTL, normalise_doi
+from topple_pipeline.runner import EventBus, Runner
+from topple_pipeline.store import DEMO_ID, PaperRow, Store
 
 log = logging.getLogger(__name__)
 
@@ -273,7 +273,7 @@ def create_app(settings: Settings, store: Store | None = None, client: httpx.Asy
             if own_client:
                 await client.aclose()
 
-    app = FastAPI(title="Jenga pipeline", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+    app = FastAPI(title="Topple pipeline", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.state.store, app.state.bus, app.state.tasks = store, bus, tasks
     app.state.paper_locks = paper_locks
     app.add_middleware(_BodyLimit)
@@ -544,7 +544,7 @@ def create_app(settings: Settings, store: Store | None = None, client: httpx.Asy
         if format == "md":
             return Response(
                 render_markdown(row.graph), media_type="text/markdown; charset=utf-8",
-                headers={"Content-Disposition": f'attachment; filename="jenga-report-{paper_id}.md"'},
+                headers={"Content-Disposition": f'attachment; filename="topple-report-{paper_id}.md"'},
             )
         if format == "pdf":
             raise HTTPException(501, "PDF export isn't available yet")

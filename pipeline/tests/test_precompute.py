@@ -4,14 +4,14 @@ from datetime import date
 
 import httpx
 import pytest
-from jenga_core.schema import load_graph
+from topple_core.schema import load_graph
 
-from jenga_pipeline import http
-from jenga_pipeline.api import create_app
-from jenga_pipeline.claude import _today
-from jenga_pipeline.config import Settings
-from jenga_pipeline.precompute import main
-from jenga_pipeline.store import Store, papers
+from topple_pipeline import http
+from topple_pipeline.api import create_app
+from topple_pipeline.claude import _today
+from topple_pipeline.config import Settings
+from topple_pipeline.precompute import main
+from topple_pipeline.store import Store, papers
 
 from fakes import World
 from pdfs import build_pdf, empty_pdf
@@ -153,7 +153,7 @@ def test_ctrl_c_leaves_the_old_demo_and_no_temp_row(tmp_path, monkeypatch, capsy
     async def interrupted(self, *a, **k):
         raise KeyboardInterrupt
 
-    monkeypatch.setattr("jenga_pipeline.precompute.Runner.run", interrupted)
+    monkeypatch.setattr("topple_pipeline.precompute.Runner.run", interrupted)
     assert run(tmp_path, "--title", "New")[0] == 1
     assert store_of(tmp_path).get_paper("demo").graph.model_dump_json() == before
     assert all_ids(tmp_path) == ["demo"]
@@ -210,7 +210,7 @@ def test_database_error_is_a_readable_exit_1(tmp_path, monkeypatch, capsys):
 # ---- the demo's own cost limits; never hide ungraded links (ruling P57) -----------------------
 
 def test_defaults_grade_everything_and_override_the_public_limits(tmp_path, capsys, monkeypatch):
-    from jenga_pipeline import precompute as pc
+    from topple_pipeline import precompute as pc
     seen = {}
     real = pc.Runner.__init__
 

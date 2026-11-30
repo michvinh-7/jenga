@@ -15,7 +15,7 @@ from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
 
-from jenga_core.schema import Graph
+from topple_core.schema import Graph
 from sqlalchemy import (
     Column, Date, DateTime, Float, MetaData, String, Table, Text,
     create_engine, delete, func, insert, select, update,

@@ -4,9 +4,9 @@ from pathlib import Path
 
 import pytest
 
-from jenga_core.overrides import OverrideError, apply_overrides
-from jenga_core.schema import Graph, Override
-from jenga_core.stability import compute_stability
+from topple_core.overrides import OverrideError, apply_overrides
+from topple_core.schema import Graph, Override
+from topple_core.stability import compute_stability
 
 FIX = Path(__file__).resolve().parents[2] / "fixtures/towers"
 MOCK = json.loads((FIX / "mock_tower.json").read_text())["graph"]
@@ -169,7 +169,7 @@ def test_pins_returned_last_wins():
 
 
 def test_applied_view_keeps_only_pins():
-    from jenga_core.schema import load_graph
+    from topple_core.schema import load_graph
 
     g = load_graph(FIX / "overrides.json")
     applied, _ = apply_overrides(g)
@@ -179,7 +179,7 @@ def test_applied_view_keeps_only_pins():
 
 @pytest.mark.parametrize("name", ["overrides.json", "pin_precedence.json"])
 def test_applied_view_rescores_and_reapplies_identically(name):
-    from jenga_core.schema import load_graph
+    from topple_core.schema import load_graph
 
     g = load_graph(FIX / name)
     applied, pins = apply_overrides(g)

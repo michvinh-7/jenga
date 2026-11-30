@@ -1,4 +1,4 @@
-import { applyOverrides, GraphError, OverrideError, type Graph, type Override } from "@jenga/core";
+import { applyOverrides, GraphError, OverrideError, type Graph, type Override } from "@topple/core";
 import schema from "../../contract/graph.schema.json" with { type: "json" };
 
 export const ADJUST_MODEL = "claude-sonnet-5-5";
@@ -21,7 +21,7 @@ export class AdjustError extends Error {
 
 const CANT_EXPRESS = "Claude couldn't express that as a change";
 
-const SYSTEM_PROMPT = `You adjust a Jenga tower: a graph of a paper's citations, claims and conclusions whose stability is scored by fixed rules.
+const SYSTEM_PROMPT = `You adjust a Topple tower: a graph of a paper's citations, claims and conclusions whose stability is scored by fixed rules.
 
 You may only propose changes using these seven operations, as a list of override objects:
 - set_verdict: edge [from, to], verdict (supported | partly | contradicted | cant_verify), reason

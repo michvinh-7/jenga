@@ -25,3 +25,69 @@ test("a fallen block stays clickable and opens its card", async () => {
   await userEvent.click(screen.getByRole("button"));
   expect(onSelect).toHaveBeenCalledWith(node.id);
 });
+
+function renderBlock(state: "fallen" | "unresolved" | "stable") {
+  const node = demo.nodes.find((n) => n.layer === "claim")!;
+  render(
+    <svg>
+      <Block
+        box={{ id: node.id, layer: "claim", x: 0, y: 0, w: 160, h: 44 }}
+        node={node}
+        result={{ score: state === "fallen" ? 0.1 : null, state }}
+        selected={false}
+        dimmed={false}
+        highlighted={false}
+        onSelect={() => {}}
+        onPull={() => {}}
+        onHover={() => {}}
+      />
+    </svg>,
+  );
+}
+
+test("fallen shows an aria-hidden cross, keeps its accessible name and does not fade", () => {
+  renderBlock("fallen");
+  const g = screen.getByRole("button");
+  expect(g.getAttribute("aria-label")).toMatch(/ — fallen$/);
+  expect(document.querySelector('text[aria-hidden="true"]')?.textContent).toBe("✕");
+  expect(g.querySelector("g")?.style.opacity).not.toBe("0.6");
+});
+
+test("unresolved shows an aria-hidden question mark", () => {
+  renderBlock("unresolved");
+  expect(document.querySelector('text[aria-hidden="true"]')?.textContent).toBe("?");
+});
+
+test("a long name is truncated clear of the status glyph", () => {
+  const node = { ...demo.nodes.find((n) => n.layer === "claim")!, label: "A".repeat(80) };
+  const w = 120;
+  const render1 = (state: "fallen" | "stable") =>
+    render(
+      <svg>
+        <Block
+          box={{ id: node.id, layer: "claim", x: 0, y: 0, w, h: 44 }}
+          node={node}
+          result={{ score: 0.1, state }}
+          selected={false}
+          dimmed={false}
+          highlighted={false}
+          onSelect={() => {}}
+          onPull={() => {}}
+          onHover={() => {}}
+        />
+      </svg>,
+    );
+  const { unmount } = render1("fallen");
+  const name = Array.from(document.querySelectorAll("text:not([aria-hidden])")).find((t) => t.textContent?.startsWith("AAA"))!;
+  // Name ends (7px per char) at least 16px before the right padding where the glyph sits.
+  expect(8 + name.textContent!.length * 7).toBeLessThanOrEqual(w - 8 - 10);
+  unmount();
+  render1("stable");
+  const plain = Array.from(document.querySelectorAll("text")).find((t) => t.textContent?.startsWith("AAA"))!;
+  expect(plain.textContent!.length).toBeGreaterThan(name.textContent!.length);
+});
+
+test("stable shows no status glyph", () => {
+  renderBlock("stable");
+  expect(document.querySelector('text[aria-hidden="true"]')).toBeNull();
+});

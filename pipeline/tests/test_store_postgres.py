@@ -1,7 +1,7 @@
-"""Store round-trips against a real Postgres. Skipped unless JENGA_PG_URL is set, e.g.
-JENGA_PG_URL=postgresql://postgres:pw@localhost:55432/postgres pytest -m live tests/test_store_postgres.py
+"""Store round-trips against a real Postgres. Skipped unless TOPPLE_PG_URL is set, e.g.
+TOPPLE_PG_URL=postgresql://postgres:pw@localhost:55432/postgres pytest -m live tests/test_store_postgres.py
 Drops and recreates the store's tables: point it at a throwaway database only. It refuses to run if
-any of its tables (papers, cache, spend) already has rows, unless JENGA_PG_ALLOW_WIPE=1."""
+any of its tables (papers, cache, spend) already has rows, unless TOPPLE_PG_ALLOW_WIPE=1."""
 
 import json
 import os
@@ -9,13 +9,13 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
-from jenga_core.schema import Graph
+from topple_core.schema import Graph
 from sqlalchemy import inspect, text
 
-from jenga_pipeline.store import DEMO_ID, Store, metadata
+from topple_pipeline.store import DEMO_ID, Store, metadata
 
-PG_URL = os.environ.get("JENGA_PG_URL")
-pytestmark = [pytest.mark.live, pytest.mark.skipif(not PG_URL, reason="JENGA_PG_URL not set")]
+PG_URL = os.environ.get("TOPPLE_PG_URL")
+pytestmark = [pytest.mark.live, pytest.mark.skipif(not PG_URL, reason="TOPPLE_PG_URL not set")]
 
 MOCK = Path(__file__).resolve().parents[2] / "fixtures" / "towers" / "mock_tower.json"
 
@@ -23,14 +23,14 @@ MOCK = Path(__file__).resolve().parents[2] / "fixtures" / "towers" / "mock_tower
 def refuse_if_populated(engine) -> None:
     """Never wipe a database that holds any of the store's data (the owner has the production URL:
     papers, cached lookups and the spend history all matter) without an explicit opt-in."""
-    if os.environ.get("JENGA_PG_ALLOW_WIPE") == "1":
+    if os.environ.get("TOPPLE_PG_ALLOW_WIPE") == "1":
         return
     present = inspect(engine)
     with engine.connect() as c:
         for table in ("papers", "cache", "spend"):
             if present.has_table(table) and c.execute(text(f"SELECT count(*) FROM {table}")).scalar_one():
                 raise RuntimeError(f"refusing to wipe a database whose {table} table has rows; "
-                                   "set JENGA_PG_ALLOW_WIPE=1 to override")
+                                   "set TOPPLE_PG_ALLOW_WIPE=1 to override")
 
 
 @pytest.fixture

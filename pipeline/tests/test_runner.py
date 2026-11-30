@@ -3,17 +3,17 @@ import json
 import logging
 
 import pytest
-from jenga_core.constants import HEALTH
-from jenga_core.report import render_markdown
-from jenga_core.schema import Edge, Graph, Node, parse_graph, validate_graph
-from jenga_core.stability import state_for
+from topple_core.constants import HEALTH
+from topple_core.report import render_markdown
+from topple_core.schema import Edge, Graph, Node, parse_graph, validate_graph
+from topple_core.stability import state_for
 
-from jenga_pipeline import http
-from jenga_pipeline import runner as runner_mod
-from jenga_pipeline.config import Settings
-from jenga_pipeline.resolve import Resolved
-from jenga_pipeline.runner import EventBus, Runner
-from jenga_pipeline.store import Store
+from topple_pipeline import http
+from topple_pipeline import runner as runner_mod
+from topple_pipeline.config import Settings
+from topple_pipeline.resolve import Resolved
+from topple_pipeline.runner import EventBus, Runner
+from topple_pipeline.store import Store
 
 from fakes import World, claim, conclusion, ref, structure
 from pdfs import build_pdf, empty_pdf
@@ -182,7 +182,7 @@ async def test_pdf_source_runs():
 
 
 async def test_server_path_never_parses_a_pdf_in_process(monkeypatch):
-    from jenga_pipeline import parse as parse_mod
+    from topple_pipeline import parse as parse_mod
 
     def boom(_):
         raise AssertionError("parse_pdf called in the server process")
@@ -202,7 +202,7 @@ async def test_runner_passes_the_parse_limits(monkeypatch):
 
     async def fake_safe(data, *, memory_mb=None, timeout_s=None):
         seen.update(memory_mb=memory_mb, timeout_s=timeout_s)
-        from jenga_pipeline.parse import parse_pdf
+        from topple_pipeline.parse import parse_pdf
         return parse_pdf(data)
 
     monkeypatch.setattr(runner_mod, "parse_pdf_safe", fake_safe)
@@ -307,7 +307,7 @@ async def test_unexpected_exception_is_generic_and_names_running_stage(monkeypat
     assert "secret-key-xyz" not in str(events)
     # the log names the exception type and stage only: a message (e.g. a pydantic error) can embed paper text
     assert "secret-key-xyz" not in caplog.text
-    rec = [r for r in caplog.records if r.name == "jenga_pipeline.runner" and r.levelno >= logging.ERROR]
+    rec = [r for r in caplog.records if r.name == "topple_pipeline.runner" and r.levelno >= logging.ERROR]
     assert len(rec) == 1 and rec[0].exc_info is None
     assert "RuntimeError" in rec[0].getMessage() and f"stage {stage}" in rec[0].getMessage()
     row = rig.store.get_paper(rig.pid)
@@ -642,7 +642,7 @@ def one_at_a_time(monkeypatch):
 
 def priced(monkeypatch, usd_per_call: float):
     """Every fake Claude call (10 input tokens) costs `usd_per_call`."""
-    from jenga_pipeline import claude as claude_mod
+    from topple_pipeline import claude as claude_mod
     monkeypatch.setitem(claude_mod.PRICES, MODEL, (usd_per_call * 1e6 / 10, 0.0))
 
 

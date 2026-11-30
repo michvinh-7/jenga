@@ -1,8 +1,8 @@
-# Runtime dependency pins for jenga-pipeline + jenga-core (the Docker image and CI install with
+# Runtime dependency pins for topple-pipeline + topple-core (the Docker image and CI install with
 # `pip install -c pipeline/constraints.txt ...`). Dev-only tools (pytest, pytest-asyncio) are not pinned.
 #
 # Generated 2026-11-29 from the venv the test suite passed in, as the runtime dependency closure of
-# jenga-pipeline and jenga-core read from the installed package metadata (pipeline[dev] extras and
+# topple-pipeline and topple-core read from the installed package metadata (pipeline[dev] extras and
 # the two local packages excluded). To regenerate: install `pip install "pydantic==2.13.5" -e core
 # -e "pipeline[dev]"` in a fresh venv, run the tests, then walk the closure (or `pip freeze` and
 # drop pytest, pytest-asyncio, iniconfig, pluggy, Pygments and the two -e lines) and replace the

@@ -1,14 +1,16 @@
 "use client";
 
-import type { BlockResult, GraphNode } from "@jenga/core";
+import type { BlockResult, GraphNode } from "@topple/core";
 import { motion, useReducedMotion } from "framer-motion";
 import type { BlockBox } from "../lib/layout";
-import { stateStyle } from "../lib/style";
+import { inkFor, stateStyle } from "../lib/style";
+import { useTheme } from "../lib/theme";
 import { displayName } from "../lib/names";
 import { motionFor } from "../lib/motion";
 
 const CHAR_W = 7; // approximate glyph width at 12px
 const PAD = 8;
+const GLYPH_RESERVE = 16; // room kept free at the right edge for the status glyph
 
 function truncate(text: string, w: number): string {
   const max = Math.max(1, Math.floor((w - 2 * PAD) / CHAR_W));
@@ -43,17 +45,17 @@ export default function Block({
   onHover,
 }: BlockProps) {
   const { id, x, y, w, h, layer } = box;
-  const style = stateStyle(result.state, node.kind ?? undefined);
+  const theme = useTheme();
+  const style = stateStyle(result.state, node.kind ?? undefined, theme);
   const full = displayName(node);
   const ownData = layer === "claim" && node.kind === "own_data";
-  // Light text only on the saturated solid fills; the yellow, grey and unfilled bodies need dark text.
-  const solid = style.pattern === "none" && !style.outline;
-  const lightText = solid && style.fill !== "#e0b023" && style.fill !== "#9aa0a6";
-  const textFill = lightText ? "#fff" : "#1c1f23";
+  const textFill = inkFor(theme);
+  // Colour is never the only signal: fallen also tilts and is outlined, unresolved shows "?".
+  const glyph = result.state === "fallen" ? "✕" : result.state === "unresolved" ? "?" : null;
   const reducedMotion = useReducedMotion() ?? false;
   const m = motionFor(result, pulled, { layer, width: w, reducedMotion });
   const animate = m.fall
-    ? { rotate: 12, y: 10, x: 0, opacity: 0.6, transition: { duration: 0.6 } }
+    ? { rotate: 12, y: 10, x: 0, opacity: 1, transition: { duration: 0.6 } }
     : m.rotateAmplitude > 0
       ? {
           rotate: [-m.rotateAmplitude, m.rotateAmplitude],
@@ -104,30 +106,25 @@ export default function Block({
           strokeOpacity={0.7}
         />
       )}
-      {style.outline ? (
-        <rect
-          x={x}
-          y={y}
-          width={w}
-          height={h}
-          rx={4}
-          fill="none"
-          stroke={style.fill}
-          strokeWidth={2}
-          strokeDasharray="5 3"
-        />
-      ) : (
-        <>
-          <rect x={x} y={y} width={w} height={h} rx={4} fill={style.fill} fillOpacity={style.pattern === "hatch" ? 0.2 : 1} />
-          {style.pattern === "hatch" && <rect x={x} y={y} width={w} height={h} rx={4} fill="url(#hatch)" />}
-        </>
+      <rect x={x} y={y} width={w} height={h} rx={4} fill={style.fill} />
+      {style.pattern === "hatch" && <rect x={x} y={y} width={w} height={h} rx={4} fill="url(#hatch)" />}
+      {style.outline && (
+        <rect x={x} y={y} width={w} height={h} rx={4} fill="none" stroke={textFill} strokeWidth={2} strokeDasharray="5 3" />
+      )}
+      {result.state === "fallen" && (
+        <rect x={x + 1} y={y + 1} width={w - 2} height={h - 2} rx={3} fill="none" stroke={textFill} strokeWidth={2} />
       )}
       {selected && (
-        <rect x={x - 1} y={y - 1} width={w + 2} height={h + 2} rx={5} fill="none" stroke="#111" strokeWidth={3} />
+        <rect x={x - 1} y={y - 1} width={w + 2} height={h + 2} rx={5} fill="none" style={{ stroke: "var(--text)" }} strokeWidth={3} />
       )}
       <text x={x + PAD} y={y + (ownData ? 19 : 27)} fontSize={12} fill={textFill}>
-        {truncate(full, w)}
+        {truncate(full, glyph ? w - GLYPH_RESERVE : w)}
       </text>
+      {glyph && (
+        <text x={x + w - PAD} y={y + (ownData ? 19 : 27)} fontSize={14} fontWeight={700} textAnchor="end" fill={textFill} aria-hidden="true">
+          {glyph}
+        </text>
+      )}
       {pinned && (
         <text x={x + w - 18} y={y + 16} fontSize={12} aria-hidden="true">
           📌
