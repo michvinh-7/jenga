@@ -134,3 +134,49 @@ test("citations that all fit keep node order (no jump when one is pulled)", () =
   // ref3 is retracted (fallen) and ref2 is ok: ranking would swap them, but nothing is hidden.
   expect(citations(layoutTower(demo, { results: computeStability(demo) }).blocks)).toEqual(["ref2", "ref3"]);
 });
+
+// ---- compact (phone) layout ----
+const compact = (g: Graph) => layoutTower(g, { results: computeStability(g), compact: true });
+
+test("compact: 4 blocks per row, 82 px wide, no row labels flag, default layout untouched", () => {
+  const L = compact(big(3, 13, 1));
+  expect(L.compact).toBe(true);
+  const claimRows = new Set(L.blocks.filter((b) => b.layer === "claim").map((b) => b.y));
+  expect(claimRows.size).toBe(4); // 13 claims -> 4+4+4+1
+  for (const b of L.blocks) expect(b.w).toBe(82);
+  expect(Math.max(...L.blocks.map((b) => b.x + b.w))).toBeLessThanOrEqual(L.width);
+  expect(Math.min(...L.blocks.map((b) => b.x))).toBeGreaterThanOrEqual(0);
+  expect(layoutTower(demo).compact).toBeFalsy();
+  expect(layoutTower(demo).width).toBe(LAYER_WIDTH);
+});
+
+test("compact: never overlaps, every node is reachable (shown or in the overflow list)", () => {
+  const g = big(60, 120, 10);
+  const L = compact(g);
+  const slab = { x: 0, y: L.slab.y, w: L.width, h: L.slab.h };
+  expect(noOverlap([...L.blocks, ...(L.overflow ? [L.overflow] : []), slab])).toBe(true);
+  const reachable = new Set([...L.blocks.map((b) => b.id), ...(L.overflow?.ids ?? [])]);
+  expect(reachable.size).toBe(g.nodes.length);
+  expect(L.height).toBe(L.slab.y + L.slab.h);
+});
+
+test("compact: slid citations still touch nothing", () => {
+  const g0 = big(30, 30, 3);
+  const first = compact(g0).blocks.filter((b) => b.layer === "citation").slice(0, 4).map((b) => b.id);
+  const g = first.reduce(pull, g0);
+  const results = computeStability(g);
+  const L = layoutTower(g, { results, compact: true });
+  const pulled = new Set(g.pulled);
+  const finals = L.blocks.map((b) => ({ ...b, y: b.y + motionFor(results[b.id], pulled.has(b.id), { layer: b.layer, width: b.w }).slideY }));
+  const slab = { x: 0, y: L.slab.y, w: L.width, h: L.slab.h };
+  expect(noOverlap([...finals, ...(L.overflow ? [L.overflow] : []), slab])).toBe(true);
+});
+
+test("compact: tap targets are at least 44 px at a 390 px viewport, text at least 11 px", () => {
+  const L = compact(demo);
+  const available = 390 - 2 * 16 - 2 * 12; // page and stage padding
+  const scale = Math.min(1, available / L.width);
+  for (const b of L.blocks) expect(b.h * scale).toBeGreaterThanOrEqual(44);
+  expect(12 * scale).toBeGreaterThanOrEqual(11);
+  if (L.overflow) expect(L.overflow.h * scale).toBeGreaterThanOrEqual(44);
+});

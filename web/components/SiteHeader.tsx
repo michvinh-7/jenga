@@ -25,23 +25,23 @@ function Mark() {
 
 export default function SiteHeader() {
   return (
-    <header className="flex flex-wrap items-center justify-between gap-4 py-6">
+    <header className="flex items-center justify-between gap-3 py-4 sm:flex-wrap sm:gap-4 sm:py-6">
       <div className="flex items-center gap-3">
         <Mark />
         <span className="text-xl font-extrabold tracking-tight">{WORDMARK}</span>
       </div>
-      <nav aria-label="Main" className="flex flex-wrap items-center gap-x-7 gap-y-2">
+      <nav aria-label="Main" className="flex items-center gap-x-3 sm:flex-wrap sm:gap-x-7 sm:gap-y-2">
         {NAV.map((n) => (
           <a
             key={n.href}
             href={n.href}
-            className="inline-flex min-h-11 items-center font-medium text-ink no-underline hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            className="hidden min-h-11 items-center font-medium sm:inline-flex text-ink no-underline hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
           >
             {n.label}
           </a>
         ))}
         <ThemeToggle />
-        <a href="#check" className={btnPrimary}>
+        <a href="#check" className={`${btnPrimary} px-4 sm:px-5`}>
           Check a paper
         </a>
       </nav>

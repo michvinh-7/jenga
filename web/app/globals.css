@@ -79,7 +79,7 @@ body {
 .tower { min-width: 0; }
 .tower-frame { position: relative; margin: 0 auto; }
 .tower-frame svg { display: block; width: 100%; height: auto; }
-/* Row labels sit in the stage's left gutter; the phone tower (Task 4) drops them. */
+/* Row labels sit in the stage's left gutter; the phone tower drops them (Tower.tsx, compact layout). */
 .tower-row-label { position: absolute; right: 100%; margin-right: 14px; width: 110px; display: none; align-items: center; justify-content: flex-end; font-family: var(--font-instrument-serif), Georgia, serif; font-style: italic; font-size: 20px; color: var(--muted); pointer-events: none; }
 @media (min-width: 768px) { .tower-row-label { display: flex; } }
 .block { cursor: pointer; }
