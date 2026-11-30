@@ -103,7 +103,7 @@ From the repo root, with the pipeline venv active (`pip install -e core -e "pipe
 set (not needed for `--dry-run`, or when you have no edges):
 
 ```
-python -m jenga_pipeline.eval --dry-run
+python -m topple_pipeline.eval --dry-run
 ```
 
 `--dry-run` counts the inputs, estimates the Claude and registry calls and the Claude cost, and calls nothing and
@@ -116,7 +116,7 @@ $2 needs `--yes`, so expect to pass it for a full set. Real cost is far lower: c
 abstract cost nothing. Then the real run:
 
 ```
-python -m jenga_pipeline.eval
+python -m topple_pipeline.eval
 ```
 
 The defaults are `eval/edges.jsonl`, `eval/citations.jsonl`, `eval/hidden`, `--out eval/results.md` and

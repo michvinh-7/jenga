@@ -1,10 +1,10 @@
-# Jenga Core Implementation Plan
+# Topple Core Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Build the graph contract, the stability engine (Python reference + TypeScript port, parity-tested), override replay, and the Markdown report that every other Jenga lane builds against.
+**Goal:** Build the graph contract, the stability engine (Python reference + TypeScript port, parity-tested), override replay, and the Markdown report that every other Topple lane builds against.
 
-**Architecture:** `core/jenga_core/` is a dependency-light, network-free Python package: `schema.py` (pydantic models + validation), `overrides.py` (replay user/Claude edits), `stability.py` (weakest-link scoring), `report.py`. `core-ts/` mirrors schema types, overrides and stability for the browser. Shared fixture towers in `fixtures/towers/` carry expected results; both languages must match them, which is the parity guarantee.
+**Architecture:** `core/topple_core/` is a dependency-light, network-free Python package: `schema.py` (pydantic models + validation), `overrides.py` (replay user/Claude edits), `stability.py` (weakest-link scoring), `report.py`. `core-ts/` mirrors schema types, overrides and stability for the browser. Shared fixture towers in `fixtures/towers/` carry expected results; both languages must match them, which is the parity guarantee.
 
 **Tech Stack:** Python 3.12, pydantic 2, pytest; Node 20, TypeScript 5, vitest, ajv.
 
@@ -20,7 +20,7 @@
 - States: Stable ≥ 0.75 · Wobbling 0.40–0.75 · Fallen < 0.40 · plus unscored, floating, unresolved, excluded.
 - Own-data claims score 1.0. Pulled blocks score 0.0.
 - Constants live in one place per language (`constants.py`, `constants.ts`) and are named `CONTEXT_DENT`, `STABLE_MIN`, `WOBBLE_MIN`, `HEALTH`, `GRADE`.
-- `jenga_core` and `core-ts` make no network calls and import no HTTP library.
+- `topple_core` and `core-ts` make no network calls and import no HTTP library.
 - Pull/restore recompute in the browser < 200 ms on a 60-reference paper.
 - Python and TypeScript results agree on every fixture to within 1e-9.
 - `state_for` / `stateFor` compare `round(score, 9)` against thresholds, so floating-point noise never flips a boundary score.
@@ -39,12 +39,12 @@
 
 ```
 core/pyproject.toml
-core/jenga_core/__init__.py
-core/jenga_core/constants.py
-core/jenga_core/schema.py        # models, validate_graph, load_graph, export_json_schema
-core/jenga_core/overrides.py     # apply_overrides
-core/jenga_core/stability.py     # compute_stability
-core/jenga_core/report.py        # render_markdown
+core/topple_core/__init__.py
+core/topple_core/constants.py
+core/topple_core/schema.py        # models, validate_graph, load_graph, export_json_schema
+core/topple_core/overrides.py     # apply_overrides
+core/topple_core/stability.py     # compute_stability
+core/topple_core/report.py        # render_markdown
 core/tests/test_schema.py
 core/tests/test_stability.py
 core/tests/test_overrides.py
@@ -62,11 +62,11 @@ core-ts/test/{parity,perf}.test.ts
 ### Task 1: Graph schema, validation and contract file
 
 **Files:**
-- Create: `core/pyproject.toml`, `core/jenga_core/{__init__,constants,schema}.py`, `contract/graph.schema.json`
+- Create: `core/pyproject.toml`, `core/topple_core/{__init__,constants,schema}.py`, `contract/graph.schema.json`
 - Test: `core/tests/test_schema.py`
 
 **Interfaces:**
-- Produces (Python, `jenga_core.schema`):
+- Produces (Python, `topple_core.schema`):
   - `Layer = Literal["citation","claim","conclusion"]`
   - `CitationStatus = Literal["ok","corrected","concern","retracted","not_found","unresolved"]`
   - `ClaimKind = Literal["cited","own_data","not_claim"]`
@@ -98,7 +98,7 @@ Allowed edges: citation→claim and claim→conclusion only (this also rules out
 
 - [ ] **Step 2: Create `fixtures/towers/mock_tower.json`** (graph only, `expected` added in Task 2): citations `ref2` (ok), `ref3` (retracted); claims `claimB`, `claimC` (cited); conclusions `con1`, `con2`. Edges: ref2→claimB central supported; ref3→claimB context supported; ref3→claimC central supported; claimB→con1 central; claimC→con2 central.
 - [ ] **Step 3: Run `cd core && pytest tests/test_schema.py -v`** → FAIL (module missing).
-- [ ] **Step 4: Implement `schema.py`** with pydantic v2 (`populate_by_name`, `from` alias); `validate_graph` checks ids exist, layer direction, duplicates, citation-edge verdicts, unique node ids. Write `contract/graph.schema.json` with a `python -m jenga_core.schema > contract/graph.schema.json` entry point.
+- [ ] **Step 4: Implement `schema.py`** with pydantic v2 (`populate_by_name`, `from` alias); `validate_graph` checks ids exist, layer direction, duplicates, citation-edge verdicts, unique node ids. Write `contract/graph.schema.json` with a `python -m topple_core.schema > contract/graph.schema.json` entry point.
 - [ ] **Step 5: Run `pytest tests/test_schema.py -v`** → PASS.
 - [ ] **Step 6: Commit** `feat(core): graph schema, validation and contract`
 
@@ -107,7 +107,7 @@ Allowed edges: citation→claim and claim→conclusion only (this also rules out
 ### Task 2: Stability engine (Python reference)
 
 **Files:**
-- Create: `core/jenga_core/stability.py`, constants in `core/jenga_core/constants.py`
+- Create: `core/topple_core/stability.py`, constants in `core/topple_core/constants.py`
 - Create fixtures: `fixtures/towers/{mock_tower,cant_verify_damaged,unresolved,all_central_excluded,own_data,context_only,floating,thresholds,empty}.json`
 - Test: `core/tests/test_stability.py`
 
@@ -185,7 +185,7 @@ def test_threshold_boundaries(): assert state_for(0.75) == "stable" and state_fo
 ### Task 3: Override replay
 
 **Files:**
-- Create: `core/jenga_core/overrides.py`; Modify: `core/jenga_core/stability.py` (call `apply_overrides` first, apply pins during scoring)
+- Create: `core/topple_core/overrides.py`; Modify: `core/topple_core/stability.py` (call `apply_overrides` first, apply pins during scoring)
 - Create fixture: `fixtures/towers/overrides.json`
 - Test: `core/tests/test_overrides.py`
 
@@ -224,13 +224,13 @@ def test_op_on_missing_edge_raises(): ...
 ### Task 4: TypeScript port with parity and speed tests
 
 **Files:**
-- Create: `core-ts/package.json` (name `@jenga/core`, vitest, ajv), `core-ts/tsconfig.json`, `core-ts/src/{types,constants,overrides,stability,index}.ts`
+- Create: `core-ts/package.json` (name `@topple/core`, vitest, ajv), `core-ts/tsconfig.json`, `core-ts/src/{types,constants,overrides,stability,index}.ts`
 - Test: `core-ts/test/parity.test.ts`, `core-ts/test/perf.test.ts`
 - Create: `.github/workflows/core.yml` (runs `pytest` in `core/` and `npm test` in `core-ts/`; also fails if `contract/graph.schema.json` is stale)
 
 **Interfaces:**
 - Consumes: `contract/graph.schema.json`, `fixtures/towers/*.json`, algorithm from Tasks 2–3.
-- Produces (`@jenga/core`), used by the tower lane and the Skill's `tower.html`:
+- Produces (`@topple/core`), used by the tower lane and the Skill's `tower.html`:
   - types `Graph`, `GraphNode`, `Edge`, `Override`, `State`, `BlockResult = { score: number | null; state: State }`
   - `computeStability(g: Graph): Record<string, BlockResult>`
   - `applyOverrides(g: Graph): { graph: Graph; pins: Record<string, number> }` (throws `OverrideError`)
@@ -264,7 +264,7 @@ test("60-ref recompute under 50ms", () => { /* generated graph: 60 citations, 12
 ### Task 5: Markdown stability report
 
 **Files:**
-- Create: `core/jenga_core/report.py`; Modify: `core/jenga_core/stability.py`, `core-ts/src/stability.ts`
+- Create: `core/topple_core/report.py`; Modify: `core/topple_core/stability.py`, `core-ts/src/stability.ts`
 - Test: `core/tests/test_report.py`, `core-ts/test/parity.test.ts`
 
 **Interfaces:**

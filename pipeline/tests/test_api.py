@@ -6,16 +6,16 @@ from pathlib import Path
 
 import httpx
 import pytest
-from jenga_core.schema import Graph
-from jenga_core.stability import compute_stability
+from topple_core.schema import Graph
+from topple_core.stability import compute_stability
 from sqlalchemy import update
 
-from jenga_pipeline import api as api_mod
-from jenga_pipeline import http
-from jenga_pipeline.api import create_app
-from jenga_pipeline.claude import _today
-from jenga_pipeline.config import Settings
-from jenga_pipeline.store import DEMO_ID, Store, papers
+from topple_pipeline import api as api_mod
+from topple_pipeline import http
+from topple_pipeline.api import create_app
+from topple_pipeline.claude import _today
+from topple_pipeline.config import Settings
+from topple_pipeline.store import DEMO_ID, Store, papers
 
 from fakes import World
 from pdfs import build_pdf
@@ -789,7 +789,7 @@ async def test_report_md(rig):
     r = await rig.http.get(f"/papers/{pid}/report?format=md")
     assert r.status_code == 200
     assert r.headers["content-type"] == "text/markdown; charset=utf-8"
-    assert r.headers["content-disposition"] == f'attachment; filename="jenga-report-{pid}.md"'
+    assert r.headers["content-disposition"] == f'attachment; filename="topple-report-{pid}.md"'
     assert "Scores test the paper's sources, not its own experiments. Graded with" in r.text
 
 
@@ -939,7 +939,7 @@ async def test_startup_fails_leftovers_and_removes_expired(tmp_path):
 
 
 async def test_cleanup_drops_registry_cache_rows_older_than_a_day_but_keeps_grades(tmp_path):
-    from jenga_pipeline.store import cache
+    from topple_pipeline.store import cache
     r = Rig(tmp_path)
     for kind in ("resolve", "notices", "grade"):
         r.store.cache_put(kind, "old", {"v": 1})

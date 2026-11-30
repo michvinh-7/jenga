@@ -16,12 +16,12 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Literal
 
-from jenga_core.schema import Edge
+from topple_core.schema import Edge
 
-from jenga_pipeline.claude import ClaudeClient, ClaudeError
-from jenga_pipeline.prompts import escape_tags
-from jenga_pipeline.resolve import Resolved
-from jenga_pipeline.store import Store
+from topple_pipeline.claude import ClaudeClient, ClaudeError
+from topple_pipeline.prompts import escape_tags
+from topple_pipeline.resolve import Resolved
+from topple_pipeline.store import Store
 
 log = logging.getLogger(__name__)
 

@@ -5,12 +5,12 @@ from urllib.parse import unquote
 import httpx
 import pytest
 
-from jenga_pipeline import http
-from jenga_pipeline.config import get_settings
-from jenga_pipeline.extract import RefInput
-from jenga_pipeline.http import make_client
-from jenga_pipeline.resolve import normalise_doi, resolve_reference
-from jenga_pipeline.store import Store
+from topple_pipeline import http
+from topple_pipeline.config import get_settings
+from topple_pipeline.extract import RefInput
+from topple_pipeline.http import make_client
+from topple_pipeline.resolve import normalise_doi, resolve_reference
+from topple_pipeline.store import Store
 
 DATA = Path(__file__).parent / "http"
 
@@ -140,7 +140,7 @@ async def test_pmid_to_doi_found():
                ("api.openalex.org/works/doi:10.1234/abc.2020.1", ok("openalex_work"))])
     r = await resolve_reference(net.client, store(), ref(pmid="31452104"))
     assert r.found == "found" and r.doi == "10.1234/abc.2020.1"
-    assert "tool=jenga" in net.calls[0]
+    assert "tool=topple" in net.calls[0]
 
 
 async def test_pmid_idconv_email_param(monkeypatch):

@@ -6,11 +6,11 @@ import logging
 import unicodedata
 from dataclasses import dataclass, field
 
-from jenga_core.schema import Edge, Node
+from topple_core.schema import Edge, Node
 
-from jenga_pipeline.claude import ClaudeClient, ClaudeError
-from jenga_pipeline.parse import ParsedDoc
-from jenga_pipeline.prompts import escape_tags
+from topple_pipeline.claude import ClaudeClient, ClaudeError
+from topple_pipeline.parse import ParsedDoc
+from topple_pipeline.prompts import escape_tags
 
 log = logging.getLogger(__name__)
 

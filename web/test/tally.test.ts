@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { applyOverrides, computeStability, type Graph } from "@jenga/core";
+import { applyOverrides, computeStability, type Graph } from "@topple/core";
 import { tally, tallyCaption } from "../lib/tally";
 import { big, demo, emptyGraph } from "./fixtures";
 

@@ -7,7 +7,7 @@ import logging
 
 import httpx
 
-from jenga_pipeline.config import get_settings
+from topple_pipeline.config import get_settings
 
 log = logging.getLogger(__name__)
 

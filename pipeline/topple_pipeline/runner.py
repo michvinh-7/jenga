@@ -7,21 +7,21 @@ import logging
 from collections.abc import AsyncIterator, Awaitable, Callable
 
 import httpx
-from jenga_core.constants import HEALTH
-from jenga_core.schema import Edge, Graph, Node, validate_graph
-from jenga_core.stability import compute_stability
+from topple_core.constants import HEALTH
+from topple_core.schema import Edge, Graph, Node, validate_graph
+from topple_core.stability import compute_stability
 
-from jenga_pipeline.claude import ClaudeClient, run_scope
-from jenga_pipeline.config import Settings, get_settings
-from jenga_pipeline.extract import ExtractError, GraphParts, RefInput, extract_structure, to_graph_parts
-from jenga_pipeline.grade import (
+from topple_pipeline.claude import ClaudeClient, run_scope
+from topple_pipeline.config import Settings, get_settings
+from topple_pipeline.extract import ExtractError, GraphParts, RefInput, extract_structure, to_graph_parts
+from topple_pipeline.grade import (
     NOT_GRADED_DAILY, NOT_GRADED_LINKS, NOT_GRADED_RUN, GradeResult, grade_edge, to_edge,
 )
-from jenga_pipeline.hidden import scan_hidden_text
-from jenga_pipeline.notices import NoticeResult, check_notices, citation_node
-from jenga_pipeline.parse import ParseError, ParsedDoc, parse_pdf_safe, parse_text
-from jenga_pipeline.resolve import Resolved, resolve_reference
-from jenga_pipeline.store import Store
+from topple_pipeline.hidden import scan_hidden_text
+from topple_pipeline.notices import NoticeResult, check_notices, citation_node
+from topple_pipeline.parse import ParseError, ParsedDoc, parse_pdf_safe, parse_text
+from topple_pipeline.resolve import Resolved, resolve_reference
+from topple_pipeline.store import Store
 
 log = logging.getLogger(__name__)
 

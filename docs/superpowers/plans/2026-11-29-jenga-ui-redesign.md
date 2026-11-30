@@ -1,4 +1,4 @@
-# Jenga UI redesign: implementation plan
+# Topple UI redesign: implementation plan
 
 > For agentic workers: execute with superpowers:subagent-driven-development, one task at a time. Steps use checkbox syntax.
 

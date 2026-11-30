@@ -6,9 +6,9 @@ import pytest
 
 from pydantic import ValidationError
 
-from jenga_core.overrides import OverrideError
-from jenga_core.schema import Graph, GraphError
-from jenga_core.stability import BlockResult, compute_stability, sinking_sources, state_for
+from topple_core.overrides import OverrideError
+from topple_core.schema import Graph, GraphError
+from topple_core.stability import BlockResult, compute_stability, sinking_sources, state_for
 
 FIX = Path(__file__).resolve().parents[2] / "fixtures/towers"
 

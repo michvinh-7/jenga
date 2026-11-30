@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, test } from "vitest";
-import type { Override } from "@jenga/core";
+import type { Override } from "@topple/core";
 import OverrideLog from "../components/OverrideLog";
 
 const lines = () => screen.getAllByRole("listitem").map((li) => li.textContent ?? "");

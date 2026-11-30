@@ -1,11 +1,11 @@
-# Jenga — Design
+# Topple — Design
 
 Date: 2026-11-27 · Owner: Michael Nguyen (Michvn)
-Source spec: "Jenga — Design Spec" (Claude Doc). This document supersedes it where they differ; differences are called out.
+Source spec: "Topple — Design Spec" (Claude Doc). This document supersedes it where they differ; differences are called out.
 
 ## 1. Intent
 
-Jenga turns a research paper into a tower of claims you can stress-test. Citations sit at the bottom, the claims that cite them in the middle, and the paper's conclusions on top. Each citation is checked (does it exist, is it retracted or corrected, does it actually support the claim that cites it), and damage propagates upward: pull a bad citation and every conclusion that depended on it wobbles or falls.
+Topple turns a research paper into a tower of claims you can stress-test. Citations sit at the bottom, the claims that cite them in the middle, and the paper's conclusions on top. Each citation is checked (does it exist, is it retracted or corrected, does it actually support the claim that cites it), and damage propagates upward: pull a bad citation and every conclusion that depended on it wobbles or falls.
 
 **Why:** two goals that pull the same way.
 - **Win SlayHacks 2026** (online AI hackathon, submissions due **Mon Dec 7, 2026, 5:00 pm EST**). Needs one undeniable demo moment and numbers on the Devpost page.
@@ -13,7 +13,7 @@ Jenga turns a research paper into a tower of claims you can stress-test. Citatio
 
 **Who uses it:** researchers and students checking papers, primarily inside the regular Claude app (claude.ai) via the Skill; the web app is the showpiece and demo surface.
 
-**The demo moment:** a published paper's tower stands green. Jenga flags one cited study as retracted, the block slides out, and the paper's headline conclusion(s) that centrally rest on it turn red and tip over.
+**The demo moment:** a published paper's tower stands green. Topple flags one cited study as retracted, the block slides out, and the paper's headline conclusion(s) that centrally rest on it turn red and tip over.
 
 ## 2. Goals, non-goals, anti-goals
 
@@ -42,7 +42,7 @@ Jenga turns a research paper into a tower of claims you can stress-test. Citatio
 - 10 days, currently one builder; plan for 4 parallel lanes.
 - Skill must work in claude.ai, where the code sandbox likely cannot reach scholarly APIs. Lookups must go through Claude's own web tools there (see §7).
 - Pull/restore in the web app recomputes in the browser in < 200 ms with no server call.
-- "Jenga" is a trademark: use as pitch metaphor/working name only; pick a product name before submitting.
+- "Topple" is a trademark: use as pitch metaphor/working name only; pick a product name before submitting.
 - Cost: grading uses Claude via API in the web app; cache everything (see §6).
 
 ## 4. Approaches considered
@@ -61,7 +61,7 @@ The open "how" question: the stability math must run in the browser (for instant
 - **Citation** (bottom): resolved reference with existence status and notice status.
 - **Claim** (middle): sentence in the paper citing ≥1 source, with page number.
 - **Conclusion** (top): finding in the abstract/conclusion section, linked to the claims it rests on.
-- **Own data** (middle layer, distinct look: solid neutral, no colour state): a claim the paper supports with its own results ("our trial showed X") rather than a citation. Scored 1.0 always; Jenga stress-tests a paper's sources, not its experiments, and the UI says so. A conclusion resting centrally on own data plus a retracted key study still falls (weakest link). (Michvn)
+- **Own data** (middle layer, distinct look: solid neutral, no colour state): a claim the paper supports with its own results ("our trial showed X") rather than a citation. Scored 1.0 always; Topple stress-tests a paper's sources, not its experiments, and the UI says so. A conclusion resting centrally on own data plus a retracted key study still falls (weakest link). (Michvn)
 - **Foundation slab**: the document. If the hidden-text scan finds concealed text/instructions, the slab cracks and a warning banner appears. The slab does **not** change any block's score.
 - **Edges** point from the lower block to the block it holds up. Each edge has a **role**: `central` (the upper block depends on it) or `context` (supporting background). Claude assigns roles at extraction; the user can flip them. (Source spec used weights 1.0/0.5; roles replace them.)
 

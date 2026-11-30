@@ -1,6 +1,6 @@
 import pytest
 
-from jenga_pipeline import cli
+from topple_pipeline import cli
 
 
 def test_no_arguments_shows_the_overview(capsys):

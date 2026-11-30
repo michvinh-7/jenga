@@ -1,5 +1,5 @@
 {
-  "name": "jenga",
+  "name": "topple",
   "private": true,
   "workspaces": ["core-ts", "web"]
 }

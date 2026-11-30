@@ -1,6 +1,6 @@
 """Accuracy eval: runs the real resolve / notices / grade / hidden-text code on hand-labelled sets.
 
-    python -m jenga_pipeline.eval [--model M] [--edges eval/edges.jsonl] [--citations eval/citations.jsonl]
+    python -m topple_pipeline.eval [--model M] [--edges eval/edges.jsonl] [--citations eval/citations.jsonl]
                                   [--hidden eval/hidden] [--out eval/results.md] [--cache eval/.cache.db]
                                   [--limit N] [--dry-run] [--yes]
 
@@ -26,16 +26,16 @@ from typing import Callable
 
 import httpx
 
-from jenga_pipeline.claude import PRICES, ClaudeClient, SpendMeter
-from jenga_pipeline.config import Settings
-from jenga_pipeline.extract import RefInput
-from jenga_pipeline.grade import grade_edge
-from jenga_pipeline.hidden import scan_hidden_text
-from jenga_pipeline.http import make_client
-from jenga_pipeline.notices import check_notices, citation_node
-from jenga_pipeline.parse import parse_pdf
-from jenga_pipeline.resolve import normalise_doi, resolve_reference
-from jenga_pipeline.store import Store
+from topple_pipeline.claude import PRICES, ClaudeClient, SpendMeter
+from topple_pipeline.config import Settings
+from topple_pipeline.extract import RefInput
+from topple_pipeline.grade import grade_edge
+from topple_pipeline.hidden import scan_hidden_text
+from topple_pipeline.http import make_client
+from topple_pipeline.notices import check_notices, citation_node
+from topple_pipeline.parse import parse_pdf
+from topple_pipeline.resolve import normalise_doi, resolve_reference
+from topple_pipeline.store import Store
 
 FORMAT_VERSION = 1
 VERDICTS = ["supported", "partly", "contradicted", "cant_verify"]
@@ -462,10 +462,10 @@ def _hidden_section(results: list[HidResult]) -> list[str]:
 
 def tool_version() -> str:
     try:
-        v = metadata.version("jenga-pipeline")
+        v = metadata.version("topple-pipeline")
     except metadata.PackageNotFoundError:
         v = "unknown"
-    return f"jenga_pipeline {v} (eval format {FORMAT_VERSION})"
+    return f"topple_pipeline {v} (eval format {FORMAT_VERSION})"
 
 
 def render(run: Run, model: str, counts: dict[str, int]) -> str:
@@ -549,10 +549,10 @@ writes a report of what it got right and wrong. Put your labelled files in eval/
 
 EVAL_EXAMPLES = """\
 examples:
-  jenga eval --dry-run        see what would run and the most it could cost; spends nothing
-  jenga eval --limit 10       a cheap trial on the first 10 items per file
-  jenga eval                  the full run; writes eval/results.md
-  jenga eval --yes            allow a full run that could cost more than $2
+  topple eval --dry-run        see what would run and the most it could cost; spends nothing
+  topple eval --limit 10       a cheap trial on the first 10 items per file
+  topple eval                  the full run; writes eval/results.md
+  topple eval --yes            allow a full run that could cost more than $2
 
 Start with --dry-run. The report shows each rate twice: as measured, and "strict",
 which counts errors and outages as misses so the numbers cannot flatter you.
@@ -562,7 +562,7 @@ Exit codes: 0 ok, 1 unexpected failure, 2 bad usage, bad input, missing key or c
 
 def main(argv: list[str] | None = None, *, client: httpx.AsyncClient | None = None,
          claude: ClaudeClient | None = None, store: Store | None = None,
-         prog: str = "jenga_pipeline.eval") -> int:
+         prog: str = "topple_pipeline.eval") -> int:
     ap = argparse.ArgumentParser(prog=prog, description=EVAL_HELP, epilog=EVAL_EXAMPLES,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--model", help="Claude model used for grading (default: the public grading model)")

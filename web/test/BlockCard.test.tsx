@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, test, vi } from "vitest";
-import { sinkingSources, type Graph } from "@jenga/core";
+import { sinkingSources, type Graph } from "@topple/core";
 import BlockCard from "../components/BlockCard";
 import { initTower, towerReducer } from "../lib/towerState";
 import { demo } from "./fixtures";

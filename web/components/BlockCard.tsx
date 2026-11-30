@@ -1,4 +1,4 @@
-import { applyOverrides, type CitationStatus, type Edge, type GraphNode, type Override, type Verdict } from "@jenga/core";
+import { applyOverrides, type CitationStatus, type Edge, type GraphNode, type Override, type Verdict } from "@topple/core";
 import type { TowerState } from "../lib/towerState";
 import { displayName } from "../lib/names";
 import EdgeOverrides from "./EdgeOverrides";

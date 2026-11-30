@@ -1,4 +1,4 @@
-import type { BlockResult, Graph, Layer } from "@jenga/core";
+import type { BlockResult, Graph, Layer } from "@topple/core";
 
 export const LAYER_WIDTH = 960;
 export const BLOCK_H = 44;
@@ -22,7 +22,7 @@ export interface TowerLayout {
 }
 
 export interface LayoutInput {
-  /** Scores from @jenga/core; used only to rank which citations stay visible when some must be hidden. */
+  /** Scores from @topple/core; used only to rank which citations stay visible when some must be hidden. */
   results?: Record<string, BlockResult>;
   pinned?: Iterable<string>;
 }

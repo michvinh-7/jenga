@@ -1,4 +1,4 @@
-// Scoring constants; keep in sync with core/jenga_core/constants.py.
+// Scoring constants; keep in sync with core/topple_core/constants.py.
 import type { CitationStatus, Verdict } from "./types";
 
 export const CONTEXT_DENT = 0.4;

@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useMemo, useState } from "react";
-import { applyOverrides } from "@jenga/core";
+import { applyOverrides } from "@topple/core";
 import { layoutTower } from "../lib/layout";
 import { displayName } from "../lib/names";
 import type { TowerState } from "../lib/towerState";

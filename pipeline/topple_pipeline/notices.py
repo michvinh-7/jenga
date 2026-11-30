@@ -16,12 +16,12 @@ from dataclasses import dataclass
 from typing import Literal
 
 import httpx
-from jenga_core.schema import Node
+from topple_core.schema import Node
 
-from jenga_pipeline import resolve as _resolve
-from jenga_pipeline.http import UpstreamError, get_json, polite_params
-from jenga_pipeline.resolve import Resolved, normalise_doi
-from jenga_pipeline.store import Store
+from topple_pipeline import resolve as _resolve
+from topple_pipeline.http import UpstreamError, get_json, polite_params
+from topple_pipeline.resolve import Resolved, normalise_doi
+from topple_pipeline.store import Store
 
 log = logging.getLogger(__name__)
 

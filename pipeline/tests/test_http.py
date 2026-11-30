@@ -1,9 +1,9 @@
 import httpx
 import pytest
 
-from jenga_pipeline import http
-from jenga_pipeline.config import get_settings
-from jenga_pipeline.http import UpstreamError, get_json, make_client, polite_params
+from topple_pipeline import http
+from topple_pipeline.config import get_settings
+from topple_pipeline.http import UpstreamError, get_json, make_client, polite_params
 
 
 @pytest.fixture(autouse=True)

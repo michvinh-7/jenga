@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
-import { applyOverrides, type ClaimKind, type Override, type Role, type Verdict } from "@jenga/core";
+import { applyOverrides, type ClaimKind, type Override, type Role, type Verdict } from "@topple/core";
 import type { TowerState } from "../lib/towerState";
 import { displayName } from "../lib/names";
 

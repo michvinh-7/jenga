@@ -1,7 +1,7 @@
 import pdfs
 import pytest
 
-from jenga_pipeline.parse import ParseError, parse_pdf, parse_text
+from topple_pipeline.parse import ParseError, parse_pdf, parse_text
 
 
 def test_parse_pdf_pages_text_and_title():

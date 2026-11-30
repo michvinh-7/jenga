@@ -1,4 +1,4 @@
-import type { ClaimKind, State } from "@jenga/core";
+import type { ClaimKind, State } from "@topple/core";
 
 export interface StateStyle {
   fill: string;

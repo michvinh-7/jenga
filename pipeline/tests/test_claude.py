@@ -5,9 +5,9 @@ from datetime import datetime, timezone
 import httpx
 import pytest
 
-from jenga_pipeline import http
-from jenga_pipeline.claude import PRICES, ClaudeClient, ClaudeError, SpendMeter
-from jenga_pipeline.store import Store
+from topple_pipeline import http
+from topple_pipeline.claude import PRICES, ClaudeClient, ClaudeError, SpendMeter
+from topple_pipeline.store import Store
 
 KEY = "sk-ant-SECRETKEY"
 TOOL = {"name": "emit", "description": "d", "input_schema": {"type": "object"}}
@@ -360,7 +360,7 @@ def test_run_spent_is_zero_outside_a_run(store):
 
 
 async def test_run_scope_sums_this_runs_calls_including_child_tasks(store):
-    from jenga_pipeline.claude import run_scope
+    from topple_pipeline.claude import run_scope
     m = SpendMeter(store, 100.0)
     with run_scope():
         m.record("claude-sonnet-5-5", 1_000_000, 0)
@@ -372,7 +372,7 @@ async def test_run_scope_sums_this_runs_calls_including_child_tasks(store):
 
 
 async def test_concurrent_run_scopes_are_separate(store):
-    from jenga_pipeline.claude import run_scope
+    from topple_pipeline.claude import run_scope
     m = SpendMeter(store, 100.0)
     seen = {}
 

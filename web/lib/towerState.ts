@@ -10,12 +10,12 @@ import {
   type BlockResult,
   type Graph,
   type Override,
-} from "@jenga/core";
+} from "@topple/core";
 import { applyEventChecked, type StreamEvent } from "./events";
 
 // No "use client" here: the file has no JSX or server-only code, so a client component can import
 // useTower while server code and plain vitest tests import the pure functions. All scoring and override
-// rules live in @jenga/core; this module only holds state around them.
+// rules live in @topple/core; this module only holds state around them.
 
 export type TowerAction =
   | { type: "pull"; id: string }

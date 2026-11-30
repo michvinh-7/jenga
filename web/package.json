@@ -11,7 +11,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@jenga/core": "file:../core-ts",
+    "@topple/core": "file:../core-ts",
     "@tailwindcss/postcss": "^4.3.5",
     "clsx": "^2.1.1",
     "framer-motion": "^14.14.0",

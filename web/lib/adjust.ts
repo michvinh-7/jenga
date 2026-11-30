@@ -1,4 +1,4 @@
-import { applyOverrides, GraphError, OverrideError, type Graph, type Override } from "@jenga/core";
+import { applyOverrides, GraphError, OverrideError, type Graph, type Override } from "@topple/core";
 import schema from "../../contract/graph.schema.json" with { type: "json" };
 
 export const ADJUST_MODEL = "claude-sonnet-5-5";

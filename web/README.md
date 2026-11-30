@@ -29,7 +29,7 @@ npm run build -w web
 Project settings:
 
 - Root directory: `web`
-- Enable "Include source files outside of the Root Directory". Scoring comes in through `@jenga/core`, a `file:../core-ts` dependency that npm links into the root `node_modules` (a workspace package outside `web`), and `web/lib/adjust.ts` imports `../../contract/graph.schema.json` directly. Both live outside the Root Directory.
+- Enable "Include source files outside of the Root Directory". Scoring comes in through `@topple/core`, a `file:../core-ts` dependency that npm links into the root `node_modules` (a workspace package outside `web`), and `web/lib/adjust.ts` imports `../../contract/graph.schema.json` directly. Both live outside the Root Directory.
 - Install command: `cd .. && npm ci`
 - Build command: `npm run build`
 - Node.js version: 22

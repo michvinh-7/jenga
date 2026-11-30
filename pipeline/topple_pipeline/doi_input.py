@@ -36,8 +36,8 @@ from urllib.parse import quote
 import httpcore
 import httpx
 
-from jenga_pipeline.http import UpstreamError, get_json, polite_params
-from jenga_pipeline.resolve import normalise_doi
+from topple_pipeline.http import UpstreamError, get_json, polite_params
+from topple_pipeline.resolve import normalise_doi
 
 log = logging.getLogger(__name__)
 

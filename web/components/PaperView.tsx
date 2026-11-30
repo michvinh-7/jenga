@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState, type ReactNode } from "react";
-import { applyOverrides, type Graph } from "@jenga/core";
+import { applyOverrides, type Graph } from "@topple/core";
 import { useTower } from "../lib/towerState";
 import { useLiveStream, usePersist, type Live } from "../lib/useLivePaper";
 import AdjustPanel from "./AdjustPanel";

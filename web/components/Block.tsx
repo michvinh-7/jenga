@@ -1,6 +1,6 @@
 "use client";
 
-import type { BlockResult, GraphNode } from "@jenga/core";
+import type { BlockResult, GraphNode } from "@topple/core";
 import { motion, useReducedMotion } from "framer-motion";
 import type { BlockBox } from "../lib/layout";
 import { inkFor, stateStyle } from "../lib/style";

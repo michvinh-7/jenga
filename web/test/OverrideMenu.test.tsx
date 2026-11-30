@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, test, vi } from "vitest";
-import type { Graph } from "@jenga/core";
+import type { Graph } from "@topple/core";
 import BlockCard from "../components/BlockCard";
 import Tower from "../components/Tower";
 import OverrideMenu from "../components/OverrideMenu";

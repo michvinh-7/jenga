@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, type ReactNode } from "react";
-import { applyOverrides } from "@jenga/core";
+import { applyOverrides } from "@topple/core";
 import { tally, tallyCaption } from "../lib/tally";
 import type { TowerState } from "../lib/towerState";
 import Legend from "./Legend";

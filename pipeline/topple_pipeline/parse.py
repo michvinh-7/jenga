@@ -1,7 +1,7 @@
 """Stage 1: extract text and font/colour/position spans from a PDF or pasted text.
 
 The server never parses a PDF itself: `parse_pdf_safe` runs `parse_pdf` in a child process
-(`jenga_pipeline.parse_worker`) under a memory and CPU limit, because a tiny PDF can expand to
+(`topple_pipeline.parse_worker`) under a memory and CPU limit, because a tiny PDF can expand to
 gigabytes inside the extractor.
 """
 
@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 
 import pymupdf
 
-from jenga_pipeline.config import get_settings
+from topple_pipeline.config import get_settings
 
 MAX_CHARS = 200_000
 MAX_PAGES = 300
@@ -166,7 +166,7 @@ def doc_from_json(obj: object) -> ParsedDoc:
 
 def _worker_command(memory_mb: int, cpu_s: int) -> list[str]:
     # Isolated mode (-I): no cwd or PYTHON* environment on the child's import path; never a shell.
-    return [sys.executable, "-I", "-m", "jenga_pipeline.parse_worker",
+    return [sys.executable, "-I", "-m", "topple_pipeline.parse_worker",
             "--memory-mb", str(memory_mb), "--cpu-s", str(cpu_s)]
 
 

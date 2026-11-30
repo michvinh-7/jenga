@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import type { Graph } from "@jenga/core";
+import type { Graph } from "@topple/core";
 import {
   ADJUST_MAX_TOKENS,
   AdjustError,

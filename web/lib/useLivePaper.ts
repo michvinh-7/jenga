@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import type { Graph } from "@jenga/core";
+import type { Graph } from "@topple/core";
 import { applyProgress, initialProgress, type Progress, type StreamEvent } from "./events";
 import type { PaperSource } from "./source";
 import type { TowerAction } from "./towerState";

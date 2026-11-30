@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, test, vi } from "vitest";
-import type { Graph } from "@jenga/core";
+import type { Graph } from "@topple/core";
 import Tower from "../components/Tower";
 import Home from "../app/page";
 import { SLIDE_DOWN } from "../lib/motion";

@@ -82,7 +82,7 @@ def doctor(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(prog="topple doctor", description=DOCTOR_HELP,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.parse_args(argv)
-    from jenga_pipeline.config import Settings
+    from topple_pipeline.config import Settings
 
     problems = 0
     print("Checking your setup\n")
@@ -101,12 +101,12 @@ def doctor(argv: list[str]) -> int:
         problems += 1
 
     for name, label in (("pymupdf", "PDF reader (PyMuPDF)"), ("fastapi", "web framework (FastAPI)"),
-                        ("uvicorn", "server (uvicorn)"), ("jenga_core", "scoring engine (jenga_core)")):
+                        ("uvicorn", "server (uvicorn)"), ("topple_core", "scoring engine (topple_core)")):
         try:
             importlib.import_module(name)
             _ok(label)
         except ImportError:
-            hint = "pip install -e core" if name == "jenga_core" else "pip install -e 'pipeline[dev]' -c pipeline/constraints.txt"
+            hint = "pip install -e core" if name == "topple_core" else "pip install -e 'pipeline[dev]' -c pipeline/constraints.txt"
             _bad(f"{label} is missing. Run: {hint}")
             problems += 1
 
@@ -146,7 +146,7 @@ def serve(argv: list[str]) -> int:
     import uvicorn
 
     print(f"Starting on http://{args.host}:{args.port}  (Ctrl+C to stop)")
-    uvicorn.run("jenga_pipeline.main:app", host=args.host, port=args.port, workers=1, reload=args.reload)
+    uvicorn.run("topple_pipeline.main:app", host=args.host, port=args.port, workers=1, reload=args.reload)
     return 0
 
 
@@ -161,10 +161,10 @@ def main(argv: list[str] | None = None) -> int:
     if cmd == "serve":
         return serve(rest)
     if cmd == "precompute":
-        from jenga_pipeline import precompute
+        from topple_pipeline import precompute
         return precompute.main(rest, prog="topple precompute")
     if cmd == "eval":
-        from jenga_pipeline import eval as eval_mod
+        from topple_pipeline import eval as eval_mod
         return eval_mod.main(rest, prog="topple eval")
     print(f"topple: '{cmd}' is not a command.\n", file=sys.stderr)
     print("Commands: doctor, serve, precompute, eval. Run `topple` to see what each does.", file=sys.stderr)

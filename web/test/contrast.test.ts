@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
-import type { State } from "@jenga/core";
+import type { State } from "@topple/core";
 import { stateStyle } from "../lib/style";
 import { contrastRatio } from "./contrast";
 

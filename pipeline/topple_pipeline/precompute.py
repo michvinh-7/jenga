@@ -1,6 +1,6 @@
 """Precompute the demo paper: run the full pipeline once, store it, export it.
 
-    python -m jenga_pipeline.precompute <pdf> --id demo --out web/public/papers/demo.json [--title "..."]
+    python -m topple_pipeline.precompute <pdf> --id demo --out web/public/papers/demo.json [--title "..."]
 
 Needs ANTHROPIC_API_KEY (and DATABASE_URL for the store the API serves from).
 Uses the demo grading model, with its own per-run limits (--run-budget, --max-graded-links) that
@@ -23,15 +23,15 @@ from dataclasses import replace
 from pathlib import Path
 
 import httpx
-from jenga_core.schema import Graph
-from jenga_core.stability import compute_stability, sinking_sources
+from topple_core.schema import Graph
+from topple_core.stability import compute_stability, sinking_sources
 
-from jenga_pipeline.claude import ClaudeClient, SpendMeter
-from jenga_pipeline.config import Settings
-from jenga_pipeline.grade import NOT_GRADED_DAILY, NOT_GRADED_LINKS, NOT_GRADED_RUN
-from jenga_pipeline.http import make_client
-from jenga_pipeline.runner import EventBus, Runner
-from jenga_pipeline.store import Store
+from topple_pipeline.claude import ClaudeClient, SpendMeter
+from topple_pipeline.config import Settings
+from topple_pipeline.grade import NOT_GRADED_DAILY, NOT_GRADED_LINKS, NOT_GRADED_RUN
+from topple_pipeline.http import make_client
+from topple_pipeline.runner import EventBus, Runner
+from topple_pipeline.store import Store
 
 ID_RE = re.compile(r"(?:p_[A-Za-z0-9_-]{12}|demo)")
 DEMO_RUN_BUDGET = 25.0  # USD; Opus grading costs roughly $0.05 per link
@@ -157,11 +157,11 @@ can take several minutes. Your existing demo is only replaced if the run succeed
 
 PRECOMPUTE_EXAMPLES = """\
 examples:
-  jenga precompute paper.pdf --out web/public/papers/demo.json
+  topple precompute paper.pdf --out web/public/papers/demo.json
       check paper.pdf and write the demo file the web app ships with
-  jenga precompute paper.pdf --out demo.json --run-budget 10
+  topple precompute paper.pdf --out demo.json --run-budget 10
       stop spending at $10 for this paper
-  jenga precompute paper.pdf --out demo.json --allow-ungraded
+  topple precompute paper.pdf --out demo.json --allow-ungraded
       accept a demo where some links were left ungraded (it still warns)
 
 then: commit the --out file and redeploy the web app.
@@ -171,7 +171,7 @@ Exit codes: 0 ok, 1 the run failed, 2 bad usage or setup, 3 links left ungraded 
 
 
 def main(argv: list[str] | None = None, *, client: httpx.AsyncClient | None = None,
-         prog: str = "jenga_pipeline.precompute") -> int:
+         prog: str = "topple_pipeline.precompute") -> int:
     ap = argparse.ArgumentParser(
         prog=prog, description=PRECOMPUTE_HELP, epilog=PRECOMPUTE_EXAMPLES,
         formatter_class=argparse.RawDescriptionHelpFormatter)

@@ -1,4 +1,4 @@
-import type { Graph } from "@jenga/core";
+import type { Graph } from "@topple/core";
 import demoJson from "../public/papers/demo.json";
 import ExampleTabs from "../components/ExampleTabs";
 import Hero from "../components/Hero";

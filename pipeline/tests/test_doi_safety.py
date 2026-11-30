@@ -4,8 +4,8 @@ import httpcore
 import httpx
 import pytest
 
-from jenga_pipeline import http
-from jenga_pipeline.doi_input import (
+from topple_pipeline import http
+from topple_pipeline.doi_input import (
     DoiInputError, GuardedBackend, GuardedTransport, _check_url, _safe_get, fetch_open_pdf, make_pdf_client,
 )
 

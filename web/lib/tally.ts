@@ -1,4 +1,4 @@
-import type { BlockResult, Graph } from "@jenga/core";
+import type { BlockResult, Graph } from "@topple/core";
 
 export interface Tally {
   sources: number;
