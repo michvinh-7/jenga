@@ -38,7 +38,16 @@ export default function PaperView({
   return (
     <div className="paper-view">
       {live && (
-        <ProgressStrip stages={progress.stages} error={progress.error} warnings={progress.warnings + tower.dropped} />
+        <ProgressStrip
+          stages={progress.stages}
+          error={progress.error}
+          warnings={progress.warnings + tower.dropped}
+          counts={{
+            sources: tower.graph.nodes.filter((n) => n.layer === "citation").length,
+            claims: tower.graph.nodes.filter((n) => n.layer === "claim").length,
+            conclusions: tower.graph.nodes.filter((n) => n.layer === "conclusion").length,
+          }}
+        />
       )}
       {saveError && <p role="alert">{saveError}</p>}
       {/* The open card shows the same error itself; show it here only when no card is open. */}

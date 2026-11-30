@@ -1,7 +1,10 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { classifyError, type ErrorKind } from "../lib/errors";
 import type { PaperSource } from "../lib/source";
+import ErrorBanner from "./ErrorBanner";
+import { Button } from "./ui/button";
 
 const MAX_BYTES = 20 * 1024 * 1024;
 
@@ -10,44 +13,48 @@ export default function UploadForm({ source, onUploaded }: { source: PaperSource
   const [text, setText] = useState("");
   const [doi, setDoi] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ message: string; kind: ErrorKind } | null>(null);
+  const fail = (message: string, kind: ErrorKind = "generic") => setError({ message, kind });
 
   async function submit(ev: FormEvent) {
     ev.preventDefault();
     if (busy) return;
     const filled = [file !== null, text.trim() !== "", doi.trim() !== ""].filter(Boolean).length;
-    if (filled !== 1) return setError(filled === 0 ? "Add a PDF, paste text, or enter a DOI" : "Use only one of PDF, pasted text, or DOI");
-    if (file && file.size > MAX_BYTES) return setError("PDF must be 20 MB or smaller");
+    if (filled !== 1) return fail(filled === 0 ? "Add a PDF, paste text, or enter a DOI" : "Use only one of PDF, pasted text, or DOI");
+    if (file && file.size > MAX_BYTES) return fail("PDF must be 20 MB or smaller", "unreadable");
     setError(null);
     setBusy(true);
     try {
       const { id } = await source.upload(file ? { file } : text.trim() ? { text } : { doi: doi.trim() });
       onUploaded(id);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Upload failed");
+      fail(e instanceof Error ? e.message : "Upload failed", classifyError(e, { upload: file ? "file" : text.trim() ? "text" : "doi" }));
     } finally {
       setBusy(false);
     }
   }
 
+  const field = "min-h-11 w-full rounded-lg border border-solid border-line bg-panel px-3 py-2 text-ink";
   return (
-    <form onSubmit={submit} className="upload-form">
-      <label>
-        PDF
-        <input type="file" accept="application/pdf" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+    <form onSubmit={submit} className="upload-form flex flex-col gap-4">
+      <label className="flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed border-line bg-panel p-6 text-center hover:border-accent focus-within:border-accent">
+        <span className="font-semibold">PDF</span>
+        <span className="text-sm text-muted">{file ? file.name : "Choose a PDF, up to 20 MB"}</span>
+        <input type="file" aria-label="PDF" accept="application/pdf" className="max-w-full text-sm" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
       </label>
-      <label>
+      <p className="m-0 text-center font-mono text-xs uppercase tracking-[0.06em] text-muted">or, one of</p>
+      <label className="flex flex-col gap-1.5 text-sm text-muted">
         Paste text
-        <textarea value={text} onChange={(e) => setText(e.target.value)} rows={5} />
+        <textarea className={field} value={text} onChange={(e) => setText(e.target.value)} rows={5} />
       </label>
-      <label>
+      <label className="flex flex-col gap-1.5 text-sm text-muted">
         DOI
-        <input type="text" value={doi} onChange={(e) => setDoi(e.target.value)} />
+        <input className={field} type="text" value={doi} onChange={(e) => setDoi(e.target.value)} />
       </label>
-      <button type="submit" disabled={busy}>
+      <Button type="submit" variant="primary" block disabled={busy}>
         {busy ? "Uploading…" : "Build tower"}
-      </button>
-      {error && <p role="alert">{error}</p>}
+      </Button>
+      {error && <ErrorBanner kind={error.kind} message={error.message} />}
     </form>
   );
 }

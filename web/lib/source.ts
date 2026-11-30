@@ -1,5 +1,6 @@
 import { validateGraph, type Graph } from "@topple/core";
 import { parsePipelineEvent, type StreamEvent } from "./events";
+import { ApiError } from "./errors";
 import { withoutLastOverride, type TowerAction } from "./towerState";
 
 export interface PaperSource {
@@ -38,7 +39,7 @@ export function createFixtureSource(graphs: Record<string, Graph>): PaperSource 
   };
 }
 
-async function failure(res: Response): Promise<Error> {
+async function failure(res: Response): Promise<ApiError> {
   const text = await res.text().catch(() => "");
   let message = "";
   try {
@@ -48,7 +49,7 @@ async function failure(res: Response): Promise<Error> {
   } catch {
     message = text;
   }
-  return new Error(message || text || `HTTP ${res.status}`);
+  return new ApiError(message || text || `HTTP ${res.status}`, res.status);
 }
 
 export function createApiSource(

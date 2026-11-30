@@ -7,6 +7,7 @@ import { displayName } from "../lib/names";
 import type { TowerState } from "../lib/towerState";
 import { useCompact } from "../lib/useCompact";
 import Block from "./Block";
+import ErrorBanner from "./ErrorBanner";
 
 const ROW_LABELS: [string, string][] = [
   ["conclusion", "conclusions"],
@@ -91,10 +92,12 @@ export default function Tower({ state, selected, highlight = [], onSelect, onPul
   return (
     <div className="tower">
       {cracked && (
-        <p role="alert" className="integrity-alert">
-          Hidden text found in this document — it is shown for review and never changes any score.
-          {hidden > 0 ? ` (${hidden} found)` : ""}
-        </p>
+        <div className="mb-3">
+          <ErrorBanner
+            kind="hidden"
+            message={`Hidden text found in this document — it is shown for review and never changes any score.${hidden > 0 ? ` (${hidden} found)` : ""}`}
+          />
+        </div>
       )}
       <div className="tower-frame" style={{ maxWidth: layout.width }} data-compact={layout.compact ? "true" : undefined}>
       {rowLabels.map((r) => (
