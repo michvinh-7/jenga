@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
+import { Button } from "./ui/button";
 import { applyOverrides, type ClaimKind, type Override, type Role, type Verdict } from "@topple/core";
 import type { TowerState } from "../lib/towerState";
 import { displayName } from "../lib/names";
@@ -44,6 +45,7 @@ function PinForm({ id, onApply, done }: { id: string; onApply(ops: Override[]): 
         onApply([{ op: "pin", by: "user", node: id, value, reason: reason.trim() }]);
         done();
       }}
+      className="flex flex-col gap-2 [&_input]:min-h-11 [&_select]:min-h-11"
     >
       <label htmlFor={`${uid}-score`}>Score</label>
       <input
@@ -57,9 +59,9 @@ function PinForm({ id, onApply, done }: { id: string; onApply(ops: Override[]): 
       />
       <label htmlFor={`${uid}-reason`}>Reason</label>
       <input id={`${uid}-reason`} type="text" value={reason} onChange={(e) => setReason(e.target.value)} />
-      <button type="submit" disabled={problem !== null}>
+      <Button type="submit" block disabled={problem !== null}>
         Pin
-      </button>
+      </Button>
       {problem && <p className="form-hint">{problem}</p>}
     </form>
   );
@@ -101,6 +103,7 @@ function LinkForm({ state, id, onApply, done }: OverrideMenuProps & { done(): vo
         onApply([op]);
         done();
       }}
+      className="flex flex-col gap-2 [&_input]:min-h-11 [&_select]:min-h-11"
     >
       <label htmlFor={`${uid}-partner`}>Link to</label>
       <select id={`${uid}-partner`} value={partner} onChange={(e) => setPartner(e.target.value)}>
@@ -129,9 +132,9 @@ function LinkForm({ state, id, onApply, done }: OverrideMenuProps & { done(): vo
           </select>
         </>
       )}
-      <button type="submit" disabled={!ready}>
+      <Button type="submit" block disabled={!ready}>
         Add
-      </button>
+      </Button>
     </form>
   );
 }
@@ -144,16 +147,16 @@ export default function OverrideMenu({ state, id, onApply }: OverrideMenuProps) 
   const toggle = (p: Exclude<Panel, null>) => setPanel(panel === p ? null : p);
   const close = () => setPanel(null);
   return (
-    <section className="override-menu">
-      <h3>Change this block</h3>
+    <section className="override-menu mt-5 flex flex-col gap-2">
+      <h3 className="m-0 mb-1 font-mono text-xs font-normal uppercase tracking-[0.06em] text-muted">Change this block</h3>
       {node.layer === "claim" && (
         <div>
-          <button type="button" onClick={() => toggle("reclassify")}>
+          <Button block onClick={() => toggle("reclassify")}>
             Reclassify
-          </button>
+          </Button>
           {panel === "reclassify" &&
             KINDS.filter(([k]) => k !== node.kind).map(([value, label]) => (
-              <button
+              <Button
                 key={value}
                 type="button"
                 onClick={() => {
@@ -162,19 +165,19 @@ export default function OverrideMenu({ state, id, onApply }: OverrideMenuProps) 
                 }}
               >
                 {label}
-              </button>
+              </Button>
             ))}
         </div>
       )}
       {!node.excluded && (
         <div>
-          <button type="button" onClick={() => toggle("exclude")}>
+          <Button block onClick={() => toggle("exclude")}>
             Exclude from scoring
-          </button>
+          </Button>
           {panel === "exclude" && (
             <p className="confirm">
               Exclude from scoring?{" "}
-              <button
+              <Button
                 type="button"
                 onClick={() => {
                   onApply([{ op: "exclude", by: "user", node: id }]);
@@ -182,21 +185,21 @@ export default function OverrideMenu({ state, id, onApply }: OverrideMenuProps) 
                 }}
               >
                 Confirm
-              </button>{" "}
-              <button type="button" onClick={close}>
+              </Button>{" "}
+              <Button block onClick={close}>
                 Cancel
-              </button>
+              </Button>
             </p>
           )}
         </div>
       )}
-      <button type="button" onClick={() => toggle("pin")}>
+      <Button block onClick={() => toggle("pin")}>
         Pin a score
-      </button>
+      </Button>
       {panel === "pin" && <PinForm id={id} onApply={onApply} done={close} />}
-      <button type="button" onClick={() => toggle("link")}>
+      <Button block onClick={() => toggle("link")}>
         Add link
-      </button>
+      </Button>
       {panel === "link" && <LinkForm state={state} id={id} onApply={onApply} done={close} />}
     </section>
   );

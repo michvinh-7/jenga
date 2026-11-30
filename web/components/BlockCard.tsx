@@ -1,9 +1,14 @@
+import type { ReactNode } from "react";
 import { applyOverrides, type CitationStatus, type Edge, type GraphNode, type Override, type Verdict } from "@topple/core";
 import type { TowerState } from "../lib/towerState";
 import { displayName } from "../lib/names";
 import EdgeOverrides from "./EdgeOverrides";
 import OverrideLog from "./OverrideLog";
 import OverrideMenu from "./OverrideMenu";
+import { Badge, type BadgeTone } from "./ui/badge";
+import { Button } from "./ui/button";
+import { Sheet, SheetTitle } from "./ui/sheet";
+import { Hint } from "./ui/tooltip";
 
 export interface BlockCardProps {
   state: TowerState;
@@ -47,7 +52,7 @@ function isHttp(url: string): boolean {
 
 function Notice({ url }: { url: string }) {
   return isHttp(url) ? (
-    <a href={url} target="_blank" rel="noopener noreferrer">
+    <a href={url} target="_blank" rel="noopener noreferrer" className="font-semibold text-danger underline">
       Retraction / notice
     </a>
   ) : (
@@ -57,14 +62,70 @@ function Notice({ url }: { url: string }) {
   );
 }
 
+const VERDICT_TONE: Record<Verdict, BadgeTone> = { supported: "ok", partly: "warn", contradicted: "danger", cant_verify: "muted" };
+const STATE_TONE: Record<string, BadgeTone> = { stable: "ok", wobbling: "warn", fallen: "danger" };
+
+/** Red panel for a retracted source; the link is the only way out and always opens in a new tab. */
+function RetractedPanel({ url }: { url: string | null }) {
+  return (
+    <div role="note" className="mt-2 rounded-lg border border-solid border-danger bg-danger/10 p-3 text-sm">
+      <p className="m-0 font-semibold text-danger">This source has been retracted.</p>
+      <p className="m-0 mt-1 text-muted">Anything that rests on it can no longer count on it.</p>
+      {url && (
+        <p className="m-0 mt-1">
+          <Notice url={url} />
+        </p>
+      )}
+    </div>
+  );
+}
+
+function CantVerifyPanel() {
+  return (
+    <div role="note" className="mt-2 rounded-lg border border-solid border-line bg-stage p-3 text-sm text-muted">
+      <p className="m-0 font-semibold text-ink">Can&apos;t verify</p>
+      <p className="m-0 mt-1">
+        No text we can read was available for this source (a paywall, or no abstract), so nothing was graded. It is left out of the score and never props this block up or knocks it down.
+      </p>
+    </div>
+  );
+}
+
 function EdgeEvidence({ edge, source }: { edge: Edge; source: GraphNode | undefined }) {
   const quote = edge.evidence?.quote;
-  if (typeof quote === "string" && quote !== "") return <span className="card-quote">{`“${quote}”`}</span>;
   const url = noticeUrl(source);
-  if (url) return <Notice url={url} />;
-  if (source?.layer !== "citation") return null;
-  if (!edge.verdict || edge.verdict === "cant_verify") return <span>Can't verify — no gradeable text</span>;
-  return <span>No quote recorded</span>;
+  const retracted = source?.status === "retracted";
+  const hasQuote = typeof quote === "string" && quote !== "";
+  const unverifiable = source?.layer === "citation" && (!edge.verdict || edge.verdict === "cant_verify");
+  return (
+    <>
+      {hasQuote && (
+        <blockquote className="card-quote m-0 mt-2 border-0 border-l-2 border-solid border-accent bg-stage px-3 py-2 text-sm italic">{`“${quote}”`}</blockquote>
+      )}
+      {retracted ? (
+        <RetractedPanel url={url} />
+      ) : (
+        <>
+          {!hasQuote && url && (
+            <p className="m-0 mt-2 text-sm">
+              <Notice url={url} />
+            </p>
+          )}
+          {!hasQuote && !url && unverifiable && <CantVerifyPanel />}
+          {!hasQuote && !url && source?.layer === "citation" && !unverifiable && <p className="m-0 mt-2 text-sm text-muted">No quote recorded</p>}
+        </>
+      )}
+    </>
+  );
+}
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="mt-5">
+      <h3 className="m-0 mb-2 font-mono text-xs font-normal uppercase tracking-[0.06em] text-muted">{title}</h3>
+      {children}
+    </section>
+  );
 }
 
 export default function BlockCard({ state, id, sinking, onPull, onRestore, onClose, onApply }: BlockCardProps) {
@@ -80,98 +141,106 @@ export default function BlockCard({ state, id, sinking, onPull, onRestore, onClo
   const own = (state.graph.overrides ?? []).filter((o) => o.node === id || (o.edge?.includes(id) ?? false));
   const showSunk = result?.state === "wobbling" || result?.state === "fallen";
   const ownUrl = layer === "citation" ? noticeUrl(node) : null;
+  const stateWord = result?.state ?? "unknown";
 
   return (
-    <aside className="block-card" aria-label="Block details">
-      <button type="button" className="card-close" onClick={onClose}>
-        Close
-      </button>
-      <h2>{displayName(node, id)}</h2>
-      {state.error && <p role="alert">{state.error}</p>}
-      <p>
-        <strong>{result?.state ?? "unknown"}</strong>, score {result?.score == null ? "—" : result.score.toFixed(2)}
+    <Sheet open onClose={onClose} label="Block details">
+      <div className="flex items-start justify-between gap-3">
+        <SheetTitle>{displayName(node, id)}</SheetTitle>
+        <Button variant="ghost" onClick={onClose}>
+          Close
+        </Button>
+      </div>
+      {state.error && <p role="alert" className="mt-2 text-danger">{state.error}</p>}
+      <p className="m-0 mt-3 flex flex-wrap items-center gap-2">
+        <Hint text="Weakest-link score from the sources this block rests on, 0 to 1.">
+          <Badge tone={STATE_TONE[stateWord] ?? "muted"} tabIndex={0}>{stateWord}</Badge>
+        </Hint>
+        <span className="font-mono text-sm text-muted">score {result?.score == null ? "—" : result.score.toFixed(2)}</span>
       </p>
+      {node.doi && layer === "citation" && <p className="m-0 mt-2 break-all font-mono text-xs text-muted">DOI {node.doi}</p>}
 
       {incoming.length > 0 ? (
-        <section>
-          <h3>Evidence</h3>
-          <ul className="card-edges">
+        <Section title="Evidence">
+          <ul className="card-edges m-0 flex list-none flex-col gap-4 p-0">
             {incoming.map((e) => {
               const src = byId.get(e.from);
               return (
-                <li key={`${e.from}->${e.to}`} data-edge={`${e.from}->${e.to}`}>
-                  <div>
-                    <strong>{displayName(src, e.from)}</strong> ({e.role}
-                    {e.verdict ? `, ${VERDICT_WORDS[e.verdict]}` : ""})
+                <li key={`${e.from}->${e.to}`} data-edge={`${e.from}->${e.to}`} className="[overflow-wrap:anywhere]">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {e.verdict ? <Badge tone={VERDICT_TONE[e.verdict]}>{VERDICT_WORDS[e.verdict]}</Badge> : null}
+                    <strong>{displayName(src, e.from)}</strong>
+                    <span className="text-sm text-muted">({e.role})</span>
                   </div>
-                  <div>
-                    <EdgeEvidence edge={e} source={src} />
-                  </div>
+                  <EdgeEvidence edge={e} source={src} />
                   <EdgeOverrides edge={e} source={src} onApply={onApply} />
                 </li>
               );
             })}
           </ul>
-        </section>
+        </Section>
       ) : (
         layer === "citation" && (
-          <section>
-            <h3>Status</h3>
-            <p>{node?.status ? STATUS_WORDS[node.status] : "Unresolved"}</p>
-            {ownUrl && (
-              <p>
-                <Notice url={ownUrl} />
-              </p>
+          <Section title="Status">
+            <p className="m-0">{node?.status ? STATUS_WORDS[node.status] : "Unresolved"}</p>
+            {node.status === "retracted" ? (
+              <RetractedPanel url={ownUrl} />
+            ) : (
+              ownUrl && (
+                <p className="m-0 mt-2">
+                  <Notice url={ownUrl} />
+                </p>
+              )
             )}
-          </section>
+          </Section>
         )
       )}
 
       {showSunk && (
-        <section>
-          <h3>What sank it</h3>
+        <Section title="What sank it">
           {sinking.length > 0 ? (
-            <ul>
+            <ul className="m-0 pl-5">
               {sinking.map((s) => (
                 <li key={s}>{displayName(byId.get(s), s)}</li>
               ))}
             </ul>
           ) : (
-            <p>No single source identified</p>
+            <p className="m-0">No single source identified</p>
           )}
-        </section>
+        </Section>
       )}
 
-      <section>
-        <h3>Holds up</h3>
+      <Section title="Holds up">
         {above.length > 0 ? (
-          <ul>
+          <ul className="m-0 pl-5">
             {above.map((n, i) => (
               <li key={i}>{n}</li>
             ))}
           </ul>
         ) : (
-          <p>Nothing above it</p>
+          <p className="m-0">Nothing above it</p>
         )}
-      </section>
+      </Section>
 
-      <section>
-        <h3>Changes to this block</h3>
+      <Section title="Changes to this block">
         <OverrideLog overrides={own} />
-      </section>
+      </Section>
 
       <OverrideMenu key={id} state={state} id={id} onApply={onApply} />
 
-      {layer !== "conclusion" &&
-        (pulled ? (
-          <button type="button" onClick={() => onRestore(id)}>
-            Restore
-          </button>
-        ) : (
-          <button type="button" onClick={() => onPull(id)}>
-            Pull
-          </button>
-        ))}
-    </aside>
+      {layer !== "conclusion" && (
+        <div className="mt-5">
+          {pulled ? (
+            <Button variant="primary" block onClick={() => onRestore(id)}>
+              Restore
+            </Button>
+          ) : (
+            <Button variant="primary" block onClick={() => onPull(id)}>
+              Pull
+            </Button>
+          )}
+        </div>
+      )}
+    </Sheet>
   );
 }
