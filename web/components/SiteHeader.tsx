@@ -2,9 +2,9 @@ import { WORDMARK } from "../lib/site";
 import { ThemeToggle } from "./ThemeToggle";
 
 const NAV = [
-  { href: "#demo", label: "Demo" },
-  { href: "#how", label: "How it works" },
-  { href: "#trust", label: "Trust" },
+  { href: "/#demo", label: "Demo" },
+  { href: "/#how", label: "How it works" },
+  { href: "/#trust", label: "Trust" },
 ];
 
 export const btnPrimary =
@@ -40,8 +40,14 @@ export default function SiteHeader() {
             {n.label}
           </a>
         ))}
+        <a
+          href="/settings"
+          className="inline-flex min-h-11 items-center font-medium text-ink no-underline hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        >
+          Settings
+        </a>
         <ThemeToggle />
-        <a href="#check" className={`${btnPrimary} px-4 sm:px-5`}>
+        <a href="/#check" className={`${btnPrimary} px-4 sm:px-5`}>
           Check a paper
         </a>
       </nav>

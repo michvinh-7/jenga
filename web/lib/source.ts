@@ -54,7 +54,7 @@ async function failure(res: Response): Promise<ApiError> {
 
 export function createApiSource(
   baseUrl: string,
-  deps: { fetch?: typeof fetch; EventSource?: typeof EventSource } = {},
+  deps: { fetch?: typeof fetch; EventSource?: typeof EventSource; /** Extra headers for uploads (the visitor's own provider settings). */ headers?: () => Record<string, string> } = {},
 ): PaperSource {
   const base = baseUrl.replace(/\/$/, "");
   const doFetch = (...a: Parameters<typeof fetch>) => (deps.fetch ?? fetch)(...a);
@@ -124,6 +124,8 @@ export function createApiSource(
         body.append("file", file);
         init = { method: "POST", body };
       } else init = json(text ? { text } : { doi });
+      const extra = deps.headers?.() ?? {};
+      if (Object.keys(extra).length > 0) init = { ...init, headers: { ...(init.headers as Record<string, string> | undefined), ...extra } };
       const res = await doFetch(`${base}/papers`, init);
       if (!res.ok) throw await failure(res);
       const out = await res.json();

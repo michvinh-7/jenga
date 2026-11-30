@@ -6,6 +6,21 @@ FastAPI service that turns an uploaded paper (PDF, pasted text or a DOI) into a 
 
 `GET /healthz`, `POST /papers`, `GET /papers/{id}/events` (server-sent events), `GET /papers/{id}/graph`, `GET /papers/{id}/report`, `POST /papers/{id}/pull`, `POST /papers/{id}/override`, `PUT /papers/{id}/overrides`. Request and event shapes are defined in [`contract/events.md`](../contract/events.md).
 
+## Visitor's own key (Anthropic or Gemini)
+
+A visitor can use their own provider key from the web app's Settings tab. The web app sends it with `POST /papers` in request headers; the server uses it for that one run and never stores or logs it.
+
+| Header | Meaning |
+| --- | --- |
+| `X-Topple-Provider` | `anthropic` or `gemini`. Required with a key. |
+| `X-Topple-Key` | The visitor's API key. Without it the site's own `ANTHROPIC_API_KEY` is used. |
+| `X-Topple-Extract-Model`, `X-Topple-Grade-Model` | Model names for extraction and grading (default: the site's models). |
+| `X-Topple-Run-Budget` | USD one run may spend grading, above 0 and at most 50. |
+| `X-Topple-Max-Graded-Links` | Links graded in one run, never more than the server's `MAX_GRADED_LINKS`. |
+| `X-Topple-Contact` | Contact email for the registries' polite pool, for that run only. |
+
+Visitor-key runs do not count against `DAILY_SPEND_CAP_USD` (the visitor pays), skip the daily-cap check, and still go through the per-IP rate limit and the concurrency limits. `POST /settings/test` makes one tiny call with the same headers (20 per IP per hour). Gemini prices in `claude.py` come from snapshots of Google's pricing page; an unlisted model is priced at the most expensive known model, which only makes budgets stricter. The Gemini path has been tested against a mocked API, not a live key.
+
 ## Environment variables
 
 See `.env.example`. Secrets are marked; set them in the host's dashboard, never in the repo or the image.
