@@ -168,3 +168,17 @@ describe("PaperView evidence sheet", () => {
     expect(screen.getByRole("button", { name: "Restore" })).toBeInTheDocument();
   });
 });
+
+describe("PaperView pull moment", () => {
+  test("pulling Ref 3 says what fell and that it is a what-if; undoing the pull clears it", async () => {
+    const user = userEvent.setup();
+    render(<PaperView graph={demo} />);
+    expect(screen.queryByText(/what-if/)).toBeNull();
+    await user.click(block("ref3"));
+    await user.click(screen.getByRole("button", { name: "Pull" }));
+    expect(screen.getByText(/rested on Ref 3 alone, so it falls/)).toBeInTheDocument();
+    expect(screen.getByText("This is a what-if. The paper is unchanged.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Restore" }));
+    expect(screen.queryByText(/what-if/)).toBeNull();
+  });
+});

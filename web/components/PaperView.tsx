@@ -9,6 +9,8 @@ import BlockCard from "./BlockCard";
 import OverrideLog from "./OverrideLog";
 import ProgressStrip from "./ProgressStrip";
 import Stage from "./Stage";
+import WhatHappened from "./WhatHappened";
+import { Button } from "./ui/button";
 import Tower from "./Tower";
 
 export default function PaperView({
@@ -80,12 +82,15 @@ export default function PaperView({
           />
         )}
       </div>
-      <section aria-labelledby={logHeading}>
-        <h2 id={logHeading}>Override log</h2>
+      <div className="mt-4">
+        <WhatHappened graph={tower.graph} />
+      </div>
+      <section aria-labelledby={logHeading} className="mt-6">
+        <h2 id={logHeading} className="mb-3 mt-0 text-lg font-bold">Override log</h2>
         <OverrideLog overrides={overrides} />
-        <button type="button" disabled={overrides.length === 0} onClick={() => tower.dispatch({ type: "undo" })}>
+        <Button className="mt-3" disabled={overrides.length === 0} onClick={() => tower.dispatch({ type: "undo" })}>
           Undo last change
-        </button>
+        </Button>
       </section>
     </div>
   );

@@ -8,11 +8,11 @@ export function describeOverride(o: Override): string {
 }
 
 export default function OverrideLog({ overrides }: { overrides: Override[] }) {
-  if (overrides.length === 0) return <p>No changes yet</p>;
+  if (overrides.length === 0) return <p className="m-0 text-muted">No changes yet</p>;
   return (
-    <ul className="override-log">
+    <ul className="override-log m-0 flex list-none flex-col gap-1.5 p-0 font-mono text-[13px]">
       {overrides.map((o, i) => (
-        <li key={i}>{describeOverride(o)}</li>
+        <li key={i} className="rounded-md border border-solid border-line bg-panel px-3 py-2 [overflow-wrap:anywhere]">{describeOverride(o)}</li>
       ))}
     </ul>
   );
