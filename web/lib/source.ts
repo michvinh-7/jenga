@@ -1,5 +1,6 @@
 import { validateGraph, type Graph } from "@topple/core";
 import { parsePipelineEvent, type StreamEvent } from "./events";
+import { ApiError } from "./errors";
 import { withoutLastOverride, type TowerAction } from "./towerState";
 
 export interface PaperSource {
@@ -38,7 +39,7 @@ export function createFixtureSource(graphs: Record<string, Graph>): PaperSource 
   };
 }
 
-async function failure(res: Response): Promise<Error> {
+async function failure(res: Response): Promise<ApiError> {
   const text = await res.text().catch(() => "");
   let message = "";
   try {
@@ -48,12 +49,12 @@ async function failure(res: Response): Promise<Error> {
   } catch {
     message = text;
   }
-  return new Error(message || text || `HTTP ${res.status}`);
+  return new ApiError(message || text || `HTTP ${res.status}`, res.status);
 }
 
 export function createApiSource(
   baseUrl: string,
-  deps: { fetch?: typeof fetch; EventSource?: typeof EventSource } = {},
+  deps: { fetch?: typeof fetch; EventSource?: typeof EventSource; /** Extra headers for uploads (the visitor's own provider settings). */ headers?: () => Record<string, string> } = {},
 ): PaperSource {
   const base = baseUrl.replace(/\/$/, "");
   const doFetch = (...a: Parameters<typeof fetch>) => (deps.fetch ?? fetch)(...a);
@@ -123,6 +124,8 @@ export function createApiSource(
         body.append("file", file);
         init = { method: "POST", body };
       } else init = json(text ? { text } : { doi });
+      const extra = deps.headers?.() ?? {};
+      if (Object.keys(extra).length > 0) init = { ...init, headers: { ...(init.headers as Record<string, string> | undefined), ...extra } };
       const res = await doFetch(`${base}/papers`, init);
       if (!res.ok) throw await failure(res);
       const out = await res.json();

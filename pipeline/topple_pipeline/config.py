@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass, field
+from contextvars import ContextVar
 from functools import lru_cache
 
 
@@ -50,3 +51,17 @@ class Settings:
 @lru_cache
 def get_settings() -> Settings:
     return Settings()
+
+
+# A visitor's own contact email for the registries' polite pool, for the run it belongs to. A task copies the
+# context it was created in, so setting it inside a run's task never leaks into another run.
+_CONTACT_OVERRIDE: ContextVar[str | None] = ContextVar("topple_contact_override", default=None)
+
+
+def set_contact_override(email: str | None) -> None:
+    _CONTACT_OVERRIDE.set(email)
+
+
+def contact_email() -> str | None:
+    """The contact email to send to registries: this run's own, else the server's."""
+    return _CONTACT_OVERRIDE.get() or get_settings().contact_email

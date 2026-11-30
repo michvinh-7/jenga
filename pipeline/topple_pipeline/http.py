@@ -7,7 +7,7 @@ import logging
 
 import httpx
 
-from topple_pipeline.config import get_settings
+from topple_pipeline.config import contact_email
 
 log = logging.getLogger(__name__)
 
@@ -33,7 +33,7 @@ class UpstreamError(Exception):
 
 
 def make_client(transport: httpx.AsyncBaseTransport | None = None) -> httpx.AsyncClient:
-    email = get_settings().contact_email
+    email = contact_email()
     ua = f"topple/0.1 (mailto:{email})" if email else "topple/0.1"
     return httpx.AsyncClient(timeout=15.0, headers={"User-Agent": ua}, transport=transport)
 
@@ -41,7 +41,7 @@ def make_client(transport: httpx.AsyncBaseTransport | None = None) -> httpx.Asyn
 def polite_params(params: dict | None = None) -> dict:
     """Params plus `mailto` (Crossref/OpenAlex polite pool) when a contact email is set."""
     out = dict(params or {})
-    email = get_settings().contact_email
+    email = contact_email()
     if email:
         out["mailto"] = email
     return out

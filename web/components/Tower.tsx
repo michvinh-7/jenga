@@ -5,7 +5,9 @@ import { applyOverrides } from "@topple/core";
 import { layoutTower } from "../lib/layout";
 import { displayName } from "../lib/names";
 import type { TowerState } from "../lib/towerState";
+import { useCompact } from "../lib/useCompact";
 import Block from "./Block";
+import ErrorBanner from "./ErrorBanner";
 
 const ROW_LABELS: [string, string][] = [
   ["conclusion", "conclusions"],
@@ -58,9 +60,10 @@ export default function Tower({ state, selected, highlight = [], onSelect, onPul
   const nodes = useMemo(() => new Map(applied.graph.nodes.map((n) => [n.id, n])), [applied]);
   const edges = applied.graph.edges;
   const pinned = useMemo(() => new Set(Object.keys(applied.pins)), [applied]);
+  const compact = useCompact();
   const layout = useMemo(
-    () => layoutTower(applied.graph, { results: state.results, pinned }),
-    [applied, state.results, pinned],
+    () => layoutTower(applied.graph, { results: state.results, pinned, compact }),
+    [applied, state.results, pinned, compact],
   );
   const pulledIds = useMemo(() => new Set(state.graph.pulled ?? []), [state.graph]);
   const lit = useMemo(() => (hover ? supportPath(edges, hover) : null), [edges, hover]);
@@ -75,6 +78,7 @@ export default function Tower({ state, selected, highlight = [], onSelect, onPul
   // Row labels: the top of each layer's first row, in drawing units (scaled with the SVG as percentages).
   const rowLabels = useMemo(() => {
     const rows: { layer: string; text: string; y: number; h: number }[] = [];
+    if (layout.compact) return rows; // the phone tower has no gutter for row labels
     for (const [layer, text] of ROW_LABELS) {
       const boxes = layout.blocks.filter((b) => b.layer === layer);
       if (boxes.length === 0) continue;
@@ -88,12 +92,14 @@ export default function Tower({ state, selected, highlight = [], onSelect, onPul
   return (
     <div className="tower">
       {cracked && (
-        <p role="alert" className="integrity-alert">
-          Hidden text found in this document — it is shown for review and never changes any score.
-          {hidden > 0 ? ` (${hidden} found)` : ""}
-        </p>
+        <div className="mb-3">
+          <ErrorBanner
+            kind="hidden"
+            message={`Hidden text found in this document — it is shown for review and never changes any score.${hidden > 0 ? ` (${hidden} found)` : ""}`}
+          />
+        </div>
       )}
-      <div className="tower-frame" style={{ maxWidth: layout.width }}>
+      <div className="tower-frame" style={{ maxWidth: layout.width }} data-compact={layout.compact ? "true" : undefined}>
       {rowLabels.map((r) => (
         <span
           key={r.layer}

@@ -33,15 +33,17 @@ function liveView() {
 }
 
 describe("PaperView layout", () => {
-  test("only the stage (tower and adjust bar) and the block card share the flex row", async () => {
+  test("only the stage (tower and adjust bar) sits in the flex row; the block card is a sheet", async () => {
     const user = userEvent.setup();
     const { emit } = liveView();
     emit({ type: "graph", graph: demo });
     await user.click(block("ref2"));
     const row = document.querySelector(".paper-main")!;
     expect(row).not.toBeNull();
+    // The block card is a sheet now (rendered in a portal), so the row holds the stage alone.
     const kids = Array.from(row.children).map((c) => c.className);
-    expect(kids).toEqual([expect.stringContaining("stage-wrap"), "block-card"]);
+    expect(kids).toEqual([expect.stringContaining("stage-wrap")]);
+    expect(screen.getByRole("dialog", { name: "Block details" })).toBeInTheDocument();
     const view = document.querySelector(".paper-view")!;
     const strip = view.querySelector(".progress-strip")!;
     expect(strip).not.toBeNull();
@@ -93,7 +95,7 @@ describe("PaperView errors", () => {
     emit({ type: "graph", graph: broken });
     expect(errorAlerts()).toHaveLength(1);
     await user.click(block("ref2"));
-    expect(screen.getByRole("complementary", { name: "Block details" })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Block details" })).toBeInTheDocument();
     expect(errorAlerts()).toHaveLength(1);
     await user.click(screen.getByRole("button", { name: "Close" }));
     expect(errorAlerts()).toHaveLength(1);
@@ -136,5 +138,47 @@ describe("PaperView undo", () => {
     expect([id, action]).toEqual(["p_1", { type: "undo" }]);
     expect((before as Graph).overrides).toHaveLength(2);
     expect(within(log()).getAllByRole("listitem")).toHaveLength(1);
+  });
+});
+
+describe("PaperView evidence sheet", () => {
+  test("selecting a block opens the sheet; Escape closes it and focus returns to the block", async () => {
+    const user = userEvent.setup();
+    render(<PaperView graph={demo} />);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    const ref2 = block("ref2") as SVGGElement;
+    ref2.focus();
+    await user.keyboard("{Enter}");
+    const sheet = screen.getByRole("dialog", { name: "Block details" });
+    expect(sheet).toBeInTheDocument();
+    expect(sheet.contains(document.activeElement)).toBe(true);
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(ref2);
+  });
+
+  test("the sheet is keyboard-operable: Tab reaches Pull, Enter pulls", async () => {
+    const user = userEvent.setup();
+    render(<PaperView graph={demo} />);
+    (block("ref2") as SVGGElement).focus();
+    await user.keyboard("{Enter}");
+    const pull = screen.getByRole("button", { name: "Pull" });
+    pull.focus();
+    await user.keyboard("{Enter}");
+    expect(screen.getByRole("button", { name: "Restore" })).toBeInTheDocument();
+  });
+});
+
+describe("PaperView pull moment", () => {
+  test("pulling Ref 3 says what fell and that it is a what-if; undoing the pull clears it", async () => {
+    const user = userEvent.setup();
+    render(<PaperView graph={demo} />);
+    expect(screen.queryByText(/what-if/)).toBeNull();
+    await user.click(block("ref3"));
+    await user.click(screen.getByRole("button", { name: "Pull" }));
+    expect(screen.getByText(/rested on Ref 3 alone, so it falls/)).toBeInTheDocument();
+    expect(screen.getByText("This is a what-if. The paper is unchanged.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Restore" }));
+    expect(screen.queryByText(/what-if/)).toBeNull();
   });
 });

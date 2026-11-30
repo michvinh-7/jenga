@@ -192,3 +192,31 @@ describe("Home", () => {
     expect(screen.getAllByRole("button")).toHaveLength(9);
   });
 });
+
+describe("phone layout", () => {
+  const stubMedia = (matches: boolean) =>
+    vi.stubGlobal("matchMedia", (q: string) => ({
+      matches,
+      media: q,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+
+  test("below 640 px the tower is compact: 82 px blocks, no row labels", () => {
+    stubMedia(true);
+    const { container } = render(<TowerHarness graph={demo} />);
+    expect(container.querySelector(".tower-frame")?.getAttribute("data-compact")).toBe("true");
+    expect(container.querySelector(".tower-row-label")).toBeNull();
+    const widths = Array.from(container.querySelectorAll("[data-id] rect")).map((r) => r.getAttribute("width"));
+    expect(widths).toContain("82");
+    vi.unstubAllGlobals();
+  });
+
+  test("on desktop (and on the server render) the tower keeps the full layout and its row labels", () => {
+    stubMedia(false);
+    const { container } = render(<TowerHarness graph={demo} />);
+    expect(container.querySelector(".tower-frame")?.getAttribute("data-compact")).toBeNull();
+    expect(container.querySelector(".tower-row-label")).not.toBeNull();
+    vi.unstubAllGlobals();
+  });
+});

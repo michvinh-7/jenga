@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, test, vi } from "vitest";
 import { sinkingSources, type Graph } from "@topple/core";
@@ -100,5 +100,36 @@ describe("BlockCard", () => {
     const { onClose } = renderCard("ref2");
     await user.click(screen.getByRole("button", { name: "Close" }));
     expect(onClose).toHaveBeenCalled();
+  });
+
+  test("a retracted source gets the red notice panel with a safe link", () => {
+    renderCard("ref3", withNode("ref3", { status: "retracted", evidence: { notice_url: "https://example.org/notice" } }));
+    const panel = screen.getByText("This source has been retracted.").closest("[role='note']")!;
+    expect(panel.className).toMatch(/danger/);
+    const link = within(panel as HTMLElement).getByRole("link", { name: /notice/i });
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    expect(link).toHaveAttribute("target", "_blank");
+  });
+
+  test("a can't-verify link explains why it is left out of the score", () => {
+    const g: Graph = {
+      ...demo,
+      edges: demo.edges.map((e) => (e.from === "ref2" && e.to === "claimB" ? { ...e, verdict: "cant_verify" as const } : e)),
+    };
+    renderCard("claimB", g);
+    expect(screen.getByText(/left out of the score/)).toBeInTheDocument();
+  });
+
+  test("the verdict is a badge with the source after it, and the quote sits in a quote block", () => {
+    const g: Graph = {
+      ...demo,
+      edges: demo.edges.map((e) =>
+        e.from === "ref2" && e.to === "claimB" ? { ...e, verdict: "supported" as const, evidence: { quote: "it works" } } : e,
+      ),
+    };
+    renderCard("claimB", g);
+    const row = document.querySelector("[data-edge='ref2->claimB']")!;
+    expect(row.querySelector("blockquote")?.textContent).toBe("“it works”");
+    expect(row.textContent!.indexOf("Supported")).toBeLessThan(row.textContent!.indexOf("Ref 2"));
   });
 });

@@ -15,7 +15,7 @@ test("error event marks the stage failed and keeps the tower", () => {
       error="Crossref timed out"
     />,
   );
-  expect(screen.getByText(/resolve/i).closest("li")).toHaveAttribute("data-status", "failed");
+  expect(screen.getByText("Look up the sources").closest("li")).toHaveAttribute("data-status", "failed");
   expect(screen.getByRole("alert")).toHaveTextContent("Crossref timed out");
 });
 
@@ -43,7 +43,7 @@ test("dropped stream shows a reconnect message and keeps the partial tower", () 
   emit({ type: "stage", stage: "extract", status: "start" });
   emit({ type: "error", message: LOST });
   expect(screen.getByRole("alert")).toHaveTextContent("Connection lost — results so far are kept");
-  expect(screen.getByText(/extract/i).closest("li")).toHaveAttribute("data-status", "failed");
+  expect(screen.getByText("Find claims and sources").closest("li")).toHaveAttribute("data-status", "failed");
   expect(document.querySelectorAll("svg g[data-id]").length).toBe(blocks);
 });
 
@@ -90,7 +90,7 @@ test("server error then stream end keeps the server message and only that stage 
   expect(screen.getByRole("alert")).toHaveTextContent("Crossref timed out");
   expect(screen.queryByText(/Connection lost/)).toBeNull();
   expect(document.querySelectorAll("li[data-status='failed']")).toHaveLength(1);
-  expect(screen.getByText(/resolve/i).closest("li")).toHaveAttribute("data-status", "failed");
+  expect(screen.getByText("Look up the sources").closest("li")).toHaveAttribute("data-status", "failed");
 });
 
 test("malformed event is a warning: the page renders, no stage fails, no alert", () => {
@@ -126,8 +126,8 @@ test("a server error after a malformed event is shown", () => {
   send({ type: "stage", stage: "extract", status: "done" });
   send({ type: "error", stage: "resolve", message: "Crossref timed out" });
   expect(screen.getByRole("alert")).toHaveTextContent("Crossref timed out");
-  expect(screen.getByText(/^extract$/i).closest("li")).toHaveAttribute("data-status", "done");
-  expect(screen.getByText(/resolve/i).closest("li")).toHaveAttribute("data-status", "failed");
+  expect(screen.getByText("Find claims and sources").closest("li")).toHaveAttribute("data-status", "done");
+  expect(screen.getByText("Look up the sources").closest("li")).toHaveAttribute("data-status", "failed");
 });
 
 test("strip shows no warning line without warnings", () => {
@@ -143,7 +143,7 @@ test("invalid final graph shows an error, fails score, and keeps the partial tow
   expect(before).toBeGreaterThan(0);
   send({ type: "graph", graph: { nodes: 1 } });
   expect(screen.getByRole("alert")).toHaveTextContent("The pipeline sent an invalid graph");
-  expect(screen.getByText(/score/i).closest("li")).toHaveAttribute("data-status", "failed");
+  expect(screen.getByText("Score the tower").closest("li")).toHaveAttribute("data-status", "failed");
   expect(blockCount()).toBe(before);
 });
 
@@ -183,4 +183,60 @@ test("PDF over 20 MB is rejected before any request", async () => {
   await userEvent.click(screen.getByRole("button", { name: /build/i }));
   expect(screen.getByRole("alert")).toHaveTextContent("PDF must be 20 MB or smaller");
   expect(upload).not.toHaveBeenCalled();
+});
+
+const STORY = [
+  { type: "stage", stage: "parse", status: "start" },
+  { type: "stage", stage: "parse", status: "done" },
+  { type: "stage", stage: "extract", status: "start" },
+  ...demo.nodes.slice(0, 3).map((node) => ({ type: "node", node })),
+] as StreamEvent[];
+
+test("replayed stream: done, running and queued stages show with shape as well as colour, and counts come from node events", () => {
+  const { source, emit } = liveSource();
+  render(<PaperView graph={emptyGraph()} live={{ source, paperId: "p_1" }} />);
+  const status = (copy: string) => screen.getByText(copy).closest("li")!;
+  expect(status("Read the paper")).toHaveAttribute("data-status", "pending");
+  expect(screen.queryByText(/^Found /)).toBeNull(); // nothing is invented before any node arrives
+  for (const e of STORY) emit(e);
+  expect(status("Read the paper")).toHaveAttribute("data-status", "done");
+  expect(status("Read the paper").textContent).toContain("✓");
+  expect(status("Find claims and sources")).toHaveAttribute("data-status", "running");
+  expect(status("Find claims and sources").textContent).toContain("●");
+  expect(status("Grade the evidence").textContent).toContain("○");
+  expect(status("Find claims and sources").textContent).toMatch(/Found 2 sources, 1 claim, 0 conclusions/);
+});
+
+test("banners: lost connection, limit reached, unavailable and unreadable PDF each show for their real condition", async () => {
+  const { ApiError } = await import("../lib/errors");
+  const kinds = async (err: unknown, withFile = false) => {
+    const { unmount } = render(
+      <UploadForm
+        source={{ ...createFixtureSource({}), upload: vi.fn().mockRejectedValue(err) } as PaperSource}
+        onUploaded={() => {}}
+      />,
+    );
+    if (withFile) await userEvent.upload(screen.getByLabelText("PDF"), new File(["x"], "a.pdf", { type: "application/pdf" }));
+    else await userEvent.type(screen.getByLabelText("DOI"), "10.1/x");
+    await userEvent.click(screen.getByRole("button", { name: /build/i }));
+    const kind = (await screen.findByRole("alert")).getAttribute("data-kind");
+    const text = screen.getByRole("alert").textContent;
+    unmount();
+    return { kind, text };
+  };
+  expect(await kinds(new ApiError("Too many papers right now", 429))).toMatchObject({ kind: "limit", text: expect.stringContaining("Too many papers right now") });
+  expect(await kinds(new ApiError("Checking isn't available right now", 503))).toMatchObject({ kind: "unavailable" });
+  expect(await kinds(new TypeError("Failed to fetch"))).toMatchObject({ kind: "unavailable" });
+  expect(await kinds(new ApiError("Only PDF files are accepted", 415), true)).toMatchObject({ kind: "unreadable" });
+});
+
+test("server text is shown verbatim as plain text, never as markup", () => {
+  render(<ProgressStrip stages={initialProgress().stages} error={"<b>boom</b>"} />);
+  expect(screen.getByRole("alert")).toHaveTextContent("<b>boom</b>");
+  expect(document.querySelector("b")).toBeNull();
+});
+
+test("a lost stream is the connection-lost banner", () => {
+  render(<ProgressStrip stages={initialProgress().stages} error={LOST} />);
+  expect(screen.getByRole("alert").getAttribute("data-kind")).toBe("lost");
 });

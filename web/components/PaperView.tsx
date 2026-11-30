@@ -9,6 +9,8 @@ import BlockCard from "./BlockCard";
 import OverrideLog from "./OverrideLog";
 import ProgressStrip from "./ProgressStrip";
 import Stage from "./Stage";
+import WhatHappened from "./WhatHappened";
+import { Button } from "./ui/button";
 import Tower from "./Tower";
 
 export default function PaperView({
@@ -36,7 +38,16 @@ export default function PaperView({
   return (
     <div className="paper-view">
       {live && (
-        <ProgressStrip stages={progress.stages} error={progress.error} warnings={progress.warnings + tower.dropped} />
+        <ProgressStrip
+          stages={progress.stages}
+          error={progress.error}
+          warnings={progress.warnings + tower.dropped}
+          counts={{
+            sources: tower.graph.nodes.filter((n) => n.layer === "citation").length,
+            claims: tower.graph.nodes.filter((n) => n.layer === "claim").length,
+            conclusions: tower.graph.nodes.filter((n) => n.layer === "conclusion").length,
+          }}
+        />
       )}
       {saveError && <p role="alert">{saveError}</p>}
       {/* The open card shows the same error itself; show it here only when no card is open. */}
@@ -80,12 +91,15 @@ export default function PaperView({
           />
         )}
       </div>
-      <section aria-labelledby={logHeading}>
-        <h2 id={logHeading}>Override log</h2>
+      <div className="mt-4">
+        <WhatHappened graph={tower.graph} />
+      </div>
+      <section aria-labelledby={logHeading} className="mt-6">
+        <h2 id={logHeading} className="mb-3 mt-0 text-lg font-bold">Override log</h2>
         <OverrideLog overrides={overrides} />
-        <button type="button" disabled={overrides.length === 0} onClick={() => tower.dispatch({ type: "undo" })}>
+        <Button className="mt-3" disabled={overrides.length === 0} onClick={() => tower.dispatch({ type: "undo" })}>
           Undo last change
-        </button>
+        </Button>
       </section>
     </div>
   );

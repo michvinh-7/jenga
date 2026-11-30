@@ -10,6 +10,10 @@ export const MAX_BLOCK_W = 160;
 export const SLIDE_BAND = BLOCK_H * 0.5;
 export const SLAB_H = 28;
 
+/** Phone layout: 4 narrow blocks per row, a little taller so a tap target stays at least 44 px once scaled to ~334 px. */
+export const COMPACT = { perRow: 4, blockW: 82, blockH: 48, maxCitationRows: 4, chipW: 120 } as const;
+export const COMPACT_WIDTH = COMPACT.perRow * COMPACT.blockW + (COMPACT.perRow - 1) * GAP;
+
 export interface BlockBox { id: string; layer: Layer; x: number; y: number; w: number; h: number }
 export interface TowerLayout {
   blocks: BlockBox[];
@@ -19,12 +23,16 @@ export interface TowerLayout {
   width: number;
   /** Full drawing height, slab included. */
   height: number;
+  /** True for the phone layout (the tower then drops its row labels). */
+  compact?: boolean;
 }
 
 export interface LayoutInput {
   /** Scores from @topple/core; used only to rank which citations stay visible when some must be hidden. */
   results?: Record<string, BlockResult>;
   pinned?: Iterable<string>;
+  /** Phone layout. Default output is unchanged when this is off. */
+  compact?: boolean;
 }
 
 /** Top to bottom: conclusions, claims, citations (+ overflow chip). */
@@ -49,6 +57,11 @@ function rankCitations(g: Graph, ids: string[], { results = {}, pinned = [] }: L
 }
 
 export function layoutTower(g: Graph, input: LayoutInput = {}): TowerLayout {
+  const compact = input.compact === true;
+  const perRow = compact ? COMPACT.perRow : PER_ROW;
+  const blockH = compact ? COMPACT.blockH : BLOCK_H;
+  const slideBand = blockH * 0.5;
+  const layerWidth = compact ? COMPACT_WIDTH : LAYER_WIDTH;
   const blocks: BlockBox[] = [];
   let overflow: TowerLayout["overflow"] = null;
   let y = 0;
@@ -59,7 +72,7 @@ export function layoutTower(g: Graph, input: LayoutInput = {}): TowerLayout {
     let ids = g.nodes.filter(n => n.layer === layer).map(n => n.id);
     if (ids.length === 0) continue;
     const citation = layer === "citation";
-    const cap = citation ? PER_ROW * MAX_CITATION_ROWS : ids.length;
+    const cap = citation ? perRow * (compact ? COMPACT.maxCitationRows : MAX_CITATION_ROWS) : ids.length;
     // Rank only when something must be hidden, so a small tower never reorders when a block is pulled.
     if (ids.length > cap) ids = rankCitations(g, ids, input);
     const shown = ids.slice(0, cap);
@@ -67,24 +80,25 @@ export function layoutTower(g: Graph, input: LayoutInput = {}): TowerLayout {
     if (!first) y += 2 * GAP;
     first = false;
 
-    for (let i = 0; i < shown.length; i += PER_ROW) {
+    for (let i = 0; i < shown.length; i += perRow) {
       if (i > 0) y += GAP;
-      const row = shown.slice(i, i + PER_ROW);
+      const row = shown.slice(i, i + perRow);
       const n = row.length;
-      const w = Math.min(MAX_BLOCK_W, (LAYER_WIDTH - (n - 1) * GAP) / n);
-      const x0 = (LAYER_WIDTH - (n * w + (n - 1) * GAP)) / 2;
-      row.forEach((id, k) => blocks.push({ id, layer, x: x0 + k * (w + GAP), y, w, h: BLOCK_H }));
-      bottom = y + BLOCK_H + (citation ? SLIDE_BAND : 0);
+      const w = compact ? COMPACT.blockW : Math.min(MAX_BLOCK_W, (LAYER_WIDTH - (n - 1) * GAP) / n);
+      const x0 = (layerWidth - (n * w + (n - 1) * GAP)) / 2;
+      row.forEach((id, k) => blocks.push({ id, layer, x: x0 + k * (w + GAP), y, w, h: blockH }));
+      bottom = y + blockH + (citation ? slideBand : 0);
       y = bottom;
     }
 
     if (hidden.length > 0) {
       y += GAP;
-      overflow = { count: hidden.length, ids: hidden, x: (LAYER_WIDTH - MAX_BLOCK_W) / 2, y, w: MAX_BLOCK_W, h: BLOCK_H };
-      bottom = y + BLOCK_H;
+      const chipW = compact ? COMPACT.chipW : MAX_BLOCK_W;
+      overflow = { count: hidden.length, ids: hidden, x: (layerWidth - chipW) / 2, y, w: chipW, h: blockH };
+      bottom = y + blockH;
       y = bottom;
     }
   }
   const slabY = bottom + 2 * GAP;
-  return { blocks, overflow, slab: { y: slabY, h: SLAB_H }, width: LAYER_WIDTH, height: slabY + SLAB_H };
+  return { blocks, overflow, slab: { y: slabY, h: SLAB_H }, width: layerWidth, height: slabY + SLAB_H, ...(compact ? { compact: true } : {}) };
 }

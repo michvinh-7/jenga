@@ -29,7 +29,7 @@ export default function Stage({
   const t = useMemo(() => tally(applyOverrides(state.graph).graph, state.results), [state.graph, state.results]);
   return (
     <div className="stage-wrap flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         {tabs ?? <span />}
         <p className="m-0 font-mono text-xs uppercase tracking-[0.06em] text-muted">{tallyCaption(t)}</p>
       </div>
@@ -42,10 +42,12 @@ export default function Stage({
       >
         <div className="flex flex-wrap items-start justify-between gap-3 p-3 md:p-5">
           <Legend />
-          <TallyPanel tally={t} />
+          <TallyPanel tally={t} className="hidden sm:block" />
         </div>
         <div className="px-3 pb-6 pt-2 md:pl-[128px] md:pr-5">{children}</div>
-        {adjust && <div className="stage-bar mx-3 mb-3 md:mx-5 md:mb-5">{adjust}</div>}
+        {adjust && (
+          <div className="stage-bar sticky bottom-0 z-10 mx-3 mb-3 pb-[env(safe-area-inset-bottom)] md:static md:mx-5 md:mb-5 md:pb-0">{adjust}</div>
+        )}
       </div>
       {caption && <p className="m-0 font-mono text-xs tracking-[0.02em] text-muted">{caption}</p>}
     </div>
