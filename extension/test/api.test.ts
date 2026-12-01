@@ -48,6 +48,10 @@ describe("checkClaims", () => {
     expect(parseResponse({ claims: [] })).toEqual({ claims: [] });
     expect(parseResponse({ claims: [], usage: { seconds: 1.5, cost_usd: 0.01 } }).usage).toEqual({ seconds: 1.5, cost_usd: 0.01 });
     expect(parseResponse({ claims: [], usage: { seconds: "x" } }).usage).toBeUndefined();
+    const bad = { ...RESPONSE.claims[0], numbers: { status: "maybe", figures: [] } };
+    expect(() => parseResponse({ claims: [bad] })).toThrow(CheckError);
+    const good = { ...RESPONSE.claims[0], numbers: { status: "confirmed", figures: [{ text: "45%", found_in: ["c1n1"] }] } };
+    expect(parseResponse({ claims: [good] }).claims[0].numbers?.status).toBe("confirmed");
   });
 });
 

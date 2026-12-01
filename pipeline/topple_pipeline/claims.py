@@ -33,6 +33,7 @@ from topple_pipeline.extract import RefInput
 from topple_pipeline.grade import NOT_GRADED_DAILY, NOT_GRADED_RUN, GradeResult, grade_edge, to_edge
 from topple_pipeline.http import UpstreamError, get_json, polite_params
 from topple_pipeline.notices import NoticeResult, check_notices, citation_node
+from topple_pipeline.numbers import check as check_numbers
 from topple_pipeline.prompts import escape_tags
 from topple_pipeline.resolve import (
     OPENALEX, Resolved, _from_openalex, cache_fresh, resolve_reference, utcnow,
@@ -306,6 +307,9 @@ class ClaimsChecker:
                 n.health = HEALTH[n.status]
         state = results[d.id].state
         start = text.find(d.text)
+        # Figures in the claim vs the abstracts of the sources that back it (supported or partly).
+        backing = {l.resolved.ref_id: l.resolved.abstract or "" for l in links
+                   if l.edge is not None and l.edge.verdict in ("supported", "partly")}
         return {
             "id": d.id,
             "text": d.text,
@@ -315,5 +319,6 @@ class ClaimsChecker:
             "score": results[d.id].score,
             "origins": {l.resolved.ref_id: l.origin for l in links},
             "query": d.query if not any(l.role == "central" for l in links) else None,  # set when it searched
+            "numbers": check_numbers(d.text, backing),
             "graph": graph.model_dump(by_alias=True, mode="json", exclude_none=True),
         }

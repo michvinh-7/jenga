@@ -30,6 +30,16 @@ async def test_runs_samples_and_reports_time_cost_verdicts_and_expectations(tmp_
     assert text.splitlines()[-1].startswith("1/1 checks ran") and "expectations met 1/3" in text
 
 
+def test_report_flags_figures_not_found():
+    claims = [{"text": "Scores rose 45%.", "verdict": "supported", "origins": {"c1f1": "found"},
+               "numbers": {"status": "unconfirmed", "figures": [{"text": "45%", "found_in": []}]}},
+              {"text": "Fell 10%.", "verdict": "supported", "origins": {},
+               "numbers": {"status": "confirmed", "figures": [{"text": "10%", "found_in": ["c2f1"]}]}}]
+    o = live_eval.Outcome("s", True, 1.0, 0.01, claims)
+    text = report([{"id": "s", "text": "x"}], [o])
+    assert "FIGURE NOT FOUND in any backing abstract: 45%" in text and "figures confirmed: 10%" in text
+
+
 async def test_a_failed_check_is_reported_not_raised(tmp_path):
     async with make_app(tmp_path, LiveWorld({"nope": 1})) as client:
         outcomes = await run(client, [{"id": "bad", "text": TEXT}])

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 
-import { doiHref, renderState, sourcesOf, summary } from "../src/render";
+import { doiHref, numbersNote, renderState, sourcesOf, summary } from "../src/render";
 import { namedClaim, RESPONSE, uncitedClaim } from "./fixtures";
 
 const root = () => document.createElement("main");
@@ -82,6 +82,19 @@ describe("helpers", () => {
     renderState(r, { status: "done", text: "x", tabId: 1, runId: 1, result: { claims: [c], usage: { seconds: 12.34, cost_usd: 0.02 } } });
     expect(r.querySelector(".search-note")?.textContent).toBe("Topple searched for papers on \u201ctreatment outcomes adults\u201d");
     expect(r.querySelector(".status-line")?.textContent).toBe("1 claim: 1 shaky. Checked in 12.3 s.");
+  });
+
+  it("warns when a figure isn't in any backing abstract, and names where confirmed ones are", () => {
+    const warn = uncitedClaim({ numbers: { status: "unconfirmed", figures: [{ text: "45%", found_in: [] }, { text: "300", found_in: ["c2f1"] }] } });
+    const ok = uncitedClaim({ numbers: { status: "confirmed", figures: [{ text: "45%", found_in: ["c2f1"] }] } });
+    const none = uncitedClaim({ numbers: { status: "no_support", figures: [{ text: "45%", found_in: [] }] } });
+    expect(numbersNote(warn)).toBe("\u26a0 \u201c45%\u201d isn't in any abstract that backs this claim. The figure may be invented or misquoted.");
+    expect(numbersNote(ok)).toBe("\u201c45%\u201d appears in Lee 2021.");
+    expect(numbersNote(none)).toBeNull();
+    expect(numbersNote(namedClaim())).toBeNull();
+    const r = document.createElement("main");
+    renderState(r, { status: "done", text: "x", tabId: 1, runId: 1, result: { claims: [warn] } });
+    expect(r.querySelector(".numbers-unconfirmed")?.textContent).toContain("isn't in any abstract");
   });
 
   it("doesn't say a missing source 'doesn't settle it'", () => {

@@ -42,6 +42,7 @@ class LiveWorld(World):
         self.search_hits = ["10.5000/found1", "10.5000/found2"]
         self.verdicts: dict[str, str] = {}  # doi -> verdict (default supported)
         self.searches: list[str] = []
+        self.extra_abstract = ""  # appended to every search hit's abstract
 
     async def handle(self, request: httpx.Request) -> httpx.Response:
         if request.url.host == "api.openalex.org" and "search" in request.url.params:
@@ -51,7 +52,7 @@ class LiveWorld(World):
                 "id": f"https://openalex.org/W{i}", "doi": f"https://doi.org/{d}", "title": f"Title of {d}",
                 "publication_year": 2021, "is_retracted": False,
                 "authorships": [{"author": {"display_name": "Bo Lee"}}],
-                "abstract_inverted_index": invert(abstract_for(d)),
+                "abstract_inverted_index": invert(abstract_for(d) + self.extra_abstract),
             } for i, d in enumerate(self.search_hits)]
             return httpx.Response(200, json={"results": works})
         if request.url.host == "api.anthropic.com":
@@ -281,3 +282,42 @@ async def test_fabricated_doi_sinks_the_claim_without_searching(tmp_path):
     assert cit["status"] == "not_found"
     assert named["verdict"] == "unsupported"
     assert world.searches == ["treatment outcomes adults"]  # only the uncited claim searched
+
+
+# ---- number check ------------------------------------------------------------------
+
+STAT = "Students using AI tutors improve exam scores by 45% compared with lectures."
+
+
+def stat_answer() -> dict:
+    return {"claims": [{"text": STAT, "query": "AI tutoring exam scores", "sources": []}]}
+
+
+async def test_a_figure_missing_from_every_backing_abstract_is_flagged(tmp_path):
+    async with make_app(tmp_path, LiveWorld(stat_answer())) as c:
+        claim = (await post(c, STAT)).json()["claims"][0]
+    assert claim["verdict"] == "supported"  # the words are backed...
+    assert claim["numbers"] == {"status": "unconfirmed", "figures": [{"text": "45%", "found_in": []}]}  # ...the 45% isn't
+
+
+async def test_a_figure_in_a_backing_abstract_is_confirmed(tmp_path):
+    world = LiveWorld(stat_answer())
+    world.extra_abstract = " Exam scores rose by 45 percent."
+    async with make_app(tmp_path, world) as c:
+        claim = (await post(c, STAT)).json()["claims"][0]
+    assert claim["numbers"] == {"status": "confirmed", "figures": [{"text": "45%", "found_in": ["c1f1", "c1f2"]}]}
+
+
+async def test_only_supporting_sources_count_for_figures(tmp_path):
+    world = LiveWorld(stat_answer())
+    world.extra_abstract = " Exam scores rose by 45 percent."
+    world.verdicts.update({"10.5000/found1": "contradicted", "10.5000/found2": "cant_verify"})
+    async with make_app(tmp_path, world) as c:
+        claim = (await post(c, STAT)).json()["claims"][0]
+    assert claim["numbers"]["status"] == "no_support"
+
+
+async def test_citation_numbers_are_not_checked(tmp_path):
+    async with make_app(tmp_path, LiveWorld()) as c:
+        named = (await post(c, TEXT)).json()["claims"][0]
+    assert named["numbers"] == {"status": "no_figures", "figures": []}  # "Smith 2020", the DOI
