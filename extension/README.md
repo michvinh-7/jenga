@@ -2,7 +2,7 @@
 
 Check the claims in research text where you write it: select a paragraph on any page (a ChatGPT answer, a Google Doc, a draft), right-click, and choose **Check claims with Topple**, or press **Ctrl+Shift+Y** (**Cmd+Shift+Y** on a Mac). You can also paste text into the side panel.
 
-Each claim gets a verdict (supported, shaky, unsupported or couldn't verify) with its sources, the deciding quote from each abstract, and whether the source was cited in your text or found by Topple. It uses the pipeline's `POST /claims/check` (see `pipeline/README.md`), so the checks are the same as for papers: registry lookups, retraction checks, verbatim-quote grading and weakest-link scoring.
+Claims are highlighted on the page in their verdict's colour; click one to jump to its evidence in the side panel. Each claim gets a verdict (supported, shaky, unsupported or couldn't verify) with its sources, the deciding quote from each abstract, and whether the source was cited in your text or found by Topple. It uses the pipeline's `POST /claims/check` (see `pipeline/README.md`), so the checks are the same as for papers: registry lookups, retraction checks, verbatim-quote grading and weakest-link scoring.
 
 ## Try it
 
@@ -20,6 +20,7 @@ In Chrome, open `chrome://extensions`, turn on **Developer mode**, click **Load 
 | --- | --- |
 | `src/background.ts` | Right-click menu and shortcut; reads the selection through a content script injected on demand (`activeTab`, no standing access to sites); calls the API; keeps the current check in `chrome.storage.session`. |
 | `src/content.ts` | Reads the exact selected text, so the claim positions the API returns line up with the page. |
+| `src/highlight.ts` | Maps each claim's span back onto the page's text nodes and wraps it in a `<mark>` (inline styles, so the page's CSS can't clash). It never highlights inside editors (`contenteditable`, text boxes), so a Google Doc or a ChatGPT input is never changed, and does nothing if the page changed since the check. A new check clears the old marks. |
 | `src/sidepanel.ts`, `src/render.ts` | The side panel. Rendering is plain DOM with `textContent` only: page text, model output and abstracts are never treated as HTML. |
 | `src/api.ts` | The request and a strict check of the reply's shape. |
 | `src/state.ts` | One check at a time; a newer check cancels the older one. |

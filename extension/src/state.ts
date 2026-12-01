@@ -1,10 +1,11 @@
 // What the side panel shows. The background writes it to chrome.storage.session; the panel renders it.
 import type { CheckResponse } from "./api";
+import type { HighlightClaim, HighlightOutcome } from "./highlight";
 
 export type LiveState =
   | { status: "idle" }
   | { status: "checking"; text: string; tabId: number | null; runId: number }
-  | { status: "done"; text: string; tabId: number | null; runId: number; result: CheckResponse }
+  | { status: "done"; text: string; tabId: number | null; runId: number; result: CheckResponse; highlight?: HighlightOutcome }
   | { status: "error"; text: string; tabId: number | null; runId: number; message: string };
 
 export const STATE_KEY = "live";
@@ -14,7 +15,16 @@ export const IDLE: LiveState = { status: "idle" };
 export type Message =
   | { type: "topple:capture" }
   | { type: "topple:check-text"; text: string }
-  | { type: "topple:focus-claim"; claimId: string };
+  | { type: "topple:focus-claim"; claimId: string }
+  | { type: "topple:highlight"; text: string; claims: HighlightClaim[] }
+  | { type: "topple:clear-highlights" };
+
+export type { HighlightOutcome };
+
+/** The parts of a result the page needs to highlight it. */
+export function highlightMessage(text: string, result: CheckResponse): Message {
+  return { type: "topple:highlight", text, claims: result.claims.map(({ id, span, verdict }) => ({ id, span, verdict })) };
+}
 
 export type Deps = {
   setState: (s: LiveState) => Promise<void>;

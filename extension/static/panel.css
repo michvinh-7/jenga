@@ -44,3 +44,4 @@ button:disabled { opacity: .5; cursor: progress; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .options { max-width: 520px; margin: 24px auto; } .options label { display: block; margin-top: 14px; font-weight: 600; }
 .options select { margin-bottom: 6px; }
+.highlight-note { color: var(--muted); font-size: 12px; margin-top: -6px; }

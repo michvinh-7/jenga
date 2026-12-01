@@ -28,8 +28,9 @@ form.addEventListener("submit", (e) => {
 chrome.storage.session.onChanged.addListener((changes) => {
   const change = changes[STATE_KEY];
   if (!change) return;
-  state = (change.newValue as LiveState | undefined) ?? IDLE;
-  focused = null;
+  const next = (change.newValue as LiveState | undefined) ?? IDLE;
+  if (!("runId" in next) || !("runId" in state) || next.runId !== state.runId) focused = null;  // a new check
+  state = next;
   show();
 });
 

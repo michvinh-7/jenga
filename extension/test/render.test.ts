@@ -69,4 +69,10 @@ describe("helpers", () => {
   it("summarises an empty result", () => {
     expect(summary([])).toBe("No checkable claims found in this text.");
   });
+
+  it("says why the page wasn't highlighted", () => {
+    const r = document.createElement("main");
+    renderState(r, { status: "done", text: "x", tabId: 1, runId: 1, result: RESPONSE, highlight: "editable" });
+    expect(r.querySelector(".highlight-note")?.textContent).toContain("No highlights inside editors");
+  });
 });

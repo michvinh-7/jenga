@@ -106,6 +106,12 @@ export function renderClaim(doc: Document, claim: ClaimResult, focused = false):
   return card;
 }
 
+export const HIGHLIGHT_NOTE: Record<string, string | undefined> = {
+  applied: "Claims are highlighted on the page. Click one to jump to its evidence.",
+  editable: "No highlights inside editors, so your document isn't changed. The results are all here.",
+  changed: "The page changed after the check, so nothing was highlighted.",
+};
+
 export function summary(claims: ClaimResult[]): string {
   if (claims.length === 0) return "No checkable claims found in this text.";
   const n = (v: ClaimVerdict) => claims.filter((c) => c.verdict === v).length;
@@ -130,5 +136,7 @@ export function renderState(root: HTMLElement, state: LiveState, focusedClaim: s
     return;
   }
   root.append(el(doc, "p", "status-line done", summary(state.result.claims)));
+  const note = state.highlight && HIGHLIGHT_NOTE[state.highlight];
+  if (note && state.result.claims.length > 0) root.append(el(doc, "p", "highlight-note", note));
   for (const c of state.result.claims) root.append(renderClaim(doc, c, c.id === focusedClaim));
 }

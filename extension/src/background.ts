@@ -1,7 +1,7 @@
 // Service worker: the right-click menu and shortcut, the API call, and the shared state.
 import { checkClaims } from "./api";
 import { loadSettings } from "./settings";
-import { createChecker, IDLE, STATE_KEY, type LiveState, type Message } from "./state";
+import { createChecker, highlightMessage, IDLE, STATE_KEY, type HighlightOutcome, type LiveState, type Message } from "./state";
 
 const MENU_ID = "topple-check";
 
@@ -16,6 +16,19 @@ const setState = (s: LiveState) => chrome.storage.session.set({ [STATE_KEY]: s }
 const run = createChecker({
   setState,
   check: async (text, signal) => checkClaims(await loadSettings(), text, fetch, signal),
+  onDone: async (done) => {
+    if (done.tabId === null) return;  // pasted into the panel: nothing on a page to mark
+    let outcome: HighlightOutcome = "changed";
+    try {
+      const reply = await chrome.tabs.sendMessage(done.tabId, highlightMessage(done.text, done.result));
+      outcome = (reply as { outcome?: HighlightOutcome } | undefined)?.outcome ?? "changed";
+    } catch {
+      // the tab navigated or closed
+    }
+    // Only if this check is still the one shown.
+    const now = (await chrome.storage.session.get(STATE_KEY))[STATE_KEY] as LiveState | undefined;
+    if (now?.status === "done" && now.runId === done.runId) await setState({ ...done, highlight: outcome });
+  },
 });
 
 /** The selected text exactly as the page has it, read by a content script injected on demand
