@@ -20,6 +20,8 @@ export const VERDICT_HINT: Record<ClaimVerdict, string> = {
   unverified: "No source could confirm or deny it from the abstracts available.",
 };
 
+const VERDICTS: ClaimVerdict[] = ["supported", "shaky", "unsupported", "unverified"];
+
 const EDGE_LABEL: Record<string, string> = {
   supported: "Supports the claim",
   partly: "Partly supports it",
@@ -28,7 +30,7 @@ const EDGE_LABEL: Record<string, string> = {
 };
 
 const STATUS_LABEL: Record<string, string> = {
-  corrected: "Corrected",
+  corrected: "Corrected after publication",
   concern: "Expression of concern",
   retracted: "Retracted",
   not_found: "Not found in any registry",
@@ -65,28 +67,42 @@ export function doiHref(doi: string | null | undefined): string | null {
   return `https://doi.org/${encodeURI(doi)}`;
 }
 
-export function renderSource(doc: Document, s: SourceView): HTMLElement {
-  const li = el(doc, "li", `source verdict-edge-${s.edge.verdict ?? "cant_verify"}`);
-  const head = el(doc, "div", "source-head");
-  const href = doiHref(s.node.doi);
-  const name = href ? el(doc, "a", "source-name", s.node.label || s.node.doi || s.node.id) : el(doc, "span", "source-name", s.node.label || s.node.id);
-  if (href && name instanceof HTMLAnchorElement) {
-    name.href = href;
-    name.target = "_blank";
-    name.rel = "noopener noreferrer";
-  }
-  head.append(name, el(doc, "span", `origin origin-${s.origin}`, s.origin === "named" ? "Cited in your text" : "Found by Topple"));
-  li.append(head);
+export function pct(score: number | null | undefined): string {
+  return score === null || score === undefined ? "–" : `${Math.round(score * 100)}%`;
+}
+
+/** A source as one row that opens to show its quote and the reason for its verdict. */
+export function renderSource(doc: Document, s: SourceView, open = false): HTMLElement {
+  const verdict = s.edge.verdict ?? "cant_verify";
+  const li = el(doc, "li");
+  const details = el(doc, "details", `source verdict-edge-${verdict}`);
+  details.open = open;
+  const summary = el(doc, "summary");
+  const dot = el(doc, "span", `dot dot-${verdict}`);
+  dot.setAttribute("aria-hidden", "true");
+  summary.append(dot, el(doc, "span", "source-name", s.node.label || s.node.doi || s.node.id),
+    el(doc, "span", `origin origin-${s.origin}`, s.origin === "named" ? "cited in your text" : "found by Topple"));
+  details.append(summary);
+
+  const body = el(doc, "div", "source-body");
   const status = s.node.status && STATUS_LABEL[s.node.status];
-  if (status) li.append(el(doc, "div", `status status-${s.node.status}`, status));
+  if (status) body.append(el(doc, "p", `status status-${s.node.status}`, status));
   // A missing or retracted source is the story; "doesn't settle it" next to it only confuses.
   const failed = s.node.status === "not_found" || s.node.status === "retracted";
-  if (!(failed && (s.edge.verdict ?? "cant_verify") === "cant_verify")) {
-    li.append(el(doc, "div", "edge-verdict", EDGE_LABEL[s.edge.verdict ?? "cant_verify"]));
-  }
+  if (!(failed && verdict === "cant_verify")) body.append(el(doc, "p", "edge-verdict", EDGE_LABEL[verdict]));
   const ev = s.edge.evidence ?? {};
-  if (typeof ev.quote === "string" && ev.quote) li.append(el(doc, "blockquote", "quote", ev.quote));
-  if (typeof ev.reason === "string" && ev.reason) li.append(el(doc, "p", "reason", ev.reason));
+  if (typeof ev.quote === "string" && ev.quote) body.append(el(doc, "blockquote", "quote", ev.quote));
+  if (typeof ev.reason === "string" && ev.reason) body.append(el(doc, "p", "reason", ev.reason));
+  const href = doiHref(s.node.doi);
+  if (href) {
+    const a = el(doc, "a", "source-link", "Open the paper");
+    a.href = href;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    body.append(a);
+  }
+  details.append(body);
+  li.append(details);
   return li;
 }
 
@@ -97,10 +113,10 @@ export type MountTower = (host: HTMLElement, claim: ClaimResult) => void;
 export function numbersNote(claim: ClaimResult): string | null {
   const n = claim.numbers;
   if (!n || n.figures.length === 0) return null;
-  const list = (xs: string[]) => xs.map((x) => `\u201c${x}\u201d`).join(", ");
+  const list = (xs: string[]) => xs.map((x) => `“${x}”`).join(", ");
   if (n.status === "unconfirmed") {
     const missing = n.figures.filter((f) => f.found_in.length === 0).map((f) => f.text);
-    return `\u26a0 ${list(missing)} ${missing.length === 1 ? "isn't" : "aren't"} in any abstract that backs this claim. The figure may be invented or misquoted.`;
+    return `⚠ ${list(missing)} ${missing.length === 1 ? "isn't" : "aren't"} in any abstract that backs this claim. The figure may be invented or misquoted.`;
   }
   if (n.status === "confirmed") {
     const names = new Map(claim.graph.nodes.map((x) => [x.id, x.label || x.id]));
@@ -114,26 +130,38 @@ export function renderClaim(doc: Document, claim: ClaimResult, focused = false, 
   const card = el(doc, "article", `claim verdict-${claim.verdict}${focused ? " focused" : ""}`);
   card.id = `claim-${claim.id}`;
   card.dataset.claimId = claim.id;
+  card.dataset.verdict = claim.verdict;
+
   const head = el(doc, "header", "claim-head");
   const badge = el(doc, "span", `badge badge-${claim.verdict}`, VERDICT_LABEL[claim.verdict]);
   badge.title = VERDICT_HINT[claim.verdict];
-  head.append(badge);
+  const score = el(doc, "span", "claim-score", pct(claim.score));
+  score.title = "How well the evidence holds this claim up";
+  head.append(badge, score);
   card.append(head, el(doc, "p", "claim-text", claim.text));
-  if (claim.query) card.append(el(doc, "p", "search-note", `Topple searched for papers on \u201c${claim.query}\u201d`));
+  if (claim.query) card.append(el(doc, "p", "search-note", `Searched for papers on “${claim.query}”`));
   const figuresNote = numbersNote(claim);
-  if (figuresNote) card.append(el(doc, "p", `numbers-note numbers-${claim.numbers!.status}`, figuresNote));
+  if (figuresNote) {
+    const note = el(doc, "p", `numbers-note numbers-${claim.numbers!.status}`, figuresNote);
+    if (claim.numbers!.status === "unconfirmed") note.setAttribute("role", "note");
+    card.append(note);
+  }
   if (mountTower) {
     const host = el(doc, "div", "tower-host");
     card.append(host);
     mountTower(host, claim);
   }
+
   const sources = sourcesOf(claim);
   if (sources.length === 0) {
     card.append(el(doc, "p", "empty", "No source is named here, and Topple found no related papers with an abstract to check it against."));
   } else {
+    const section = el(doc, "section", "evidence");
+    section.append(el(doc, "p", "evidence-title", sources.length === 1 ? "1 source" : `${sources.length} sources`));
     const ul = el(doc, "ul", "sources");
-    for (const s of sources) ul.append(renderSource(doc, s));
-    card.append(ul);
+    for (const s of sources) ul.append(renderSource(doc, s, focused));
+    section.append(ul);
+    card.append(section);
   }
   return card;
 }
@@ -147,39 +175,117 @@ export const HIGHLIGHT_NOTE: Record<string, string | undefined> = {
 export function summary(claims: ClaimResult[]): string {
   if (claims.length === 0) return "No checkable claims found in this text.";
   const n = (v: ClaimVerdict) => claims.filter((c) => c.verdict === v).length;
-  const parts = (["supported", "shaky", "unsupported", "unverified"] as ClaimVerdict[])
-    .filter((v) => n(v) > 0).map((v) => `${n(v)} ${VERDICT_LABEL[v].toLowerCase()}`);
+  const parts = VERDICTS.filter((v) => n(v) > 0).map((v) => `${n(v)} ${VERDICT_LABEL[v].toLowerCase()}`);
   return `${claims.length} claim${claims.length === 1 ? "" : "s"}: ${parts.join(", ")}.`;
 }
 
-export function renderState(
-  root: HTMLElement, state: LiveState, focusedClaim: string | null = null, mountTower?: MountTower,
-): void {
+/** The pinned bar at the top: one pill per verdict, each jumping to its first claim. */
+function renderTally(doc: Document, claims: ClaimResult[], seconds?: number): HTMLElement {
+  const nav = el(doc, "nav", "tally");
+  nav.setAttribute("aria-label", summary(claims));
+  const count = claims.length === 1 ? "1 claim" : `${claims.length} claims`;
+  nav.append(el(doc, "span", "tally-count", seconds === undefined ? count : `${count} in ${seconds.toFixed(1)} s`));
+  for (const v of VERDICTS) {
+    const n = claims.filter((c) => c.verdict === v).length;
+    if (n === 0) continue;
+    const pill = el(doc, "button", `tally-pill tally-${v}`);
+    pill.type = "button";
+    pill.dataset.verdict = v;
+    const swatch = el(doc, "span", `swatch swatch-${v}`);
+    swatch.setAttribute("aria-hidden", "true");
+    pill.append(swatch, doc.createTextNode(`${n} ${VERDICT_LABEL[v].toLowerCase()}`));
+    pill.addEventListener("click", () => {
+      const first = nav.parentElement?.querySelector<HTMLElement>(`article.claim[data-verdict="${v}"]`);
+      first?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+    nav.append(pill);
+  }
+  return nav;
+}
+
+function renderIdle(doc: Document): HTMLElement {
+  const box = el(doc, "div", "idle");
+  const tower = el(doc, "div", "idle-tower");
+  tower.setAttribute("aria-hidden", "true");
+  const base = el(doc, "span");
+  base.append(el(doc, "i"), el(doc, "i"), el(doc, "i"));
+  tower.append(el(doc, "span"), el(doc, "span"), base);
+  const how = el(doc, "p");
+  const kbd = el(doc, "kbd", undefined, "Ctrl+Shift+Y");
+  how.append("Select a paragraph on any page and right-click “Check claims with Topple”, or press ", kbd, ".");
+  box.append(tower, el(doc, "h2", undefined, "See what each claim stands on."), how,
+    el(doc, "p", undefined, "You can also paste text above, or try a sample to see what a check looks like."));
+  return box;
+}
+
+function renderChecking(doc: Document, startedAt?: number, now = Date.now()): HTMLElement {
+  const box = el(doc, "div", "checking");
+  box.setAttribute("role", "status");
+  const head = el(doc, "div", "checking-head");
+  const elapsed = el(doc, "span", "elapsed", startedAt ? `${Math.max(0, Math.floor((now - startedAt) / 1000))} s` : "");
+  if (startedAt) elapsed.dataset.startedAt = String(startedAt);
+  head.append(el(doc, "span", undefined, "Checking claims…"), elapsed);
+  const steps = el(doc, "ol");
+  for (const s of ["Picks out each checkable claim", "Looks up cited papers, or searches for related ones",
+    "Reads each abstract for a quote that settles the claim"]) steps.append(el(doc, "li", undefined, s));
+  const skeleton = el(doc, "div", "skeleton");
+  skeleton.setAttribute("aria-hidden", "true");
+  skeleton.append(el(doc, "span"), el(doc, "span"));
+  box.append(head, steps, skeleton);
+  return box;
+}
+
+/** Refresh the "12 s" counter while a check runs, without re-rendering. */
+export function tickElapsed(root: HTMLElement, now = Date.now()): void {
+  const e = root.querySelector<HTMLElement>(".elapsed[data-started-at]");
+  if (e) e.textContent = `${Math.max(0, Math.floor((now - Number(e.dataset.startedAt)) / 1000))} s`;
+}
+
+export interface RenderOptions {
+  focusedClaim?: string | null;
+  mountTower?: MountTower;
+  /** Shown as "Try again" on an error with text to retry. */
+  onRetry?: (text: string) => void;
+  now?: number;
+}
+
+export function renderState(root: HTMLElement, state: LiveState, opts: RenderOptions = {}): void {
   const doc = root.ownerDocument;
   root.replaceChildren();
   if (state.status === "idle") {
-    root.append(el(doc, "p", "hint", "Select text on any page, right-click and choose “Check claims with Topple”. Or paste text above."));
+    root.append(renderIdle(doc));
     return;
   }
   if (state.status === "checking") {
-    root.append(el(doc, "p", "status-line checking", "Checking claims against published papers…"));
+    root.append(renderChecking(doc, state.startedAt, opts.now));
     return;
   }
   if (state.status === "error") {
-    root.append(el(doc, "p", "status-line error", state.message));
+    const card = el(doc, "div", "error-card");
+    card.setAttribute("role", "alert");
+    card.append(el(doc, "p", "error", state.message));
+    if (opts.onRetry && state.text.trim()) {
+      const retry = el(doc, "button", "button quiet", "Try again");
+      retry.type = "button";
+      retry.addEventListener("click", () => opts.onRetry!(state.text));
+      card.append(retry);
+    }
+    root.append(card);
     return;
   }
+  root.append(renderTally(doc, state.result.claims, state.result.usage?.seconds));
   if (state.demo) {
-    const banner = el(doc, "p", `demo-banner${state.demo.illustrative ? " illustrative" : ""}`,
+    const banner = el(doc, "p", `notice demo${state.demo.illustrative ? " illustrative" : ""}`,
       state.demo.illustrative
-        ? "Sample result, made up to show the layout: the papers and quotes are not real. Click Check claims to check this text for real."
-        : "Sample result: a saved real check, not a live one. Click Check claims to run it again.");
+        ? "Sample result, made up to show the layout: the papers and quotes are not real. Check claims runs this text for real."
+        : "Sample result: a saved real check, not a live one. Check claims runs it again.");
     banner.title = state.demo.note;
     root.append(banner);
   }
-  const usage = state.result.usage;
-  root.append(el(doc, "p", "status-line done", summary(state.result.claims) + (usage ? ` Checked in ${usage.seconds.toFixed(1)} s.` : "")));
   const note = state.highlight && HIGHLIGHT_NOTE[state.highlight];
-  if (note && state.result.claims.length > 0) root.append(el(doc, "p", "highlight-note", note));
-  for (const c of state.result.claims) root.append(renderClaim(doc, c, c.id === focusedClaim, mountTower));
+  if (note && state.result.claims.length > 0) root.append(el(doc, "p", "notice highlight-note", note));
+  if (state.result.claims.length === 0) {
+    root.append(el(doc, "p", "notice", "No checkable claims found in this text. Topple looks for statements of fact: findings, effects, statistics."));
+  }
+  for (const c of state.result.claims) root.append(renderClaim(doc, c, c.id === opts.focusedClaim, opts.mountTower));
 }

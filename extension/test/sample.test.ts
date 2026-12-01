@@ -31,8 +31,8 @@ describe("bundled sample", () => {
     const root = document.createElement("main");
     renderState(root, { status: "done", text: s.text, tabId: null, runId: -1, result: s.result,
       demo: { illustrative: s.illustrative, note: s.note } });
-    if (s.illustrative) expect(root.querySelector(".demo-banner.illustrative")?.textContent).toContain("not real");
-    else expect(root.querySelector(".demo-banner")?.textContent).toContain("saved real check");
+    if (s.illustrative) expect(root.querySelector(".notice.demo.illustrative")?.textContent).toContain("not real");
+    else expect(root.querySelector(".notice.demo")?.textContent).toContain("saved real check");
     expect(root.querySelectorAll("article.claim")).toHaveLength(s.result.claims.length);
   });
 });

@@ -1,23 +1,32 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Topple Live</title>
   <link rel="stylesheet" href="panel.css">
 </head>
 <body>
   <header class="top">
-    <h1>Topple <span>Live</span></h1>
-    <button id="open-settings" type="button" class="link">Settings</button>
+    <h1 class="wordmark">Topple Live</h1>
+    <button id="open-settings" type="button" class="icon-button" aria-label="Settings" title="Settings">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+        <path d="M2 4.5h7M12.5 4.5H14M2 11.5h2M7.5 11.5H14"/>
+        <circle cx="10.75" cy="4.5" r="1.75"/>
+        <circle cx="5.75" cy="11.5" r="1.75"/>
+      </svg>
+    </button>
   </header>
   <form id="paste-form">
     <label for="paste" class="sr-only">Text to check</label>
-    <textarea id="paste" rows="4" placeholder="Paste a paragraph to check, or select text on a page and right-click."></textarea>
-    <button id="check" type="submit">Check claims</button>
-    <button id="try-sample" type="button" class="secondary">Try a sample</button>
+    <textarea id="paste" rows="3" placeholder="Paste a paragraph to check"></textarea>
+    <div class="actions">
+      <button id="check" type="submit" class="button primary">Check claims</button>
+      <button id="try-sample" type="button" class="button quiet">Try a sample</button>
+    </div>
   </form>
   <main id="results" aria-live="polite"></main>
-  <footer class="fine">Checks a claim against the abstracts of the papers it cites or that Topple finds. It shows what the evidence supports, not whether the claim is true.</footer>
+  <footer class="fine">Topple checks each claim against the abstracts of the papers it cites or that Topple finds. It shows what the evidence supports, not whether the claim is true.</footer>
   <script src="sidepanel.js"></script>
 </body>
 </html>

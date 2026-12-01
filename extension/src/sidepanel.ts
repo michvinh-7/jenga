@@ -2,7 +2,8 @@
 import { MAX_TEXT_CHARS } from "./api";
 import type { ClaimResult } from "./api";
 import { loadSample } from "./sample";
-import { renderState } from "./render";
+import { renderState, tickElapsed } from "./render";
+import { followTheme } from "./settings";
 import { renderTower } from "./tower";
 import { IDLE, STATE_KEY, type LiveState, type Message } from "./state";
 
@@ -12,6 +13,7 @@ const input = document.getElementById("paste") as HTMLTextAreaElement;
 const button = document.getElementById("check") as HTMLButtonElement;
 document.getElementById("open-settings")!.addEventListener("click", () => void chrome.runtime.openOptionsPage());
 input.maxLength = MAX_TEXT_CHARS;
+followTheme(document);
 
 let state: LiveState = IDLE;
 let focused: string | null = null;
@@ -39,16 +41,22 @@ function apply(next: LiveState): void {
   show();
 }
 
+const checkText = (text: string) => void chrome.runtime.sendMessage({ type: "topple:check-text", text } satisfies Message);
+
+let ticker: number | undefined;
+
 function show(): void {
-  renderState(results, state, focused, mountTower);
+  renderState(results, state, { focusedClaim: focused, mountTower, onRetry: checkText });
   button.disabled = state.status === "checking";
-  if (focused) document.getElementById(`claim-${focused}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+  button.textContent = state.status === "checking" ? "Checking\u2026" : "Check claims";
+  window.clearInterval(ticker);
+  if (state.status === "checking") ticker = window.setInterval(() => tickElapsed(results), 1000);
+  if (focused) document.getElementById(`claim-${focused}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 form.addEventListener("submit", (e) => {
   e.preventDefault();
-  if (!input.value.trim()) return;
-  void chrome.runtime.sendMessage({ type: "topple:check-text", text: input.value } satisfies Message);
+  if (input.value.trim()) checkText(input.value);
 });
 
 chrome.storage.session.onChanged.addListener((changes) => {

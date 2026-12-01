@@ -69,18 +69,22 @@ describe("renderTower", () => {
     expect(top().classList.contains("falling")).toBe(true);
     expect(host.querySelector("[data-source-id=c1n1]")?.getAttribute("aria-pressed")).toBe("true");
     expect(host.querySelector(".what-if")?.textContent).toContain("would go from supported to unsupported");
+    expect(host.querySelector(".what-if")?.classList.contains("changed")).toBe(true);
 
     (host.querySelector("[data-source-id=c1n1]") as HTMLButtonElement).click();
     expect(top().classList.contains("state-stable")).toBe(true);
-    expect(host.querySelector(".what-if")?.textContent).toBe("Click a source to pull it out: see what happens if it fails.");
+    expect(host.querySelector(".what-if")?.textContent).toBe("Pull out a source to see what happens if it fails.");
+    expect(host.querySelector(".tower .tower-base")).not.toBeNull();
   });
 
   it("is mounted in every claim card by the side panel", () => {
     const root = document.createElement("main");
     const mounted: string[] = [];
-    renderState(root, { status: "done", text: "x", tabId: 1, runId: 1, result: RESPONSE }, null, (host, c) => {
-      mounted.push(c.id);
-      renderTower(host, c, new Set(), () => {});
+    renderState(root, { status: "done", text: "x", tabId: 1, runId: 1, result: RESPONSE }, {
+      mountTower: (host, c) => {
+        mounted.push(c.id);
+        renderTower(host, c, new Set(), () => {});
+      },
     });
     expect(mounted).toEqual(["c1", "c2"]);
     expect(root.querySelectorAll(".tower .claim-block")).toHaveLength(2);

@@ -1,17 +1,20 @@
 // Settings page: which Topple server to use, and optionally the visitor's own provider key.
 import type { Settings } from "./api";
-import { loadSettings, normaliseApiUrl, originPattern, saveSettings } from "./settings";
+import { followTheme, loadSettings, normaliseApiUrl, originPattern, saveSettings } from "./settings";
 
 const form = document.getElementById("settings") as HTMLFormElement;
 const apiUrl = document.getElementById("api-url") as HTMLInputElement;
 const provider = document.getElementById("provider") as HTMLSelectElement;
 const apiKey = document.getElementById("api-key") as HTMLInputElement;
+const theme = document.getElementById("theme") as HTMLSelectElement;
 const note = document.getElementById("note")!;
+followTheme(document);
 
 void loadSettings().then((s) => {
   apiUrl.value = s.apiUrl;
   provider.value = s.provider;
   apiKey.value = s.apiKey;
+  theme.value = s.theme;
 });
 
 form.addEventListener("submit", async (e) => {
@@ -27,8 +30,9 @@ form.addEventListener("submit", async (e) => {
     note.textContent = "Chrome needs permission to reach that server. Saved nothing.";
     return;
   }
-  const s: Settings = { apiUrl: url, provider: provider.value as Settings["provider"], apiKey: apiKey.value.trim() };
+  const s: Settings = { apiUrl: url, provider: provider.value as Settings["provider"], apiKey: apiKey.value.trim(),
+    theme: theme.value as Settings["theme"] };
   await saveSettings(s);
   apiUrl.value = url;
-  note.textContent = "Saved.";
+  note.textContent = "Settings saved.";
 });

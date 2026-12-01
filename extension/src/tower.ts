@@ -6,7 +6,7 @@ import { computeStability } from "@topple/core/src/stability";
 import type { State } from "@topple/core/src/types";
 
 import type { ClaimResult, ClaimVerdict } from "./api";
-import { sourcesOf, VERDICT_LABEL } from "./render";
+import { pct, sourcesOf, VERDICT_LABEL } from "./render";
 
 /** Same mapping as the server's claims.VERDICT_BY_STATE. */
 export function verdictFor(state: State): ClaimVerdict {
@@ -61,9 +61,6 @@ function list(names: string[]): string {
   return names.length <= 1 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 }
 
-function pct(score: number | null): string {
-  return score === null ? "–" : `${Math.round(score * 100)}%`;
-}
 
 /**
  * Render the tower into `host` (replacing its contents). `onToggle(id)` pulls or restores a
@@ -88,7 +85,7 @@ export function renderTower(
     top.classList.add(view.claim.state === "fallen" ? "falling" : "wobble");
   }
   top.append(div("block-label", "This claim"), div("block-score", pct(view.claim.score)));
-  top.title = `${VERDICT_LABEL[view.claim.verdict]} (${pct(view.claim.score)})`;
+  top.title = `This claim: ${VERDICT_LABEL[view.claim.verdict].toLowerCase()} (${pct(view.claim.score)})`;
 
   const row = div("source-row");
   for (const s of view.sources) {
@@ -103,11 +100,18 @@ export function renderTower(
     row.append(b);
   }
 
-  const parts: HTMLElement[] = [top];
-  if (view.sources.length > 0) parts.push(row);
-  else parts.push(div("tower-empty", "No sources to pull."));
-  parts.push(div("what-if", view.whatIf ?? (view.sources.length > 0 ? "Click a source to pull it out: see what happens if it fails." : "")));
-  host.replaceChildren(...parts);
-  host.classList.add("tower");
+  // The tower stands on a base slab; the what-if line sits under it, outside the stage.
+  const stage = div("tower");
+  stage.append(top);
+  if (view.sources.length > 0) stage.append(row);
+  else stage.append(div("tower-empty", "No sources to pull."));
+  const base = div("tower-base");
+  base.setAttribute("aria-hidden", "true");
+  stage.append(base);
+  const changed = view.whatIf !== null && view.claim.verdict !== claim.verdict;
+  const whatIf = div(`what-if${changed ? " changed" : ""}`,
+    view.whatIf ?? (view.sources.length > 0 ? "Pull out a source to see what happens if it fails." : ""));
+  whatIf.setAttribute("aria-live", "polite");
+  host.replaceChildren(stage, whatIf);
   return view;
 }

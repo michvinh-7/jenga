@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { CheckError, checkClaims, MAX_TEXT_CHARS, parseResponse, requestHeaders, type Settings } from "../src/api";
-import { normaliseApiUrl, originPattern } from "../src/settings";
+import { normaliseApiUrl, originPattern, resolveTheme } from "../src/settings";
 import { RESPONSE, TEXT } from "./fixtures";
 
-const S: Settings = { apiUrl: "http://localhost:8000", provider: "", apiKey: "" };
+const S: Settings = { apiUrl: "http://localhost:8000", provider: "", apiKey: "", theme: "dark" };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
 describe("checkClaims", () => {
@@ -69,5 +69,13 @@ describe("settings", () => {
     expect(normaliseApiUrl("https://x.org/?k=1")).toBeNull();
     expect(normaliseApiUrl("not a url")).toBeNull();
     expect(originPattern("https://api.example.com/topple")).toBe("https://api.example.com/*");
+  });
+
+  it("resolves the theme, dark unless asked otherwise", () => {
+    expect(resolveTheme("dark", true)).toBe("dark");
+    expect(resolveTheme("light", false)).toBe("light");
+    expect(resolveTheme("system", true)).toBe("light");
+    expect(resolveTheme("system", false)).toBe("dark");
+    expect(resolveTheme(undefined, true)).toBe("dark");  // settings saved before themes existed
   });
 });

@@ -4,7 +4,7 @@ import type { HighlightClaim, HighlightOutcome } from "./highlight";
 
 export type LiveState =
   | { status: "idle" }
-  | { status: "checking"; text: string; tabId: number | null; runId: number }
+  | { status: "checking"; text: string; tabId: number | null; runId: number; startedAt?: number }
   | { status: "done"; text: string; tabId: number | null; runId: number; result: CheckResponse; highlight?: HighlightOutcome; demo?: Demo }
   | { status: "error"; text: string; tabId: number | null; runId: number; message: string };
 
@@ -49,7 +49,7 @@ export function createChecker(deps: Deps) {
     inFlight?.abort();
     const ctrl = new AbortController();
     inFlight = ctrl;
-    await deps.setState({ status: "checking", text, tabId, runId });
+    await deps.setState({ status: "checking", text, tabId, runId, startedAt: Date.now() });
     let next: LiveState;
     try {
       const result = await deps.check(text, ctrl.signal);

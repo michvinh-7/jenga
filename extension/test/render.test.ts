@@ -1,36 +1,63 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 
-import { doiHref, numbersNote, renderState, sourcesOf, summary } from "../src/render";
+import { doiHref, numbersNote, pct, renderState, sourcesOf, summary, tickElapsed } from "../src/render";
 import { namedClaim, RESPONSE, uncitedClaim } from "./fixtures";
 
 const root = () => document.createElement("main");
 
 describe("renderState", () => {
-  it("shows a hint when idle and a message when checking or failed", () => {
+  it("shows how to start when idle", () => {
     const r = root();
     renderState(r, { status: "idle" });
+    expect(r.querySelector(".idle h2")?.textContent).toBe("See what each claim stands on.");
     expect(r.textContent).toContain("Check claims with Topple");
-    renderState(r, { status: "checking", text: "x", tabId: null, runId: 1 });
-    expect(r.textContent).toContain("Checking claims");
-    renderState(r, { status: "error", text: "x", tabId: null, runId: 1, message: "Server down" });
-    expect(r.querySelector(".error")?.textContent).toBe("Server down");
+    expect(r.querySelector("kbd")?.textContent).toBe("Ctrl+Shift+Y");
+  });
+
+  it("shows the steps and a running timer while checking", () => {
+    const r = root();
+    renderState(r, { status: "checking", text: "x", tabId: null, runId: 1, startedAt: 1_000 }, { now: 4_200 });
+    expect(r.querySelector("[role=status]")?.textContent).toContain("Checking claims");
+    expect(r.querySelectorAll(".checking li")).toHaveLength(3);
+    expect(r.querySelector(".elapsed")?.textContent).toBe("3 s");
+    tickElapsed(r, 13_000);
+    expect(r.querySelector(".elapsed")?.textContent).toBe("12 s");
+  });
+
+  it("shows an error with a way to try again", () => {
+    const r = root();
+    const retried: string[] = [];
+    renderState(r, { status: "error", text: "some text", tabId: null, runId: 1, message: "Server down" },
+      { onRetry: (t) => retried.push(t) });
+    expect(r.querySelector("[role=alert] .error")?.textContent).toBe("Server down");
+    (r.querySelector(".error-card button") as HTMLButtonElement).click();
+    expect(retried).toEqual(["some text"]);
+    renderState(r, { status: "error", text: "", tabId: null, runId: 1, message: "Bad sample" }, { onRetry: () => {} });
+    expect(r.querySelector(".error-card button")).toBeNull();  // nothing to retry
   });
 
   it("renders one card per claim with verdict, sources, quotes and origins", () => {
     const r = root();
-    renderState(r, { status: "done", text: "x", tabId: 1, runId: 1, result: RESPONSE }, "c2");
+    renderState(r, { status: "done", text: "x", tabId: 1, runId: 1, result: RESPONSE }, { focusedClaim: "c2" });
     const cards = r.querySelectorAll("article.claim");
     expect(cards).toHaveLength(2);
     expect(cards[0].querySelector(".badge")?.textContent).toBe("Supported");
-    expect(cards[0].querySelector(".origin")?.textContent).toBe("Cited in your text");
+    expect(cards[0].querySelector(".claim-score")?.textContent).toBe("100%");
+    expect(cards[0].querySelector(".source-name")?.textContent).toBe("Smith 2020");
+    expect(cards[0].querySelector(".origin")?.textContent).toBe("cited in your text");
     expect(cards[0].querySelector(".quote")?.textContent).toBe("Tutoring raised exam scores.");
-    const link = cards[0].querySelector("a.source-name") as HTMLAnchorElement;
+    expect(cards[0].querySelector(".evidence-title")?.textContent).toBe("1 source");
+    const link = cards[0].querySelector("a.source-link") as HTMLAnchorElement;
     expect(link.href).toBe("https://doi.org/10.1000/a");
     expect(link.rel).toBe("noopener noreferrer");
+    expect((cards[0].querySelector("details.source") as HTMLDetailsElement).open).toBe(false);  // quotes start folded
     expect(cards[1].classList.contains("focused")).toBe(true);
+    expect([...cards[1].querySelectorAll("details.source")].every((d) => (d as HTMLDetailsElement).open)).toBe(true);
     expect([...cards[1].querySelectorAll(".edge-verdict")].map((e) => e.textContent)).toEqual(["Supports the claim", "Contradicts it"]);
-    expect(r.querySelector(".status-line")?.textContent).toBe("2 claims: 1 supported, 1 shaky.");
+    const tally = r.querySelector("nav.tally")!;
+    expect(tally.getAttribute("aria-label")).toBe("2 claims: 1 supported, 1 shaky.");
+    expect([...tally.querySelectorAll(".tally-pill")].map((p) => p.textContent)).toEqual(["1 supported", "1 shaky"]);
   });
 
   it("never interprets page or model text as HTML", () => {
@@ -80,8 +107,15 @@ describe("helpers", () => {
     const r = document.createElement("main");
     const c = { ...RESPONSE.claims[1], query: "treatment outcomes adults" };
     renderState(r, { status: "done", text: "x", tabId: 1, runId: 1, result: { claims: [c], usage: { seconds: 12.34, cost_usd: 0.02 } } });
-    expect(r.querySelector(".search-note")?.textContent).toBe("Topple searched for papers on \u201ctreatment outcomes adults\u201d");
-    expect(r.querySelector(".status-line")?.textContent).toBe("1 claim: 1 shaky. Checked in 12.3 s.");
+    expect(r.querySelector(".search-note")?.textContent).toBe("Searched for papers on \u201ctreatment outcomes adults\u201d");
+    expect(r.querySelector(".tally-count")?.textContent).toBe("1 claim in 12.3 s");
+  });
+
+  it("says when there was nothing to check, and formats scores", () => {
+    const r = document.createElement("main");
+    renderState(r, { status: "done", text: "x", tabId: 1, runId: 1, result: { claims: [] } });
+    expect(r.querySelector(".notice")?.textContent).toContain("No checkable claims found");
+    expect([pct(0.6), pct(1), pct(null)]).toEqual(["60%", "100%", "\u2013"]);
   });
 
   it("warns when a figure isn't in any backing abstract, and names where confirmed ones are", () => {
