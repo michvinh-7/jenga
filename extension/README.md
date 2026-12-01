@@ -4,14 +4,6 @@ Check the claims in research text where you write it: select a paragraph on any 
 
 Each claim also gets a mini tower: its block on top of its sources. Click a source to pull it out and see whether the claim wobbles or falls if that source failed, scored by `@topple/core`, the same engine as the web tower. Claims are highlighted on the page in their verdict's colour; click one to jump to its evidence in the side panel. Each claim gets a verdict (supported, shaky, unsupported or couldn't verify) with its sources, the deciding quote from each abstract, and whether the source was cited in your text or found by Topple. It uses the pipeline's `POST /claims/check` (see `pipeline/README.md`), so the checks are the same as for papers: registry lookups, retraction checks, verbatim-quote grading and weakest-link scoring.
 
-## Preview
-
-Screenshots of the built extension in Chrome. The panel shows the bundled illustrative sample (demo mode), so its papers and quotes are made up; a real check looks the same.
-
-| Side panel | Pull a source | Highlights on the page |
-| --- | --- | --- |
-| <img src="screenshots/side-panel.png" width="260" alt="Side panel with three checked claims: shaky, unsupported and supported, each with a mini tower and its sources"> | <img src="screenshots/pull-a-source.png" width="260" alt="A claim card after pulling its only source: the claim block drops to 0% and the panel explains it would go from supported to unsupported"> | <img src="screenshots/page-highlights.png" width="300" alt="A chatbot answer with its claims highlighted green, amber and red, across bold, italic and link markup"> |
-
 ## Try it
 
 ```sh
