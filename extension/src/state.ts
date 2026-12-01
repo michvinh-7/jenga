@@ -5,8 +5,14 @@ import type { HighlightClaim, HighlightOutcome } from "./highlight";
 export type LiveState =
   | { status: "idle" }
   | { status: "checking"; text: string; tabId: number | null; runId: number }
-  | { status: "done"; text: string; tabId: number | null; runId: number; result: CheckResponse; highlight?: HighlightOutcome }
+  | { status: "done"; text: string; tabId: number | null; runId: number; result: CheckResponse; highlight?: HighlightOutcome; demo?: Demo }
   | { status: "error"; text: string; tabId: number | null; runId: number; message: string };
+
+/** Set when the panel shows the bundled sample instead of a live check. */
+export interface Demo {
+  illustrative: boolean;
+  note: string;
+}
 
 export const STATE_KEY = "live";
 export const IDLE: LiveState = { status: "idle" };

@@ -1,0 +1,28 @@
+[
+  {
+    "id": "ai-tutoring",
+    "note": "uncited claims and an invented-looking statistic",
+    "text": "AI tutoring systems are transforming education. Recent studies demonstrate that students using AI tutors improve their exam scores by 45% compared with traditional instruction. Intelligent tutoring systems have also been shown to increase student engagement and reduce dropout rates in online courses. Many educators believe these tools will become standard in classrooms within the next decade."
+  },
+  {
+    "id": "fake-doi",
+    "note": "a citation with a DOI no registry knows",
+    "text": "Mindfulness meditation reduces symptoms of generalized anxiety disorder by 60% after eight weeks of practice (Harrington et al., 2023, doi:10.99999/llm-invented.2023.481).",
+    "expect": { "Mindfulness meditation reduces": "unsupported" }
+  },
+  {
+    "id": "author-year",
+    "note": "author-year citations with no title or DOI, as chatbots usually write them",
+    "text": "One-to-one tutoring is far more effective than conventional classroom teaching, with tutored students performing about two standard deviations better (Bloom, 1984). Spaced repetition improves long-term retention of factual material compared with massed practice (Cepeda et al., 2006)."
+  },
+  {
+    "id": "exercise-bp",
+    "note": "a well-studied finding phrased plainly",
+    "text": "Regular aerobic exercise lowers resting blood pressure in adults with hypertension. Even moderate activity such as brisk walking for 30 minutes on most days can produce meaningful reductions in systolic blood pressure."
+  },
+  {
+    "id": "mixed-coffee",
+    "note": "a topic where the literature is mixed",
+    "text": "Drinking coffee every day increases the risk of heart disease. However, other research suggests moderate coffee consumption is associated with lower all-cause mortality."
+  }
+]

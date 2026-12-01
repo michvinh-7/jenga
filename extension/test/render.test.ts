@@ -75,4 +75,22 @@ describe("helpers", () => {
     renderState(r, { status: "done", text: "x", tabId: 1, runId: 1, result: RESPONSE, highlight: "editable" });
     expect(r.querySelector(".highlight-note")?.textContent).toContain("No highlights inside editors");
   });
+
+  it("shows the search query and the check's time", () => {
+    const r = document.createElement("main");
+    const c = { ...RESPONSE.claims[1], query: "treatment outcomes adults" };
+    renderState(r, { status: "done", text: "x", tabId: 1, runId: 1, result: { claims: [c], usage: { seconds: 12.34, cost_usd: 0.02 } } });
+    expect(r.querySelector(".search-note")?.textContent).toBe("Topple searched for papers on \u201ctreatment outcomes adults\u201d");
+    expect(r.querySelector(".status-line")?.textContent).toBe("1 claim: 1 shaky. Checked in 12.3 s.");
+  });
+
+  it("doesn't say a missing source 'doesn't settle it'", () => {
+    const c = namedClaim();
+    c.graph.nodes[0].status = "not_found";
+    c.graph.edges[0] = { from: "c1n1", to: "c1", role: "central", verdict: "cant_verify", evidence: null };
+    const r = document.createElement("main");
+    renderState(r, { status: "done", text: "x", tabId: 1, runId: 1, result: { claims: [c] } });
+    expect(r.querySelector(".status")?.textContent).toBe("Not found in any registry");
+    expect(r.querySelector(".edge-verdict")).toBeNull();
+  });
 });

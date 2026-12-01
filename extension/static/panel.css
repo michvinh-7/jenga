@@ -65,3 +65,7 @@ button:disabled { opacity: .5; cursor: progress; }
 @keyframes wobble { 25% { transform: rotate(-2deg); } 50% { transform: rotate(2deg); } 75% { transform: rotate(-1deg); } }
 @keyframes fall { to { transform: rotate(1deg) translateY(3px); } }
 @media (prefers-reduced-motion: reduce) { .wobble, .falling { animation: none; } }
+button.secondary { margin-top: 6px; margin-left: 6px; padding: 6px 12px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.demo-banner { font-size: 12px; padding: 6px 8px; border-radius: 6px; background: var(--grey-bg); }
+.demo-banner.illustrative { background: var(--warn-bg); color: var(--warn); font-weight: 600; }
+.search-note { margin: 0 0 4px; color: var(--muted); font-size: 12px; }

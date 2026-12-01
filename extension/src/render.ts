@@ -79,7 +79,11 @@ export function renderSource(doc: Document, s: SourceView): HTMLElement {
   li.append(head);
   const status = s.node.status && STATUS_LABEL[s.node.status];
   if (status) li.append(el(doc, "div", `status status-${s.node.status}`, status));
-  li.append(el(doc, "div", "edge-verdict", EDGE_LABEL[s.edge.verdict ?? "cant_verify"]));
+  // A missing or retracted source is the story; "doesn't settle it" next to it only confuses.
+  const failed = s.node.status === "not_found" || s.node.status === "retracted";
+  if (!(failed && (s.edge.verdict ?? "cant_verify") === "cant_verify")) {
+    li.append(el(doc, "div", "edge-verdict", EDGE_LABEL[s.edge.verdict ?? "cant_verify"]));
+  }
   const ev = s.edge.evidence ?? {};
   if (typeof ev.quote === "string" && ev.quote) li.append(el(doc, "blockquote", "quote", ev.quote));
   if (typeof ev.reason === "string" && ev.reason) li.append(el(doc, "p", "reason", ev.reason));
@@ -98,6 +102,7 @@ export function renderClaim(doc: Document, claim: ClaimResult, focused = false, 
   badge.title = VERDICT_HINT[claim.verdict];
   head.append(badge);
   card.append(head, el(doc, "p", "claim-text", claim.text));
+  if (claim.query) card.append(el(doc, "p", "search-note", `Topple searched for papers on \u201c${claim.query}\u201d`));
   if (mountTower) {
     const host = el(doc, "div", "tower-host");
     card.append(host);
@@ -145,7 +150,16 @@ export function renderState(
     root.append(el(doc, "p", "status-line error", state.message));
     return;
   }
-  root.append(el(doc, "p", "status-line done", summary(state.result.claims)));
+  if (state.demo) {
+    const banner = el(doc, "p", `demo-banner${state.demo.illustrative ? " illustrative" : ""}`,
+      state.demo.illustrative
+        ? "Sample result, made up to show the layout: the papers and quotes are not real. Click Check claims to check this text for real."
+        : "Sample result: a saved real check, not a live one. Click Check claims to run it again.");
+    banner.title = state.demo.note;
+    root.append(banner);
+  }
+  const usage = state.result.usage;
+  root.append(el(doc, "p", "status-line done", summary(state.result.claims) + (usage ? ` Checked in ${usage.seconds.toFixed(1)} s.` : "")));
   const note = state.highlight && HIGHLIGHT_NOTE[state.highlight];
   if (note && state.result.claims.length > 0) root.append(el(doc, "p", "highlight-note", note));
   for (const c of state.result.claims) root.append(renderClaim(doc, c, c.id === focusedClaim, mountTower));

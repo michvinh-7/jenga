@@ -1,6 +1,7 @@
 // Side panel: shows the current check and lets the user paste text to check.
 import { MAX_TEXT_CHARS } from "./api";
 import type { ClaimResult } from "./api";
+import { loadSample } from "./sample";
 import { renderState } from "./render";
 import { renderTower } from "./tower";
 import { IDLE, STATE_KEY, type LiveState, type Message } from "./state";
@@ -29,6 +30,15 @@ function mountTower(host: HTMLElement, claim: ClaimResult): void {
   draw();
 }
 
+function apply(next: LiveState): void {
+  if (!("runId" in next) || !("runId" in state) || next.runId !== state.runId) {  // a new check
+    focused = null;
+    pulls = new Map();
+  }
+  state = next;
+  show();
+}
+
 function show(): void {
   renderState(results, state, focused, mountTower);
   button.disabled = state.status === "checking";
@@ -44,13 +54,20 @@ form.addEventListener("submit", (e) => {
 chrome.storage.session.onChanged.addListener((changes) => {
   const change = changes[STATE_KEY];
   if (!change) return;
-  const next = (change.newValue as LiveState | undefined) ?? IDLE;
-  if (!("runId" in next) || !("runId" in state) || next.runId !== state.runId) {  // a new check
-    focused = null;
-    pulls = new Map();
+  apply((change.newValue as LiveState | undefined) ?? IDLE);
+});
+
+// Demo mode: the bundled sample, shown in this panel only (no server, nothing stored).
+let sampleRun = 0;
+document.getElementById("try-sample")!.addEventListener("click", async () => {
+  try {
+    const sample = await loadSample();
+    input.value = sample.text;
+    apply({ status: "done", text: sample.text, tabId: null, runId: -(++sampleRun), result: sample.result,
+      demo: { illustrative: sample.illustrative, note: sample.note } });
+  } catch (e) {
+    apply({ status: "error", text: "", tabId: null, runId: -(++sampleRun), message: e instanceof Error ? e.message : String(e) });
   }
-  state = next;
-  show();
 });
 
 chrome.runtime.onMessage.addListener((msg: Message) => {

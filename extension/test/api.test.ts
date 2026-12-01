@@ -46,6 +46,8 @@ describe("checkClaims", () => {
     expect(() => parseResponse({ claims: [{ id: "c1" }] })).toThrow(CheckError);
     expect(() => parseResponse(null)).toThrow(CheckError);
     expect(parseResponse({ claims: [] })).toEqual({ claims: [] });
+    expect(parseResponse({ claims: [], usage: { seconds: 1.5, cost_usd: 0.01 } }).usage).toEqual({ seconds: 1.5, cost_usd: 0.01 });
+    expect(parseResponse({ claims: [], usage: { seconds: "x" } }).usage).toBeUndefined();
   });
 });
 

@@ -14,11 +14,19 @@ export interface ClaimResult {
   score: number | null;
   /** Source node id -> whether the text named it or the server found it by search. */
   origins: Record<string, Origin>;
+  /** The keywords Topple searched for papers with, when it searched. */
+  query?: string | null;
   graph: Graph;
+}
+
+export interface Usage {
+  seconds: number;
+  cost_usd: number;
 }
 
 export interface CheckResponse {
   claims: ClaimResult[];
+  usage?: Usage;
 }
 
 export interface Settings {
@@ -55,6 +63,7 @@ function isClaim(c: unknown): c is ClaimResult {
   return typeof o.id === "string" && typeof o.text === "string" && spanOk
     && VERDICTS.includes(o.verdict as ClaimVerdict) && typeof o.state === "string"
     && (o.score === null || typeof o.score === "number")
+    && (o.query === undefined || o.query === null || typeof o.query === "string")
     && typeof o.origins === "object" && o.origins !== null
     && typeof graph === "object" && graph !== null && Array.isArray(graph.nodes) && Array.isArray(graph.edges);
 }
@@ -64,7 +73,9 @@ export function parseResponse(body: unknown): CheckResponse {
   if (!Array.isArray(claims) || !claims.every(isClaim)) {
     throw new CheckError("The Topple server sent a reply this extension can't read");
   }
-  return { claims };
+  const u = (body as { usage?: Partial<Usage> }).usage;
+  const usage = u && typeof u.seconds === "number" && typeof u.cost_usd === "number" ? { seconds: u.seconds, cost_usd: u.cost_usd } : undefined;
+  return usage ? { claims, usage } : { claims };
 }
 
 export async function checkClaims(

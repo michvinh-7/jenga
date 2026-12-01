@@ -29,7 +29,7 @@ UNCITED = "Studies show that the treatment clearly improved outcomes in adults."
 def claims_answer() -> dict:
     return {"claims": [
         {"text": NAMED, "sources": [{"raw": "Smith 2020, doi:10.1000/a", "doi": "10.1000/a", "year": 2020}]},
-        {"text": UNCITED, "sources": []},
+        {"text": UNCITED, "query": "treatment outcomes adults", "sources": []},
     ]}
 
 
@@ -41,10 +41,12 @@ class LiveWorld(World):
         self.claims_answer = answer if answer is not None else claims_answer()
         self.search_hits = ["10.5000/found1", "10.5000/found2"]
         self.verdicts: dict[str, str] = {}  # doi -> verdict (default supported)
+        self.searches: list[str] = []
 
     async def handle(self, request: httpx.Request) -> httpx.Response:
         if request.url.host == "api.openalex.org" and "search" in request.url.params:
             self.calls.append("search")
+            self.searches.append(request.url.params["search"])
             works = [{
                 "id": f"https://openalex.org/W{i}", "doi": f"https://doi.org/{d}", "title": f"Title of {d}",
                 "publication_year": 2021, "is_retracted": False,
@@ -156,13 +158,13 @@ async def test_repeat_check_uses_the_caches(tmp_path):
         n_search, n_grade = world.calls.count("search"), world.calls.count("grade")
         second = (await post(c, TEXT)).json()
     assert world.calls.count("search") == n_search and world.calls.count("grade") == n_grade
-    assert first == second
+    assert first["claims"] == second["claims"]
 
 
 async def test_text_with_no_claims_returns_an_empty_list(tmp_path):
     async with make_app(tmp_path, LiveWorld({"claims": []})) as c:
         r = await post(c, "What a lovely day.")
-    assert r.status_code == 200 and r.json() == {"claims": []}
+    assert r.status_code == 200 and r.json()["claims"] == []
 
 
 async def test_unusable_extraction_is_502(tmp_path):
@@ -221,3 +223,61 @@ def test_validate_drops_bad_items_dedupes_and_caps():
     assert drafts[0].text == "A claim." and drafts[0].id == "c1"
     assert [r.raw for r in drafts[0].named] == ["X 2020"] and drafts[0].named[0].year is None
     assert validate({"claims": "x"}) is None and validate([]) is None
+
+
+# ---- search queries and usage ---------------------------------------------------
+
+async def test_evidence_search_uses_the_keyword_query(tmp_path):
+    world = LiveWorld()
+    async with make_app(tmp_path, world) as c:
+        uncited = (await post(c, TEXT)).json()["claims"][1]
+    assert world.searches == ["treatment outcomes adults"]
+    assert uncited["query"] == "treatment outcomes adults"
+
+
+async def test_search_falls_back_to_the_claim_without_a_usable_query(tmp_path):
+    answer = claims_answer()
+    answer["claims"][1]["query"] = "outcomes"  # one word: too vague to search on
+    world = LiveWorld(answer)
+    async with make_app(tmp_path, world) as c:
+        uncited = (await post(c, TEXT)).json()["claims"][1]
+    assert world.searches == [UNCITED]
+    assert uncited["query"] is None
+
+
+async def test_named_claims_report_no_query(tmp_path):
+    async with make_app(tmp_path, LiveWorld()) as c:
+        named = (await post(c, TEXT)).json()["claims"][0]
+    assert named["query"] is None
+
+
+async def test_response_reports_time_and_cost(tmp_path):
+    async with make_app(tmp_path, LiveWorld()) as c:
+        usage = (await post(c, TEXT)).json()["usage"]
+    assert set(usage) == {"seconds", "cost_usd"}
+    assert usage["seconds"] >= 0 and usage["cost_usd"] >= 0
+
+
+async def test_author_year_citation_that_cannot_be_looked_up_gets_the_search(tmp_path):
+    answer = {"claims": [{"text": NAMED, "query": "AI tutoring exam scores adults",
+                          "sources": [{"raw": "Smith 2020", "year": 2020}]}]}
+    world = LiveWorld(answer)
+    async with make_app(tmp_path, world) as c:
+        claim = (await post(c, TEXT)).json()["claims"][0]
+    roles = {e["from"]: e["role"] for e in claim["graph"]["edges"]}
+    assert roles == {"c1n1": "context", "c1f1": "context", "c1f2": "context"}
+    assert claim["origins"]["c1n1"] == "named" and claim["origins"]["c1f1"] == "found"
+    assert world.searches == ["AI tutoring exam scores adults"]
+    assert claim["verdict"] == "supported"  # from the found papers; the unresolvable citation can't count
+    assert claim["query"] == "AI tutoring exam scores adults"
+
+
+async def test_fabricated_doi_sinks_the_claim_without_searching(tmp_path):
+    world = LiveWorld()
+    world.unknown.add("10.1000/a")  # no registry knows it: positive evidence it doesn't exist
+    async with make_app(tmp_path, world) as c:
+        named = (await post(c, TEXT)).json()["claims"][0]
+    cit = next(n for n in named["graph"]["nodes"] if n["id"] == "c1n1")
+    assert cit["status"] == "not_found"
+    assert named["verdict"] == "unsupported"
+    assert world.searches == ["treatment outcomes adults"]  # only the uncited claim searched

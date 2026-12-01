@@ -554,12 +554,17 @@ def create_app(settings: Settings, store: Store | None = None, client: httpx.Asy
             raise HTTPException(503, BUSY)
         async with claim_slots:
             with run_scope():
+                started = time.monotonic()
                 try:
-                    return await asyncio.wait_for(checker.check(text), CLAIMS_TIMEOUT_S)
+                    result = await asyncio.wait_for(checker.check(text), CLAIMS_TIMEOUT_S)
                 except ClaimsError as e:
                     raise HTTPException(502, str(e)) from None
                 except TimeoutError:
                     raise HTTPException(504, "Checking took too long — try a shorter passage") from None
+                # What this one check took: for the live_eval script and the panel's footer.
+                result["usage"] = {"seconds": round(time.monotonic() - started, 2),
+                                   "cost_usd": round(llm.meter.run_spent(), 4)}
+                return result
 
     # ---- reads -----------------------------------------------------------------
 
