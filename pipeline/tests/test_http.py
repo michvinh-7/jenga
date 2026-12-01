@@ -172,3 +172,12 @@ async def test_retry_after_still_means_one_retry(slept):
     with pytest.raises(UpstreamError):
         await get_json(client_for(h), "https://x.test/w")
     assert len(calls) == 2 and slept == [3.0]
+
+
+def test_openalex_params_adds_api_key_only_when_set(monkeypatch):
+    monkeypatch.setenv("OPENALEX_API_KEY", "k123")
+    get_settings.cache_clear()
+    assert http.openalex_params({"q": "1"}) == {"q": "1", "api_key": "k123"}
+    monkeypatch.delenv("OPENALEX_API_KEY")
+    get_settings.cache_clear()
+    assert "api_key" not in http.openalex_params({"q": "1"})

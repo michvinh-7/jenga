@@ -7,7 +7,7 @@ import logging
 
 import httpx
 
-from topple_pipeline.config import contact_email
+from topple_pipeline.config import contact_email, get_settings
 
 log = logging.getLogger(__name__)
 
@@ -44,6 +44,15 @@ def polite_params(params: dict | None = None) -> dict:
     email = contact_email()
     if email:
         out["mailto"] = email
+    return out
+
+
+def openalex_params(params: dict | None = None) -> dict:
+    """polite_params plus `api_key` when OPENALEX_API_KEY is set (OpenAlex's own daily budget)."""
+    out = polite_params(params)
+    key = get_settings().openalex_api_key
+    if key:
+        out["api_key"] = key
     return out
 
 

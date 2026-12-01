@@ -43,6 +43,7 @@ See `.env.example`. Secrets are marked; set them in the host's dashboard, never 
 | `ANTHROPIC_API_KEY` | none | yes | Key for extraction and grading. Without it, runs fail with a clear message. |
 | `ALLOWED_ORIGINS` | `http://localhost:3000` | no | Comma-separated CORS origins: the exact web origin(s), scheme and host, no trailing slash. |
 | `CONTACT_EMAIL` | none | no (personal) | Put in the User-Agent sent to Crossref/OpenAlex (their polite pool). |
+| `OPENALEX_API_KEY` | none | no (secret) | Free key from openalex.org/settings/api, sent as `api_key` on OpenAlex calls. Without one, OpenAlex's small shared daily budget applies and lookups can fail. |
 | `EXTRACT_MODEL` | `claude-sonnet-5-5` | no | Model for claim extraction. |
 | `GRADE_MODEL_PUBLIC` | `claude-sonnet-5-5` | no | Model for grading public uploads. |
 | `GRADE_MODEL_DEMO` | `claude-opus-5-5` | no | Model for grading the demo paper (precompute). |
@@ -104,7 +105,7 @@ It meters its Claude calls into the `spend` table of that database, so an Opus d
 
 1. Set a **monthly spend limit** on the Anthropic workspace that owns the key. This is the hard ceiling. The app's own `DAILY_SPEND_CAP_USD` is a daily guard recorded in the database (so it survives restarts); it stops new runs once reached and stops grading in runs already started (their remaining links come out "Not graded"), but it cannot stop spend that bypasses this service.
 2. Create the Supabase project and copy the **pooled** connection string (transaction pooler, port 6543). URL-encode special characters in the database password (`@` `:` `/` `#` `?` `%` become `%40` `%3A` `%2F` `%23` `%3F` `%25`). Pick a Render region close to the Supabase project.
-3. Create the Render service from `render.yaml` (New > Blueprint). `plan: starter` is billed from the moment the Blueprint is created; the free plan spins down, which kills in-flight runs and cold-starts the next request, so the plan is your cost decision. Set the `sync: false` variables: `ANTHROPIC_API_KEY`, `DATABASE_URL`, `CONTACT_EMAIL`, and `ALLOWED_ORIGINS`: list **each** web origin separately, comma-separated (the production `*.vercel.app` URL, preview URLs and any custom domain are different origins), exact scheme and host, **no trailing slash**. A CORS failure shows up in the **browser console**, not in the API logs.
+3. Create the Render service from `render.yaml` (New > Blueprint). `plan: starter` is billed from the moment the Blueprint is created; the free plan spins down, which kills in-flight runs and cold-starts the next request, so the plan is your cost decision. Set the `sync: false` variables: `ANTHROPIC_API_KEY`, `DATABASE_URL`, `CONTACT_EMAIL`, `OPENALEX_API_KEY`, and `ALLOWED_ORIGINS`: list **each** web origin separately, comma-separated (the production `*.vercel.app` URL, preview URLs and any custom domain are different origins), exact scheme and host, **no trailing slash**. A CORS failure shows up in the **browser console**, not in the API logs.
 4. Check `https://<render host>/healthz` returns `{"ok":true}`.
 5. Load the demo paper if you want `/papers/demo` served: see "Demo paper" above.
 6. Set `NEXT_PUBLIC_API_URL` in Vercel to the Render URL and **redeploy** the web app: the value is baked in at build time.

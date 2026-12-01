@@ -11,7 +11,7 @@ const run = (g: Graph) => {
 describe("tally", () => {
   test("empty graph has no counts and the caption is just sources", () => {
     const t = tally(emptyGraph(), {});
-    expect(t).toEqual({ sources: 0, retracted: 0, notFound: 0, cantVerify: 0, conclusionsAtRisk: 0, conclusions: 0 });
+    expect(t).toEqual({ sources: 0, retracted: 0, notFound: 0, unresolved: 0, cantVerify: 0, conclusionsAtRisk: 0, conclusions: 0 });
     expect(tallyCaption(t)).toBe("0 sources");
   });
 
@@ -38,8 +38,17 @@ describe("tally", () => {
     expect(tallyCaption(t)).toBe(`6 sources · 1 retracted · 1 not found · ${expected} links can't verify`);
   });
 
+  test("counts sources whose lookup did not resolve, and says so in the caption", () => {
+    const g = big(6, 5, 2);
+    g.nodes.find((n) => n.id === "r0")!.status = "unresolved";
+    g.nodes.find((n) => n.id === "r1")!.status = "unresolved";
+    const t = run(g);
+    expect(t.unresolved).toBe(2);
+    expect(tallyCaption(t)).toContain("2 couldn't be looked up");
+  });
+
   test("singular wording", () => {
-    const t = { sources: 1, retracted: 0, notFound: 0, cantVerify: 1, conclusionsAtRisk: 0, conclusions: 1 };
+    const t = { sources: 1, retracted: 0, notFound: 0, unresolved: 0, cantVerify: 1, conclusionsAtRisk: 0, conclusions: 1 };
     expect(tallyCaption(t)).toBe("1 source · 1 link can't verify");
   });
 

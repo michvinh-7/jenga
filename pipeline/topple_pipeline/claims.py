@@ -31,7 +31,7 @@ from topple_core.stability import compute_stability
 from topple_pipeline.claude import ClaudeClient, ClaudeError
 from topple_pipeline.extract import RefInput
 from topple_pipeline.grade import NOT_GRADED_DAILY, NOT_GRADED_RUN, GradeResult, grade_edge, to_edge
-from topple_pipeline.http import UpstreamError, get_json, polite_params
+from topple_pipeline.http import UpstreamError, get_json, openalex_params
 from topple_pipeline.notices import NoticeResult, check_notices, citation_node
 from topple_pipeline.numbers import check as check_numbers
 from topple_pipeline.prompts import escape_tags
@@ -200,7 +200,7 @@ async def find_evidence(client: httpx.AsyncClient, store: Store, claim: ClaimDra
         params = {"search": claim.search_terms, "filter": "has_abstract:true",
                   "per_page": MAX_FOUND_PER_CLAIM}
         try:
-            data = await get_json(client, OPENALEX, polite_params(params))
+            data = await get_json(client, OPENALEX, openalex_params(params))
         except UpstreamError:
             return []
         results = data.get("results") if data else None

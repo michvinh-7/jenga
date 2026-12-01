@@ -4,6 +4,8 @@ export interface Tally {
   sources: number;
   retracted: number;
   notFound: number;
+  /** Sources whose lookup never resolved: nothing is known about them either way. */
+  unresolved: number;
   /** Edges from a citation whose verdict is cant_verify. */
   cantVerify: number;
   conclusionsAtRisk: number;
@@ -13,13 +15,14 @@ export interface Tally {
 /** Counts for the tally caption and panel. Pass the graph after applyOverrides, plus the scores for it. */
 export function tally(graph: Graph, results: Record<string, BlockResult>): Tally {
   const citations = new Set<string>();
-  const t: Tally = { sources: 0, retracted: 0, notFound: 0, cantVerify: 0, conclusionsAtRisk: 0, conclusions: 0 };
+  const t: Tally = { sources: 0, retracted: 0, notFound: 0, unresolved: 0, cantVerify: 0, conclusionsAtRisk: 0, conclusions: 0 };
   for (const n of graph.nodes) {
     if (n.layer === "citation") {
       citations.add(n.id);
       t.sources++;
       if (n.status === "retracted") t.retracted++;
       if (n.status === "not_found") t.notFound++;
+      if (n.status === "unresolved") t.unresolved++;
     } else if (n.layer === "conclusion") {
       t.conclusions++;
       const state = results[n.id]?.state;
@@ -39,6 +42,7 @@ export function tallyCaption(t: Tally): string {
   const parts = [plural(t.sources, "source", "sources")];
   if (t.retracted) parts.push(`${t.retracted} retracted`);
   if (t.notFound) parts.push(`${t.notFound} not found`);
+  if (t.unresolved) parts.push(`${t.unresolved} couldn't be looked up`);
   if (t.cantVerify) parts.push(`${plural(t.cantVerify, "link", "links")} can't verify`);
   return parts.join(" · ");
 }

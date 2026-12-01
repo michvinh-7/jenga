@@ -348,3 +348,8 @@ def test_total_cite_links_capped_in_claim_order():
     assert parts.cite_links[-1][1] == "clm_50"  # claims 1..50 kept whole, later ones dropped
     small = to_graph_parts(s, max_links=5)
     assert len(small.cite_links) == 5 and small.dropped == s.dropped + 60 * 8 - 5
+
+
+def test_prompt_asks_for_a_title_on_every_reference():
+    from topple_pipeline.extract import SYSTEM
+    assert "Always give the title" in SYSTEM

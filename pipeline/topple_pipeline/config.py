@@ -36,6 +36,7 @@ class Settings:
     daily_spend_cap_usd: float = field(default_factory=lambda: float(_str("DAILY_SPEND_CAP_USD", "10.0")))
     allowed_origins: list[str] = field(default_factory=_origins)
     contact_email: str | None = field(default_factory=lambda: _opt("CONTACT_EMAIL"))
+    openalex_api_key: str | None = field(default_factory=lambda: _opt("OPENALEX_API_KEY"), repr=False)
     upload_dir: str = field(default_factory=lambda: _str("UPLOAD_DIR", "./uploads"))
     retention_days: int = field(default_factory=lambda: int(_str("RETENTION_DAYS", "7")))
     trusted_proxy_hops: int = field(default_factory=lambda: int(_str("TRUSTED_PROXY_HOPS", "1")))
