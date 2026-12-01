@@ -36,7 +36,7 @@ from urllib.parse import quote
 import httpcore
 import httpx
 
-from topple_pipeline.http import UpstreamError, get_json, polite_params
+from topple_pipeline.http import UpstreamError, get_json, openalex_params
 from topple_pipeline.resolve import normalise_doi
 
 log = logging.getLogger(__name__)
@@ -280,7 +280,7 @@ async def fetch_open_pdf(client: httpx.AsyncClient, doi: str, *, resolver: Resol
     if norm is None or any(seg in (".", "..") for seg in norm.split("/")):
         raise DoiInputError(NOT_A_DOI)
     try:
-        work = await get_json(client, OPENALEX_WORK + quote(norm, safe="/()"), polite_params(), json_404=True)
+        work = await get_json(client, OPENALEX_WORK + quote(norm, safe="/()"), openalex_params(), json_404=True)
     except (UpstreamError, httpx.HTTPError):
         raise DoiInputError(REGISTRY_DOWN) from None
     if work is None:

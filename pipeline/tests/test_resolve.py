@@ -220,9 +220,9 @@ async def test_title_search_upstream_error_unresolved():
     assert r.found == "unresolved"
 
 
-async def test_no_title_no_ids_zero_calls():
+async def test_no_title_no_ids_short_raw_zero_calls():
     net = Net([])
-    raw = "Some long raw citation text here that goes on and on."
+    raw = "Some short raw citation text."
     r = await resolve_reference(net.client, store(), ref(raw=raw))
     assert r.found == "unresolved" and net.calls == []
     assert r.label == raw[:40]
@@ -526,3 +526,40 @@ async def test_title_fallback_uses_the_caches():
     net = Net([])
     r = await resolve_reference(net.client, s, ref(id="cit_9", **kw))
     assert r.found == "found" and r.doi == "10.1234/match" and r.ref_id == "cit_9" and net.calls == []
+
+
+# ---- references with no DOI and no extracted title: match on the raw text -------------------
+
+RAW = ("Mehra MR, Desai SS, Ruschitzka F, Patel AN. Hydroxychloroquine or chloroquine with or without "
+       "a macrolide for treatment of COVID-19. Lancet. 2020.")
+
+
+def raw_hit(title, doi="10.1016/s0140-6736(20)31180-6"):
+    return httpx.Response(200, json={"message": {"items": [
+        {"DOI": doi, "title": [title], "issued": {"date-parts": [[2020]]},
+         "author": [{"family": "Mehra"}]}]}})
+
+
+async def test_raw_only_reference_resolves_when_crossref_title_is_inside_the_raw_text():
+    net = Net([("api.crossref.org/works?", raw_hit(
+        "Hydroxychloroquine or chloroquine with or without a macrolide for treatment of COVID-19"))])
+    r = await resolve_reference(net.client, store(), ref(raw=RAW))
+    assert r.found == "found" and r.doi == "10.1016/s0140-6736(20)31180-6"
+    assert len(net.calls) == 1
+
+
+async def test_raw_only_reference_ignores_a_crossref_title_not_in_the_raw_text():
+    net = Net([("api.crossref.org/works?", raw_hit("Soil microbiome dynamics under drought stress"))])
+    r = await resolve_reference(net.client, store(), ref(raw=RAW))
+    assert r.found == "unresolved"
+
+
+async def test_raw_only_reference_never_claims_not_found():
+    net = Net([("api.crossref.org/works?", EMPTY_CR)])
+    assert (await resolve_reference(net.client, store(), ref(raw=RAW))).found == "unresolved"
+
+
+async def test_short_raw_text_makes_no_request():
+    net = Net([])
+    assert (await resolve_reference(net.client, store(), ref(raw="Smith 2020"))).found == "unresolved"
+    assert net.calls == []

@@ -20,7 +20,7 @@ import httpx
 
 from topple_pipeline.config import contact_email
 from topple_pipeline.extract import RefInput
-from topple_pipeline.http import UpstreamError, get_json, polite_params
+from topple_pipeline.http import UpstreamError, get_json, openalex_params, polite_params
 from topple_pipeline.store import Store
 
 log = logging.getLogger(__name__)
@@ -215,7 +215,7 @@ async def _by_doi(client: httpx.AsyncClient, ref: RefInput, doi: str) -> tuple[R
     q = _quote(doi)
     upstream_error = False
     try:
-        w = _oa_work(await get_json(client, f"{OPENALEX}/doi:{q}", polite_params()))
+        w = _oa_work(await get_json(client, f"{OPENALEX}/doi:{q}", openalex_params()))
         if w is not None:
             return _from_openalex(ref, w, doi), True
     except UpstreamError:
@@ -300,7 +300,7 @@ async def _title_search(client: httpx.AsyncClient, ref: RefInput, title: str) ->
     if ref.year:
         params["filter"] = f"publication_year:{ref.year - 1}-{ref.year + 1}"
     try:
-        data = await get_json(client, OPENALEX, polite_params(params))
+        data = await get_json(client, OPENALEX, openalex_params(params))
         results = data.get("results") if data else None
         if not isinstance(results, list):
             raise UpstreamError("openalex search returned no result list")
@@ -326,6 +326,32 @@ async def _title_search(client: httpx.AsyncClient, ref: RefInput, title: str) ->
     except UpstreamError:
         upstream_error = True
     return None, upstream_error
+
+
+RAW_MIN_CHARS = 40
+
+
+async def _by_raw(client: httpx.AsyncClient, ref: RefInput) -> Resolved:
+    """No DOI, PMID or usable title: ask Crossref about the printed reference text.
+
+    A hit counts only if its title appears inside that text, so a loose bibliographic
+    match is never taken as the source. Never "not_found": a miss is just unresolved.
+    """
+    raw = ref.raw or ""
+    if len(raw) < RAW_MIN_CHARS:
+        return _plain(ref, "unresolved")
+    try:
+        data = await get_json(client, CROSSREF, polite_params({"query.bibliographic": raw, "rows": 3}))
+    except UpstreamError:
+        return _plain(ref, "unresolved")
+    msg = data.get("message") if data else None
+    items = msg.get("items") if isinstance(msg, dict) else None
+    norm_raw = _norm_title(raw)
+    for m in items if isinstance(items, list) else []:
+        t = m.get("title") if isinstance(m, dict) else None
+        if isinstance(t, list) and t and isinstance(t[0], str) and _title_ok(t[0]) and _norm_title(t[0]) in norm_raw:
+            return _from_crossref(ref, m)
+    return _plain(ref, "unresolved")
 
 
 # ---- entry point ---------------------------------------------------------
@@ -397,7 +423,7 @@ async def resolve_reference(client: httpx.AsyncClient, store: Store, ref: RefInp
     try:
         target = _target(ref)
         if target is None:
-            return _plain(ref, "unresolved")
+            return await _by_raw(client, ref)
         mode, key = target
         res = _from_cache(store, key, ref)
         if res is None:
