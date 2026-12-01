@@ -117,6 +117,12 @@ def report(samples: list[dict], outcomes: list[Outcome]) -> str:
             lines.append(f"  {c.get('verdict', '?'):<11} {text}")
             extra = _sources(c) + (f'; searched "{c["query"]}"' if c.get("query") else "")
             lines.append(f"  {'':<11} {extra}")
+            nums = c.get("numbers") or {}
+            if nums.get("status") == "unconfirmed":
+                missing = [f["text"] for f in nums.get("figures", []) if not f.get("found_in")]
+                lines.append(f"  {'':<11} FIGURE NOT FOUND in any backing abstract: {', '.join(missing)}")
+            elif nums.get("status") == "confirmed":
+                lines.append(f"  {'':<11} figures confirmed: {', '.join(f['text'] for f in nums.get('figures', []))}")
         for needle, want, got in o.met:
             mark = "ok  " if got == want else "MISS"
             lines.append(f"  {mark} expected {want} for \"{needle}\", got {got or 'no matching claim'}")

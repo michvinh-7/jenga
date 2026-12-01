@@ -16,7 +16,14 @@ export interface ClaimResult {
   origins: Record<string, Origin>;
   /** The keywords Topple searched for papers with, when it searched. */
   query?: string | null;
+  /** Are the claim's figures (45%, 3-fold, 1,200) in the abstracts that back it? */
+  numbers?: NumbersCheck;
   graph: Graph;
+}
+
+export interface NumbersCheck {
+  status: "no_figures" | "no_support" | "confirmed" | "unconfirmed";
+  figures: { text: string; found_in: string[] }[];
 }
 
 export interface Usage {
@@ -54,6 +61,16 @@ export function requestHeaders(s: Settings): Record<string, string> {
   return h;
 }
 
+const NUMBER_STATUSES = ["no_figures", "no_support", "confirmed", "unconfirmed"];
+
+function isNumbers(n: unknown): boolean {
+  if (n === undefined) return true;
+  const o = n as { status?: unknown; figures?: unknown } | null;
+  return !!o && NUMBER_STATUSES.includes(o.status as string) && Array.isArray(o.figures)
+    && o.figures.every((f: { text?: unknown; found_in?: unknown }) =>
+      typeof f?.text === "string" && Array.isArray(f.found_in) && f.found_in.every((x) => typeof x === "string"));
+}
+
 function isClaim(c: unknown): c is ClaimResult {
   if (typeof c !== "object" || c === null) return false;
   const o = c as Record<string, unknown>;
@@ -64,6 +81,7 @@ function isClaim(c: unknown): c is ClaimResult {
     && VERDICTS.includes(o.verdict as ClaimVerdict) && typeof o.state === "string"
     && (o.score === null || typeof o.score === "number")
     && (o.query === undefined || o.query === null || typeof o.query === "string")
+    && isNumbers(o.numbers)
     && typeof o.origins === "object" && o.origins !== null
     && typeof graph === "object" && graph !== null && Array.isArray(graph.nodes) && Array.isArray(graph.edges);
 }

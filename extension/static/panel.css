@@ -69,3 +69,5 @@ button.secondary { margin-top: 6px; margin-left: 6px; padding: 6px 12px; border-
 .demo-banner { font-size: 12px; padding: 6px 8px; border-radius: 6px; background: var(--grey-bg); }
 .demo-banner.illustrative { background: var(--warn-bg); color: var(--warn); font-weight: 600; }
 .search-note { margin: 0 0 4px; color: var(--muted); font-size: 12px; }
+.numbers-note { margin: 0 0 6px; font-size: 12px; color: var(--muted); }
+.numbers-unconfirmed { color: var(--bad); background: var(--bad-bg); padding: 4px 8px; border-radius: 6px; font-weight: 600; }

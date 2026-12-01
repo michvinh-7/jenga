@@ -75,6 +75,15 @@
             "c1f2": 1.0,
             "c1": 0.6
           }
+        },
+        "numbers": {
+          "status": "unconfirmed",
+          "figures": [
+            {
+              "text": "45%",
+              "found_in": []
+            }
+          ]
         }
       },
       {
@@ -130,6 +139,10 @@
             "c2n1": 0.0,
             "c2": 0.0
           }
+        },
+        "numbers": {
+          "status": "no_figures",
+          "figures": []
         }
       },
       {
@@ -187,6 +200,10 @@
             "c3f1": 1.0,
             "c3": 1.0
           }
+        },
+        "numbers": {
+          "status": "no_figures",
+          "figures": []
         }
       }
     ]

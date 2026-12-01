@@ -93,6 +93,23 @@ export function renderSource(doc: Document, s: SourceView): HTMLElement {
 /** Draws something (the mini tower) into a card; render.ts stays free of the scoring engine. */
 export type MountTower = (host: HTMLElement, claim: ClaimResult) => void;
 
+/** One line on the claim's figures, or null when there's nothing worth saying. */
+export function numbersNote(claim: ClaimResult): string | null {
+  const n = claim.numbers;
+  if (!n || n.figures.length === 0) return null;
+  const list = (xs: string[]) => xs.map((x) => `\u201c${x}\u201d`).join(", ");
+  if (n.status === "unconfirmed") {
+    const missing = n.figures.filter((f) => f.found_in.length === 0).map((f) => f.text);
+    return `\u26a0 ${list(missing)} ${missing.length === 1 ? "isn't" : "aren't"} in any abstract that backs this claim. The figure may be invented or misquoted.`;
+  }
+  if (n.status === "confirmed") {
+    const names = new Map(claim.graph.nodes.map((x) => [x.id, x.label || x.id]));
+    const where = [...new Set(n.figures.flatMap((f) => f.found_in))].map((id) => names.get(id) ?? id);
+    return `${list(n.figures.map((f) => f.text))} ${n.figures.length === 1 ? "appears" : "appear"} in ${where.join(", ")}.`;
+  }
+  return null;  // no_support: the verdict already says nothing backs it
+}
+
 export function renderClaim(doc: Document, claim: ClaimResult, focused = false, mountTower?: MountTower): HTMLElement {
   const card = el(doc, "article", `claim verdict-${claim.verdict}${focused ? " focused" : ""}`);
   card.id = `claim-${claim.id}`;
@@ -103,6 +120,8 @@ export function renderClaim(doc: Document, claim: ClaimResult, focused = false, 
   head.append(badge);
   card.append(head, el(doc, "p", "claim-text", claim.text));
   if (claim.query) card.append(el(doc, "p", "search-note", `Topple searched for papers on \u201c${claim.query}\u201d`));
+  const figuresNote = numbersNote(claim);
+  if (figuresNote) card.append(el(doc, "p", `numbers-note numbers-${claim.numbers!.status}`, figuresNote));
   if (mountTower) {
     const host = el(doc, "div", "tower-host");
     card.append(host);
