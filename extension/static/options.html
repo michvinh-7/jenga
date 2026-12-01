@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Topple Live settings</title>
+  <link rel="stylesheet" href="panel.css">
+</head>
+<body class="options">
+  <h1>Topple <span>Live</span> settings</h1>
+  <form id="settings">
+    <label for="api-url">Topple server</label>
+    <input id="api-url" type="url" required placeholder="http://localhost:8000">
+    <p class="fine">Run one locally with <code>topple serve</code>, or use the deployed server's address.</p>
+    <label for="provider">Your own AI key (optional)</label>
+    <select id="provider">
+      <option value="">Use the server's key</option>
+      <option value="anthropic">Anthropic</option>
+      <option value="gemini">Gemini</option>
+    </select>
+    <input id="api-key" type="password" autocomplete="off" placeholder="API key">
+    <p class="fine">Stored only in this browser and sent only to the Topple server above, for each check.</p>
+    <button type="submit">Save</button>
+    <p id="note" role="status"></p>
+  </form>
+  <script src="options.js"></script>
+</body>
+</html>

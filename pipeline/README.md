@@ -4,7 +4,17 @@ FastAPI service that turns an uploaded paper (PDF, pasted text or a DOI) into a 
 
 ## Endpoints
 
-`GET /healthz`, `POST /papers`, `GET /papers/{id}/events` (server-sent events), `GET /papers/{id}/graph`, `GET /papers/{id}/report`, `POST /papers/{id}/pull`, `POST /papers/{id}/override`, `PUT /papers/{id}/overrides`. Request and event shapes are defined in [`contract/events.md`](../contract/events.md).
+`GET /healthz`, `POST /claims/check` (below), `POST /papers`, `GET /papers/{id}/events` (server-sent events), `GET /papers/{id}/graph`, `GET /papers/{id}/report`, `POST /papers/{id}/pull`, `POST /papers/{id}/override`, `PUT /papers/{id}/overrides`. Request and event shapes are defined in [`contract/events.md`](../contract/events.md).
+
+## Claim checks for short text (Topple Live)
+
+`POST /claims/check` with `{"text": "..."}` (up to 5,000 characters) checks the claims in a paragraph and answers synchronously with one mini tower per claim. It is for the browser extension, and it doesn't touch the paper routes or their 3-per-hour limit.
+
+- **Claims:** Claude picks out up to 6 checkable claims (copied verbatim) and any sources each one names (`claims.py`).
+- **Evidence:** a source the text names is looked up with `resolve_reference` and is `central` (weakest link). A claim that names nothing ("studies show...") gets the top 3 OpenAlex search hits that have an abstract, as `context` (averaged, so mixed findings wobble rather than fall). Search results are cached for 24 h.
+- **Checks:** the existing `check_notices`, `grade_edge` (verbatim-quote rule included) and `compute_stability`, unchanged.
+- **Response:** `{"claims": [{"id", "text", "span": [start, end] | null, "verdict": "supported" | "shaky" | "unsupported" | "unverified", "state", "score", "origins": {source id: "named" | "found"}, "graph"}]}`. `span` locates the claim in the submitted text for highlighting; `graph` follows `contract/graph.schema.json` (citation and claim layers only).
+- **Limits:** 30 checks per IP per hour (in memory), 3 at once, $0.50 Claude spend per check, 120 s timeout, and the same daily spend cap. The visitor's own key headers below work here too.
 
 ## Visitor's own key (Anthropic or Gemini)
 

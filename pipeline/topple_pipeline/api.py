@@ -30,7 +30,8 @@ from starlette.datastructures import Headers, UploadFile
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from topple_pipeline.byok import CORS_HEADERS, RunConfig, read_run_config
-from topple_pipeline.claude import ClaudeClient, ClaudeError, SpendMeter
+from topple_pipeline.claims import MAX_INPUT_CHARS, ClaimsChecker, ClaimsError
+from topple_pipeline.claude import ClaudeClient, ClaudeError, SpendMeter, run_scope
 from topple_pipeline.config import Settings, set_contact_override
 from topple_pipeline.gemini import GeminiClient
 from topple_pipeline.doi_input import FETCH_FAILED, DoiInputError, fetch_open_pdf
@@ -57,6 +58,10 @@ RATE_WINDOW = timedelta(hours=1)
 MAX_CONCURRENT_RUNS = 3
 GENERIC_ERROR = "Something went wrong while checking this paper"
 RESTART_MESSAGE = "The check was interrupted by a restart"
+CLAIMS_RATE_LIMIT = 30  # short-text checks per IP per hour (Topple Live); separate from papers
+CLAIMS_CONCURRENCY = 3
+CLAIMS_RUN_BUDGET_USD = 0.50
+CLAIMS_TIMEOUT_S = 120.0
 
 ID_RE = re.compile(r"(?:p_[A-Za-z0-9_-]{12}|demo)")
 TERMINAL = ("graph", "error")
@@ -496,6 +501,65 @@ def create_app(settings: Settings, store: Store | None = None, client: httpx.Asy
             tasks.add(task)
             task.add_done_callback(tasks.discard)
         return {"id": pid}
+
+    # ---- Topple Live: claim-level checks of short text --------------------------
+    claim_hits: dict[str, list[float]] = {}
+    claim_slots = asyncio.Semaphore(CLAIMS_CONCURRENCY)
+
+    @app.post("/claims/check")
+    async def check_claims(request: Request):
+        """Check the claims in a short piece of text and return one mini tower per claim.
+
+        Synchronous (no event stream): a paragraph takes seconds, not minutes. Nothing is stored
+        except the shared registry and grade caches."""
+        cfg = read_run_config(request, settings)
+        if cfg is None and not settings.anthropic_api_key:
+            raise HTTPException(503, "Checking isn't available right now")
+        if cfg is None and await asyncio.to_thread(meter.cap_reached):
+            raise HTTPException(503, SPEND_FULL)
+        ctype = request.headers.get("content-type", "").split(";")[0].strip().lower()
+        if ctype != "application/json":
+            raise HTTPException(415, "Send JSON: {\"text\": \"...\"}")
+        try:
+            body = json.loads(await request.body())
+        except (ValueError, UnicodeDecodeError):
+            raise HTTPException(400, JSON_INVALID) from None
+        text = body.get("text") if isinstance(body, dict) else None
+        if not isinstance(text, str) or not text.strip():
+            raise HTTPException(400, "Send the text to check")
+        if len(text) > MAX_INPUT_CHARS:
+            raise HTTPException(413, f"Check at most {MAX_INPUT_CHARS} characters at a time")
+        ip = _client_ip(request, settings.trusted_proxy_hops)
+        now = time.monotonic()
+        hits = [t for t in claim_hits.get(ip, []) if now - t < 3600]
+        if len(hits) >= CLAIMS_RATE_LIMIT:
+            raise HTTPException(429, f"You've run {CLAIMS_RATE_LIMIT} claim checks this hour — try again later")
+        claim_hits[ip] = [*hits, now]
+        if len(claim_hits) > 5000:  # bounded: drop the oldest visitors
+            for k in sorted(claim_hits, key=lambda k: claim_hits[k][-1])[:1000]:
+                claim_hits.pop(k, None)
+
+        if cfg is None:
+            llm, extract_model, grade_model = claude, settings.extract_model, settings.grade_model_public
+            budget = CLAIMS_RUN_BUDGET_USD
+        else:
+            set_contact_override(cfg.contact)
+            own_meter = SpendMeter(store, settings.daily_spend_cap_usd, to_store=False)
+            llm = (GeminiClient if cfg.provider == "gemini" else ClaudeClient)(client, cfg.api_key, own_meter)
+            extract_model = cfg.extract_model or settings.extract_model
+            grade_model = cfg.grade_model or settings.grade_model_public
+            budget = cfg.run_budget_usd if cfg.run_budget_usd is not None else CLAIMS_RUN_BUDGET_USD
+        checker = ClaimsChecker(store, client, llm, extract_model, grade_model, budget)
+        if claim_slots.locked():
+            raise HTTPException(503, BUSY)
+        async with claim_slots:
+            with run_scope():
+                try:
+                    return await asyncio.wait_for(checker.check(text), CLAIMS_TIMEOUT_S)
+                except ClaimsError as e:
+                    raise HTTPException(502, str(e)) from None
+                except TimeoutError:
+                    raise HTTPException(504, "Checking took too long — try a shorter passage") from None
 
     # ---- reads -----------------------------------------------------------------
 

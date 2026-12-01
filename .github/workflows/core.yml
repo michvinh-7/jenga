@@ -54,3 +54,14 @@ jobs:
       - run: npm test -w web
       - run: npm run typecheck -w web
       - run: npm run build -w web
+  extension:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm test -w extension
+      - run: npm run typecheck -w extension
+      - run: npm run build -w extension
