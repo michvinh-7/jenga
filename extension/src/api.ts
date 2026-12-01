@@ -1,0 +1,98 @@
+// The pipeline's POST /claims/check endpoint (pipeline/README.md, "Claim checks for short text").
+import type { Graph, State } from "@topple/core/src/types";
+
+export type ClaimVerdict = "supported" | "shaky" | "unsupported" | "unverified";
+export type Origin = "named" | "found";
+
+export interface ClaimResult {
+  id: string;
+  text: string;
+  /** [start, end) of the claim in the text that was sent, or null if the model reworded it. */
+  span: [number, number] | null;
+  verdict: ClaimVerdict;
+  state: State;
+  score: number | null;
+  /** Source node id -> whether the text named it or the server found it by search. */
+  origins: Record<string, Origin>;
+  graph: Graph;
+}
+
+export interface CheckResponse {
+  claims: ClaimResult[];
+}
+
+export interface Settings {
+  apiUrl: string;
+  provider: "" | "anthropic" | "gemini";
+  apiKey: string;
+}
+
+export const MAX_TEXT_CHARS = 5000;
+const VERDICTS: ClaimVerdict[] = ["supported", "shaky", "unsupported", "unverified"];
+
+export class CheckError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "CheckError";
+  }
+}
+
+export function requestHeaders(s: Settings): Record<string, string> {
+  const h: Record<string, string> = { "content-type": "application/json" };
+  if (s.provider && s.apiKey.trim()) {
+    h["X-Topple-Provider"] = s.provider;
+    h["X-Topple-Key"] = s.apiKey.trim();
+  }
+  return h;
+}
+
+function isClaim(c: unknown): c is ClaimResult {
+  if (typeof c !== "object" || c === null) return false;
+  const o = c as Record<string, unknown>;
+  const span = o.span;
+  const spanOk = span === null || (Array.isArray(span) && span.length === 2 && span.every((n) => Number.isInteger(n)));
+  const graph = o.graph as Record<string, unknown> | null;
+  return typeof o.id === "string" && typeof o.text === "string" && spanOk
+    && VERDICTS.includes(o.verdict as ClaimVerdict) && typeof o.state === "string"
+    && (o.score === null || typeof o.score === "number")
+    && typeof o.origins === "object" && o.origins !== null
+    && typeof graph === "object" && graph !== null && Array.isArray(graph.nodes) && Array.isArray(graph.edges);
+}
+
+export function parseResponse(body: unknown): CheckResponse {
+  const claims = (body as { claims?: unknown } | null)?.claims;
+  if (!Array.isArray(claims) || !claims.every(isClaim)) {
+    throw new CheckError("The Topple server sent a reply this extension can't read");
+  }
+  return { claims };
+}
+
+export async function checkClaims(
+  settings: Settings, text: string, fetchImpl: typeof fetch = fetch, signal?: AbortSignal,
+): Promise<CheckResponse> {
+  // Sent exactly as given (not trimmed): the spans in the answer index into this string.
+  if (!text.trim()) throw new CheckError("Select or paste some text to check");
+  if (text.length > MAX_TEXT_CHARS) {
+    throw new CheckError(`That's ${text.length.toLocaleString("en-US")} characters; check at most ${MAX_TEXT_CHARS.toLocaleString("en-US")} at a time`);
+  }
+  let resp: Response;
+  try {
+    resp = await fetchImpl(`${settings.apiUrl}/claims/check`, {
+      method: "POST", headers: requestHeaders(settings), body: JSON.stringify({ text }), signal,
+    });
+  } catch (e) {
+    if ((e as Error)?.name === "AbortError") throw e;
+    throw new CheckError(`Couldn't reach the Topple server at ${settings.apiUrl}. Is it running? (Settings to change it)`);
+  }
+  let body: unknown = null;
+  try {
+    body = await resp.json();
+  } catch {
+    // fall through: handled below
+  }
+  if (!resp.ok) {
+    const detail = (body as { detail?: unknown } | null)?.detail;
+    throw new CheckError(typeof detail === "string" ? detail : `The Topple server answered ${resp.status}`);
+  }
+  return parseResponse(body);
+}

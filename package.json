@@ -1,5 +1,5 @@
 {
   "name": "topple",
   "private": true,
-  "workspaces": ["core-ts", "web"]
+  "workspaces": ["core-ts", "web", "extension"]
 }
