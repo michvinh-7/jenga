@@ -44,6 +44,15 @@ const noEvalSchema = {
   },
 };
 
+/** Bundle one extra entry with the same no-eval setup (used by tests). */
+export async function bundle(entry, outfile) {
+  await esbuild.build({
+    entryPoints: [entry], outfile, bundle: true, format: "iife", platform: "neutral", target: "es2022",
+    logLevel: "warning", plugins: [noEvalSchema],
+  });
+  return outfile;
+}
+
 export async function build({ outdir = dist, minify = false } = {}) {
   await rm(outdir, { recursive: true, force: true });
   await mkdir(outdir, { recursive: true });

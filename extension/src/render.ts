@@ -86,7 +86,10 @@ export function renderSource(doc: Document, s: SourceView): HTMLElement {
   return li;
 }
 
-export function renderClaim(doc: Document, claim: ClaimResult, focused = false): HTMLElement {
+/** Draws something (the mini tower) into a card; render.ts stays free of the scoring engine. */
+export type MountTower = (host: HTMLElement, claim: ClaimResult) => void;
+
+export function renderClaim(doc: Document, claim: ClaimResult, focused = false, mountTower?: MountTower): HTMLElement {
   const card = el(doc, "article", `claim verdict-${claim.verdict}${focused ? " focused" : ""}`);
   card.id = `claim-${claim.id}`;
   card.dataset.claimId = claim.id;
@@ -95,6 +98,11 @@ export function renderClaim(doc: Document, claim: ClaimResult, focused = false):
   badge.title = VERDICT_HINT[claim.verdict];
   head.append(badge);
   card.append(head, el(doc, "p", "claim-text", claim.text));
+  if (mountTower) {
+    const host = el(doc, "div", "tower-host");
+    card.append(host);
+    mountTower(host, claim);
+  }
   const sources = sourcesOf(claim);
   if (sources.length === 0) {
     card.append(el(doc, "p", "empty", "No source is named here, and Topple found no related papers with an abstract to check it against."));
@@ -120,7 +128,9 @@ export function summary(claims: ClaimResult[]): string {
   return `${claims.length} claim${claims.length === 1 ? "" : "s"}: ${parts.join(", ")}.`;
 }
 
-export function renderState(root: HTMLElement, state: LiveState, focusedClaim: string | null = null): void {
+export function renderState(
+  root: HTMLElement, state: LiveState, focusedClaim: string | null = null, mountTower?: MountTower,
+): void {
   const doc = root.ownerDocument;
   root.replaceChildren();
   if (state.status === "idle") {
@@ -138,5 +148,5 @@ export function renderState(root: HTMLElement, state: LiveState, focusedClaim: s
   root.append(el(doc, "p", "status-line done", summary(state.result.claims)));
   const note = state.highlight && HIGHLIGHT_NOTE[state.highlight];
   if (note && state.result.claims.length > 0) root.append(el(doc, "p", "highlight-note", note));
-  for (const c of state.result.claims) root.append(renderClaim(doc, c, c.id === focusedClaim));
+  for (const c of state.result.claims) root.append(renderClaim(doc, c, c.id === focusedClaim, mountTower));
 }
