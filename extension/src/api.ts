@@ -36,10 +36,13 @@ export interface CheckResponse {
   usage?: Usage;
 }
 
+export type Theme = "dark" | "light" | "system";
+
 export interface Settings {
   apiUrl: string;
   provider: "" | "anthropic" | "gemini";
   apiKey: string;
+  theme: Theme;
 }
 
 export const MAX_TEXT_CHARS = 5000;
@@ -111,7 +114,7 @@ export async function checkClaims(
     });
   } catch (e) {
     if ((e as Error)?.name === "AbortError") throw e;
-    throw new CheckError(`Couldn't reach the Topple server at ${settings.apiUrl}. Is it running? (Settings to change it)`);
+    throw new CheckError(`Couldn't reach the Topple server at ${settings.apiUrl}. Start it with topple serve, or change the address in Settings.`);
   }
   let body: unknown = null;
   try {

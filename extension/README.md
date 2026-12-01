@@ -39,6 +39,8 @@ A real saved result is labelled "a saved real check, not a live one". Clicking *
 | `src/state.ts` | One check at a time; a newer check cancels the older one. |
 | `build.mjs` | esbuild bundle into `dist/`. Extensions forbid `eval`, and `@topple/core` compiles its JSON Schema with ajv at load time, so the build precompiles that check (ajv standalone mode) without changing `core-ts`. Tests fail if `eval` or `new Function` reaches the bundle, and run the bundled scoring in a sandbox with code generation disabled. |
 
+Look: the panel uses the web app's colours, tower blocks and typefaces (Inter, JetBrains Mono, Instrument Serif, bundled under the SIL Open Font License, so no font CDN is called). Dark by default, like the web app; Settings has Light and Match my system.
+
 Permissions: `localhost` is allowed by default; any other server is requested once from Settings. The visitor's key is stored only in this browser and sent only to the configured server.
 
 ## Tests

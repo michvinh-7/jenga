@@ -22,11 +22,12 @@ export interface Segment {
 export const MARK_CLASS = "topple-live-mark";
 export const MARK_ATTR = "data-topple-claim";
 
+// The tower's block colours (web/app/globals.css), as a wash with a solid underline.
 const COLOURS: Record<ClaimVerdict, [string, string]> = {
-  supported: ["rgba(47, 125, 79, 0.16)", "#2f7d4f"],
-  shaky: ["rgba(214, 158, 22, 0.22)", "#b07c00"],
-  unsupported: ["rgba(200, 55, 45, 0.18)", "#b3322a"],
-  unverified: ["rgba(120, 115, 105, 0.16)", "#8a8478"],
+  supported: ["rgba(79, 174, 123, 0.18)", "#4fae7b"],
+  shaky: ["rgba(224, 176, 35, 0.22)", "#e0b023"],
+  unsupported: ["rgba(229, 89, 79, 0.18)", "#e5594f"],
+  unverified: ["rgba(163, 172, 188, 0.20)", "#8b95a8"],
 };
 
 const LABEL: Record<ClaimVerdict, string> = {
