@@ -14,6 +14,17 @@ topple serve                  # the API, on http://localhost:8000 (needs ANTHROP
 
 In Chrome, open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and pick `extension/dist`. To use a deployed server, or your own Anthropic or Gemini key, open the extension's **Settings**.
 
+## Demo mode
+
+**Try a sample** in the side panel shows a saved result from `static/sample.json` with no server, for demos that can't depend on the network. The bundled one is illustrative (its papers and quotes are invented, and the panel says so in a banner). To replace it with a real check, run a server and:
+
+```sh
+python -m topple_pipeline.live_eval --save-sample extension/static/sample.json --only ai-tutoring
+npm run build -w extension
+```
+
+A real saved result is labelled "a saved real check, not a live one". Clicking **Check claims** then checks the same text live.
+
 ## How it works
 
 | File | Role |
@@ -23,6 +34,7 @@ In Chrome, open `chrome://extensions`, turn on **Developer mode**, click **Load 
 | `src/highlight.ts` | Maps each claim's span back onto the page's text nodes and wraps it in a `<mark>` (inline styles, so the page's CSS can't clash). It never highlights inside editors (`contenteditable`, text boxes), so a Google Doc or a ChatGPT input is never changed, and does nothing if the page changed since the check. A new check clears the old marks. |
 | `src/tower.ts` | The mini tower. A source the text cites is `central` (weakest link); papers Topple found are `context` (averaged). A pulled block scores 0, as in the web tower. |
 | `src/sidepanel.ts`, `src/render.ts` | The side panel. Rendering is plain DOM with `textContent` only: page text, model output and abstracts are never treated as HTML. |
+| `src/sample.ts` | Demo mode: loads and checks `static/sample.json`; anything not explicitly marked real is shown as illustrative. |
 | `src/api.ts` | The request and a strict check of the reply's shape. |
 | `src/state.ts` | One check at a time; a newer check cancels the older one. |
 | `build.mjs` | esbuild bundle into `dist/`. Extensions forbid `eval`, and `@topple/core` compiles its JSON Schema with ajv at load time, so the build precompiles that check (ajv standalone mode) without changing `core-ts`. Tests fail if `eval` or `new Function` reaches the bundle, and run the bundled scoring in a sandbox with code generation disabled. |

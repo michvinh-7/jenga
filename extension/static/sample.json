@@ -1,0 +1,196 @@
+{
+  "text": "AI tutoring systems are transforming education. Recent studies demonstrate that students using AI tutors improve their exam scores by 45% compared with traditional instruction. Intelligent tutoring systems have also been shown to increase student engagement in online courses (Rivera & Chen, 2021, doi:10.99999/llm-invented.2021.77). Spaced practice improves long-term retention compared with cramming. Many educators believe these tools will become standard in classrooms within the next decade.",
+  "result": {
+    "claims": [
+      {
+        "id": "c1",
+        "text": "Recent studies demonstrate that students using AI tutors improve their exam scores by 45% compared with traditional instruction.",
+        "span": [
+          48,
+          176
+        ],
+        "verdict": "shaky",
+        "state": "wobbling",
+        "score": 0.6,
+        "origins": {
+          "c1f1": "found",
+          "c1f2": "found"
+        },
+        "query": "AI tutoring exam performance",
+        "graph": {
+          "paper": {
+            "id": "c1",
+            "title": "Recent studies demonstrate that students using AI tutors improve their exam scores by 45% compared with traditional inst"
+          },
+          "integrity": {},
+          "nodes": [
+            {
+              "id": "c1f1",
+              "layer": "citation",
+              "label": "Example study A (2019)",
+              "status": "ok",
+              "health": 1.0
+            },
+            {
+              "id": "c1f2",
+              "layer": "citation",
+              "label": "Example study B (2022)",
+              "status": "ok",
+              "health": 1.0
+            },
+            {
+              "id": "c1",
+              "layer": "claim",
+              "text": "Recent studies demonstrate that students using AI tutors improve their exam scores by 45% compared with traditional instruction.",
+              "kind": "cited"
+            }
+          ],
+          "edges": [
+            {
+              "from": "c1f1",
+              "to": "c1",
+              "role": "context",
+              "verdict": "partly",
+              "evidence": {
+                "quote": "Students who used the tutoring system scored moderately higher on the final exam than the control group.",
+                "source": "abstract",
+                "reason": "It finds a gain in exam scores, but nothing close to 45%."
+              }
+            },
+            {
+              "from": "c1f2",
+              "to": "c1",
+              "role": "context",
+              "verdict": "cant_verify",
+              "evidence": {
+                "reason": "It studies time on task, not exam scores."
+              }
+            }
+          ],
+          "overrides": [],
+          "pulled": [],
+          "model": "illustrative",
+          "stability": {
+            "c1f1": 1.0,
+            "c1f2": 1.0,
+            "c1": 0.6
+          }
+        }
+      },
+      {
+        "id": "c2",
+        "text": "Intelligent tutoring systems have also been shown to increase student engagement in online courses (Rivera & Chen, 2021, doi:10.99999/llm-invented.2021.77).",
+        "span": [
+          177,
+          333
+        ],
+        "verdict": "unsupported",
+        "state": "fallen",
+        "score": 0.0,
+        "origins": {
+          "c2n1": "named"
+        },
+        "query": null,
+        "graph": {
+          "paper": {
+            "id": "c2",
+            "title": "Intelligent tutoring systems have also been shown to increase student engagement in online courses (Rivera & Chen, 2021,"
+          },
+          "integrity": {},
+          "nodes": [
+            {
+              "id": "c2n1",
+              "layer": "citation",
+              "label": "Rivera & Chen, 2021",
+              "status": "not_found",
+              "health": 0.0
+            },
+            {
+              "id": "c2",
+              "layer": "claim",
+              "text": "Intelligent tutoring systems have also been shown to increase student engagement in online courses (Rivera & Chen, 2021, doi:10.99999/llm-invented.2021.77).",
+              "kind": "cited"
+            }
+          ],
+          "edges": [
+            {
+              "from": "c2n1",
+              "to": "c2",
+              "role": "central",
+              "verdict": "cant_verify",
+              "evidence": {
+                "reason": "No registry has a record of this DOI, so the cited paper may not exist."
+              }
+            }
+          ],
+          "overrides": [],
+          "pulled": [],
+          "model": "illustrative",
+          "stability": {
+            "c2n1": 0.0,
+            "c2": 0.0
+          }
+        }
+      },
+      {
+        "id": "c3",
+        "text": "Spaced practice improves long-term retention compared with cramming.",
+        "span": [
+          334,
+          402
+        ],
+        "verdict": "supported",
+        "state": "stable",
+        "score": 1.0,
+        "origins": {
+          "c3f1": "found"
+        },
+        "query": "spaced practice long-term retention",
+        "graph": {
+          "paper": {
+            "id": "c3",
+            "title": "Spaced practice improves long-term retention compared with cramming."
+          },
+          "integrity": {},
+          "nodes": [
+            {
+              "id": "c3f1",
+              "layer": "citation",
+              "label": "Example study C (2006)",
+              "status": "ok",
+              "health": 1.0
+            },
+            {
+              "id": "c3",
+              "layer": "claim",
+              "text": "Spaced practice improves long-term retention compared with cramming.",
+              "kind": "cited"
+            }
+          ],
+          "edges": [
+            {
+              "from": "c3f1",
+              "to": "c3",
+              "role": "context",
+              "verdict": "supported",
+              "evidence": {
+                "quote": "Distributing study sessions over time produced better retention at the final test than massing them in a single session.",
+                "source": "abstract",
+                "reason": "It directly compares spaced and massed practice and finds better retention with spacing."
+              }
+            }
+          ],
+          "overrides": [],
+          "pulled": [],
+          "model": "illustrative",
+          "stability": {
+            "c3f1": 1.0,
+            "c3": 1.0
+          }
+        }
+      }
+    ]
+  },
+  "illustrative": true,
+  "note": "Illustrative: the papers and quotes are invented to show how results look. Replace with a real check: python -m topple_pipeline.live_eval --save-sample extension/static/sample.json --only ai-tutoring"
+}
