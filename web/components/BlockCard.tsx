@@ -182,7 +182,13 @@ export default function BlockCard({ state, id, sinking, onPull, onRestore, onClo
       ) : (
         layer === "citation" && (
           <Section title="Status">
-            <p className="m-0">{node?.status ? STATUS_WORDS[node.status] : "Unresolved"}</p>
+            <p className="m-0">
+              {node?.status === "ok" && node.evidence?.notice_check === "unavailable"
+                ? "Retraction check unavailable"
+                : node?.status
+                  ? STATUS_WORDS[node.status]
+                  : "Unresolved"}
+            </p>
             {node.status === "retracted" ? (
               <RetractedPanel url={ownUrl} />
             ) : (

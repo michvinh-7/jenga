@@ -111,6 +111,12 @@ describe("BlockCard", () => {
     expect(link).toHaveAttribute("target", "_blank");
   });
 
+  test("an unchecked retraction lookup is not reported as 'No notices'", () => {
+    renderCard("ref3", withNode("ref3", { status: "ok", evidence: { notice_check: "unavailable" } }));
+    expect(screen.getByText("Retraction check unavailable")).toBeInTheDocument();
+    expect(screen.queryByText("No notices")).toBeNull();
+  });
+
   test("a can't-verify link explains why it is left out of the score", () => {
     const g: Graph = {
       ...demo,
