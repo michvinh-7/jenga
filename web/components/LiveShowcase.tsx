@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { LIVE_CREDIT, LIVE_DECK_URL, REPO_URL } from "../lib/site";
 import { btnPrimary, btnSecondary } from "./SiteHeader";
+import { LEDE, RULED, RULED_ITEM, SECTION_TITLE } from "../lib/styles";
 
 const STEPS = [
   { title: "Select text", body: "Highlight a paragraph on any page: a ChatGPT answer, a Google Doc, a draft. Or paste it into the side panel." },
@@ -16,24 +17,23 @@ const VERDICTS = [
   { name: "Couldn't verify", body: "No source could confirm or deny it from the abstracts available.", dot: "var(--block-unscored)" },
 ];
 
-export const SHOTS: { src: string; w: number; h: number; alt: string; caption: string; crop?: boolean }[] = [
+export const SHOTS: { src: string; w: number; h: number; alt: string; caption: string; crop?: boolean; place?: string }[] = [
   { src: "/live/page-highlights.png", w: 1240, h: 660, alt: "A ChatGPT answer with each checked claim highlighted green, amber or red.", caption: "Claims are highlighted on the page in their verdict's colour. Your own text boxes are never changed." },
-  { src: "/live/side-panel.png", w: 760, h: 3290, alt: "The Topple Live side panel showing three claims: one shaky, one unsupported and one supported, each with a mini tower and its sources.", caption: "The side panel: a verdict per claim, with sources and quotes. Cropped here; it keeps scrolling.", crop: true },
-  { src: "/live/pull-a-source.png", w: 760, h: 1288, alt: "A claim with one of its two sources pulled out: the claim tilts and drops to 0%, and the text says it would go from shaky to unsupported.", caption: "Pull a source out to see whether the claim wobbles or falls without it." },
-  { src: "/live/number-check.png", w: 760, h: 940, alt: "A warning that the figure “45%” isn't in any abstract that backs the claim, so it may be invented or misquoted.", caption: "The number check flags a figure that none of the backing abstracts contain." },
+  { src: "/live/side-panel.png", w: 760, h: 3290, alt: "The Topple Live side panel showing three claims: one shaky, one unsupported and one supported, each with a mini tower and its sources.", caption: "The side panel: a verdict per claim, with sources and quotes. Cropped here; it keeps scrolling.", crop: true, place: "lg:row-span-2" },
+  { src: "/live/pull-a-source.png", w: 760, h: 1288, alt: "A claim with one of its two sources pulled out: the claim tilts and drops to 0%, and the text says it would go from shaky to unsupported.", caption: "Pull a source out to see whether the claim wobbles or falls without it.", place: "lg:row-span-2" },
+  { src: "/live/number-check.png", w: 760, h: 940, alt: "A warning that the figure “45%” isn't in any abstract that backs the claim, so it may be invented or misquoted.", caption: "The number check flags a figure that none of the backing abstracts contain.", place: "lg:col-start-1 lg:row-start-2" },
 ];
 
 export default function LiveShowcase() {
   return (
     <>
       <section className="flex flex-col gap-5 pb-10 pt-6 sm:pt-12">
-        <p className="m-0 font-mono text-xs uppercase tracking-[0.06em] text-muted">Chrome extension</p>
-        <h1 className="m-0 max-w-[900px] text-[clamp(36px,7vw,64px)] font-extrabold leading-[1.04] tracking-[-0.03em]">
+        <h1 className="m-0 max-w-[900px] text-[clamp(28px,5vw,48px)] font-bold leading-[1.08] tracking-[-0.015em]">
           Topple Live.
-          <span className="block font-serif text-[1.055em] font-normal italic tracking-[-0.01em]">See what each claim stands on.</span>
+          <span className="block">See what each claim stands on.</span>
         </h1>
-        <p className="m-0 max-w-[640px] text-[19px] leading-relaxed text-muted">
-          The web app checks a finished paper. Topple Live checks the text in front of you, wherever you read or write it, with the same registry lookups, retraction checks, word-for-word quotes and weakest-link scoring.
+        <p className={LEDE}>
+          A Chrome extension. The web app checks a finished paper; Topple Live checks the text in front of you, wherever you read or write it, with the same registry lookups, retraction checks, word-for-word quotes and weakest-link scoring.
         </p>
         <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
           <a href="#install" className={`${btnPrimary} w-full sm:w-auto`}>
@@ -46,27 +46,30 @@ export default function LiveShowcase() {
       </section>
 
       <section id="how" className="scroll-mt-6 pb-10" aria-labelledby="how-h">
-        <h2 id="how-h" className="mb-4 mt-0 text-[28px] font-extrabold tracking-[-0.02em]">How it works</h2>
-        <ol className="m-0 grid list-none grid-cols-[repeat(auto-fit,minmax(240px,1fr))] gap-4 p-0">
+        <h2 id="how-h" className={`${SECTION_TITLE} mb-4`}>How it works</h2>
+        <ol className={RULED}>
           {STEPS.map((s, i) => (
-            <li key={s.title} className="border-0 border-t-2 border-solid border-line pt-3.5">
-              <p className="m-0 mb-1.5 font-mono text-xs uppercase tracking-[0.06em] text-muted">Step {i + 1}</p>
-              <h3 className="m-0 mb-1.5 text-lg">{s.title}</h3>
-              <p className="m-0 text-muted">{s.body}</p>
+            <li key={s.title} className={`${RULED_ITEM} flex gap-5`}>
+              <span aria-hidden="true" className="w-6 shrink-0 text-2xl font-bold leading-none text-muted [font-stretch:115%]">{i + 1}</span>
+              <div>
+                <h3 className="m-0 mb-1 text-lg">{s.title}</h3>
+                <p className="m-0 max-w-[36em] font-serif leading-relaxed text-muted">{s.body}</p>
+              </div>
             </li>
           ))}
         </ol>
       </section>
 
       <section className="pb-10" aria-labelledby="see-h">
-        <h2 id="see-h" className="mb-2 mt-0 text-[28px] font-extrabold tracking-[-0.02em]">What it looks like</h2>
+        <h2 id="see-h" className={`${SECTION_TITLE} mb-4`}>What it looks like</h2>
         <p role="note" className="m-0 mb-5 rounded-lg border border-solid border-warn bg-warn/10 px-3 py-2 text-sm text-warn">
           These screenshots show the extension&apos;s built-in sample. Its papers and quotes are invented to show the layout. They are not a live check.
         </p>
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(280px,1fr))] items-start gap-6">
+        {/* Three columns on wide screens: the short first shot and the last share a column, so no shot is left alone on a row. */}
+        <div className="grid items-start gap-6 sm:grid-cols-2 lg:grid-cols-3 lg:grid-rows-[auto_1fr]">
           {SHOTS.map((s) => (
-            <figure key={s.src} className="m-0 flex min-w-0 flex-col gap-2">
-              <Image src={s.src} width={s.w} height={s.h} alt={s.alt} className={`h-auto w-full rounded-xl border border-solid border-line ${s.crop ? "max-h-[640px] object-cover object-top" : ""}`} />
+            <figure key={s.src} className={`m-0 flex min-w-0 flex-col gap-2 ${s.place ?? ""}`}>
+              <Image src={s.src} width={s.w} height={s.h} alt={s.alt} className={`h-auto w-full rounded-lg border border-solid border-line ${s.crop ? "max-h-[640px] object-cover object-top" : ""}`} />
               <figcaption className="text-sm text-muted">{s.caption}</figcaption>
             </figure>
           ))}
@@ -74,19 +77,19 @@ export default function LiveShowcase() {
       </section>
 
       <section className="pb-10" aria-labelledby="verdicts-h">
-        <h2 id="verdicts-h" className="mb-4 mt-0 text-[28px] font-extrabold tracking-[-0.02em]">What a verdict means</h2>
-        <ul className="m-0 grid list-none grid-cols-[repeat(auto-fit,minmax(240px,1fr))] gap-3 p-0">
+        <h2 id="verdicts-h" className={`${SECTION_TITLE} mb-4`}>What a verdict means</h2>
+        <ul className="m-0 grid list-none gap-x-6 p-0 sm:grid-cols-2">
           {VERDICTS.map((v) => (
-            <li key={v.name} className="rounded-xl border border-solid border-line bg-panel p-4">
+            <li key={v.name} className={RULED_ITEM}>
               <p className="m-0 font-semibold">
-                <i aria-hidden="true" className="mr-2 inline-block size-3.5 rounded-sm align-[-2px]" style={{ background: v.dot }} />
+                <i aria-hidden="true" className="mr-2 inline-block size-[13px] align-[-2px]" style={{ background: v.dot }} />
                 {v.name}
               </p>
               <p className="m-0 mt-1 text-sm text-muted">{v.body}</p>
             </li>
           ))}
         </ul>
-        <div className="mt-5 rounded-xl border border-solid border-danger bg-danger/10 p-4">
+        <div className="mt-5 border-0 border-l-4 border-solid border-danger py-1 pl-4">
           <h3 className="m-0 text-lg">The number check</h3>
           <p className="m-0 mt-1 text-muted">
             If a claim contains a figure, say “45%”, and none of the abstracts backing it contain that figure, the panel warns that the figure may be invented or misquoted.
@@ -96,7 +99,7 @@ export default function LiveShowcase() {
       </section>
 
       <section id="install" className="scroll-mt-6 pb-10" aria-labelledby="install-h">
-        <h2 id="install-h" className="mb-3 mt-0 text-[28px] font-extrabold tracking-[-0.02em]">Install it</h2>
+        <h2 id="install-h" className={`${SECTION_TITLE} mb-4`}>Install it</h2>
         <p className="m-0 mb-3 text-muted">It isn&apos;t on the Chrome Web Store yet, so you load it from the repository:</p>
         <ol className="m-0 flex list-decimal flex-col gap-1.5 pl-5">
           <li>

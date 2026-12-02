@@ -15,7 +15,7 @@ export function Badge({ tone = "muted", className, ...props }: HTMLAttributes<HT
   return (
     <span
       className={cn(
-        "inline-flex items-center rounded-full border border-solid px-2.5 py-0.5 font-mono text-xs uppercase tracking-[0.04em]",
+        "inline-block rounded-md border border-solid px-2 py-0.5 text-xs font-semibold first-letter:uppercase",
         TONES[tone],
         className,
       )}

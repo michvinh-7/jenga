@@ -25,7 +25,7 @@ test("footer states what scores test", async () => {
 test("home shows the two-part headline, the tally caption and all five legend states", async () => {
   render(await Home());
   expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Read the paper.Check the foundation.");
-  expect(screen.getByText("2 sources · 1 retracted")).toBeInTheDocument();
+  expect(screen.getByText("2 sources, 1 retracted")).toBeInTheDocument();
   for (const s of ["Holds", "Wobbling", "Fallen or retracted", "Not found", "The paper's own data"]) {
     expect(screen.getByText(s)).toBeInTheDocument();
   }

@@ -12,7 +12,7 @@ export function ThemeToggle({ className }: { className?: string }) {
       aria-label={`Switch to ${next} theme`}
       onClick={() => applyTheme(next)}
       className={cn(
-        "inline-flex size-11 items-center justify-center rounded-full border border-line bg-panel text-ink hover:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+        "inline-flex size-11 items-center justify-center rounded-lg border border-solid border-line bg-panel text-ink hover:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
         className,
       )}
     >

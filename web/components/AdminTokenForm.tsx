@@ -24,7 +24,7 @@ export default function AdminTokenForm() {
   return (
     <form
       aria-labelledby={`${uid}-h`}
-      className="mt-10 flex max-w-[640px] flex-col gap-3 rounded-xl border border-solid border-line bg-panel/60 p-4"
+      className="mt-12 flex max-w-[640px] flex-col gap-3 border-0 border-t border-solid border-line pt-4"
       onSubmit={(e) => {
         e.preventDefault();
         if (!token.trim()) return setNote("Paste the token first.");
@@ -34,7 +34,7 @@ export default function AdminTokenForm() {
         setNote("Saved. History's library now lists uploaded papers too.");
       }}
     >
-      <h2 id={`${uid}-h`} className="m-0 font-mono text-xs uppercase tracking-[0.06em] text-muted">Owner access</h2>
+      <h2 id={`${uid}-h`} className="m-0 text-base font-bold">Owner access</h2>
       <p className="m-0 text-sm text-muted">
         For the person running this site. With the server&apos;s admin token, History&apos;s library also lists papers people uploaded. Leave this empty if that isn&apos;t you.
         {on && <strong className="text-ink"> A token is saved on this device.</strong>}

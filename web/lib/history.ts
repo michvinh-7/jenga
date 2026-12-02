@@ -11,7 +11,7 @@ export interface HistoryEntry {
   /** ms since the epoch: when the check was started from this device. */
   createdAt: number;
   status: HistoryStatus;
-  /** One-line summary of the result, e.g. "4 sources · 1 retracted". Only set once there are results. */
+  /** One-line summary of the result, e.g. "4 sources, 1 retracted". Only set once there are results. */
   summary?: string;
   /** Conclusions that wobble or fall, and how many there are. */
   atRisk?: number;

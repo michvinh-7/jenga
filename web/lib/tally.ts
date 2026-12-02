@@ -37,12 +37,12 @@ export function tally(graph: Graph, results: Record<string, BlockResult>): Tally
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-/** The mono caption, e.g. "4 sources · 1 retracted · 1 not found · 2 links can't verify". Zero counts are omitted except sources. */
+/** The tally caption, e.g. "4 sources, 1 retracted, 1 not found, 2 links can't verify". Zero counts are omitted except sources. */
 export function tallyCaption(t: Tally): string {
   const parts = [plural(t.sources, "source", "sources")];
   if (t.retracted) parts.push(`${t.retracted} retracted`);
   if (t.notFound) parts.push(`${t.notFound} not found`);
   if (t.unresolved) parts.push(`${t.unresolved} couldn't be looked up`);
   if (t.cantVerify) parts.push(`${plural(t.cantVerify, "link", "links")} can't verify`);
-  return parts.join(" · ");
+  return parts.join(", ");
 }

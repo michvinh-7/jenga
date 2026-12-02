@@ -22,12 +22,12 @@ const PROVIDERS: { value: Provider; title: string; body: string }[] = [
   { value: "gemini", title: "Google Gemini, my key", body: "You pay Google directly. Your usage doesn't touch the shared budget." },
 ];
 
-const field = "min-h-11 w-full rounded-lg border border-solid border-line bg-panel px-3 py-2 text-ink";
+const field = "box-border min-h-11 w-full rounded-lg border border-solid border-line bg-panel px-3 py-2 text-ink";
 
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <fieldset className="m-0 flex flex-col gap-3 rounded-xl border border-solid border-line bg-panel/60 p-4">
-      <legend className="px-1 font-mono text-xs uppercase tracking-[0.06em] text-muted">{title}</legend>
+    <fieldset className="m-0 flex min-w-0 flex-col gap-3 border-0 border-t border-solid border-line p-0 pt-3">
+      <legend className="p-0 pr-3 text-base font-bold">{title}</legend>
       {children}
     </fieldset>
   );
@@ -168,7 +168,7 @@ export default function SettingsForm({ apiUrl }: { apiUrl: string | null }) {
       </Group>
 
       {problem && (
-        <p role="alert" className="m-0 rounded-xl border border-solid border-danger bg-danger/10 p-3 text-sm text-danger">
+        <p role="alert" className="m-0 rounded-lg border border-solid border-danger bg-danger/10 p-3 text-sm text-danger">
           {problem}
         </p>
       )}

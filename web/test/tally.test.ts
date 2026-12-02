@@ -22,7 +22,7 @@ describe("tally", () => {
     expect(t.notFound).toBe(0);
     expect(t.cantVerify).toBe(0);
     expect(t.conclusions).toBe(2);
-    expect(tallyCaption(t)).toBe("2 sources · 1 retracted");
+    expect(tallyCaption(t)).toBe("2 sources, 1 retracted");
   });
 
   test("counts retracted, not found and citation links that can't verify", () => {
@@ -35,7 +35,7 @@ describe("tally", () => {
     const expected = g.edges.filter((e) => e.verdict === "cant_verify" && e.from.startsWith("r")).length;
     expect(expected).toBeGreaterThan(0);
     expect(t.cantVerify).toBe(expected);
-    expect(tallyCaption(t)).toBe(`6 sources · 1 retracted · 1 not found · ${expected} links can't verify`);
+    expect(tallyCaption(t)).toBe(`6 sources, 1 retracted, 1 not found, ${expected} links can't verify`);
   });
 
   test("counts sources whose lookup did not resolve, and says so in the caption", () => {
@@ -49,7 +49,7 @@ describe("tally", () => {
 
   test("singular wording", () => {
     const t = { sources: 1, retracted: 0, notFound: 0, unresolved: 0, cantVerify: 1, conclusionsAtRisk: 0, conclusions: 1 };
-    expect(tallyCaption(t)).toBe("1 source · 1 link can't verify");
+    expect(tallyCaption(t)).toBe("1 source, 1 link can't verify");
   });
 
   test("overrides are counted from the applied graph", () => {
@@ -61,7 +61,7 @@ describe("tally", () => {
     };
     const t = run(g);
     expect(t.cantVerify).toBe(1);
-    expect(tallyCaption(t)).toBe("2 sources · 1 retracted · 1 link can't verify");
+    expect(tallyCaption(t)).toBe("2 sources, 1 retracted, 1 link can't verify");
   });
 
   test("conclusions at risk count wobbling and fallen conclusions out of the total", () => {

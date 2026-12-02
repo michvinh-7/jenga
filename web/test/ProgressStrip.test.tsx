@@ -259,7 +259,7 @@ test("a live paper keeps its history entry current: title once read, summary and
     render(<LivePaper apiUrl="https://api.test" id="p_1" />);
     act(() => es.onmessage?.({ data: JSON.stringify({ type: "graph", graph: demo }) } as MessageEvent));
     const e = loadHistory().find((x) => x.id === "p_1")!;
-    expect(e).toMatchObject({ title: "Sample tower (demo)", status: "done", summary: "2 sources · 1 retracted" });
+    expect(e).toMatchObject({ title: "Sample tower (demo)", status: "done", summary: "2 sources, 1 retracted" });
   } finally {
     globalThis.EventSource = OriginalES;
   }

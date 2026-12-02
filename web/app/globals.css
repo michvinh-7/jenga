@@ -5,13 +5,13 @@
 
 /* Dark is the default theme; the light set applies only when data-theme="light". */
 :root {
-  --ground: #0b0f17;
-  --stage: #0e1421;
-  --panel: #121826;
-  --line: #2a3550;
-  --text: #e9edf5;
-  --muted: #9aa6bd;
-  --accent: #7aa2ff;
+  --ground: #12233f;
+  --stage: #0a1730;
+  --panel: #1a2f52;
+  --line: #34496f;
+  --text: #eef2f7;
+  --muted: #a9bad4;
+  --accent: #8fd3f4;
   --danger: #ff8a7d;
   --ok: #6fd3a0;
   --warn: #f0c36a;
@@ -26,13 +26,13 @@
 }
 
 :root[data-theme="light"] {
-  --ground: #f4f6f9;
-  --stage: #eaeef4; /* not in Tokens.dc.html; chosen between ground and line */
+  --ground: #f2f4f7;
+  --stage: #e3e8f0;
   --panel: #ffffff;
-  --line: #d5dbe6;
-  --text: #121826;
-  --muted: #4a566e;
-  --accent: #1f4fd1;
+  --line: #c3ccdc;
+  --text: #12233f;
+  --muted: #465674;
+  --accent: #1f4fa8;
   --danger: #b3261e;
   --ok: #17703f;
   --warn: #8a5a00;
@@ -64,23 +64,30 @@
   --color-block-unscored: var(--block-unscored);
   --color-block-own: var(--block-own);
   --color-block-ink: var(--block-ink);
-  --font-sans: var(--font-inter), system-ui, sans-serif;
+  --font-sans: var(--font-archivo), system-ui, sans-serif;
   --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
-  --font-serif: var(--font-instrument-serif), Georgia, serif;
+  --font-serif: var(--font-source-serif), Georgia, serif;
+  /* Square-cut corners everywhere, like the blocks. */
+  --radius-md: 3px;
+  --radius-lg: 4px;
+  --radius-xl: 4px;
+  --radius-2xl: 8px;
 }
 
 body {
   margin: 0;
   background: var(--ground);
   color: var(--text);
-  font-family: var(--font-inter), system-ui, sans-serif;
+  font-family: var(--font-archivo), system-ui, sans-serif;
 }
+h1, h2 { font-stretch: 115%; }
+@media (max-width: 767px) { h1, h2 { font-stretch: 108%; } }
 
 .tower { min-width: 0; }
 .tower-frame { position: relative; margin: 0 auto; }
-.tower-frame svg { display: block; width: 100%; height: auto; }
+.tower-frame svg { display: block; width: 100%; height: auto; overflow: visible; } /* tilting top blocks are not cut off */
 /* Row labels sit in the stage's left gutter; the phone tower drops them (Tower.tsx, compact layout). */
-.tower-row-label { position: absolute; right: 100%; margin-right: 14px; width: 110px; display: none; align-items: center; justify-content: flex-end; font-family: var(--font-instrument-serif), Georgia, serif; font-style: italic; font-size: 20px; color: var(--muted); pointer-events: none; }
+.tower-row-label { position: absolute; right: 100%; margin-right: 14px; width: 110px; display: none; align-items: center; justify-content: flex-end; font-family: var(--font-source-serif), Georgia, serif; font-style: italic; font-size: 17px; color: var(--muted); pointer-events: none; }
 @media (min-width: 768px) { .tower-row-label { display: flex; } }
 .block { cursor: pointer; }
 .block:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -105,7 +112,7 @@ body {
 /* Legacy controls (Tasks 5, 6, 8 restyle them): links and form fields stay readable on the dark ground. */
 @layer base {
 a { color: var(--accent); }
-button, input, textarea, select { font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+button, input, textarea, select { font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; }
 button { padding: 6px 12px; cursor: pointer; }
 button:disabled { color: var(--muted); cursor: not-allowed; }
 input, textarea { padding: 6px 8px; }
@@ -114,8 +121,9 @@ input, textarea { padding: 6px 8px; }
 .override-log { padding-left: 20px; }
 
 /* Adjust panel as the stage's bottom bar. */
-.stage-bar .adjust-panel { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: color-mix(in srgb, var(--panel) 90%, transparent); }
-.stage-bar .adjust-panel h2 { margin: 0; font-family: var(--font-jetbrains-mono), ui-monospace, monospace; font-size: 12px; font-weight: 400; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); flex: 0 0 100%; }
+.stage-bar .adjust-panel { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 14px 22px; border-top: 1px solid var(--line); background: var(--stage); }
+@media (max-width: 767px) { .stage-bar .adjust-panel { padding: 12px 14px; } }
+.stage-bar .adjust-panel h2 { margin: 0; font-size: 14px; font-weight: 700; font-stretch: 100%; flex: 0 0 100%; }
 .stage-bar .adjust-panel label { flex: 1 1 280px; min-width: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
 .stage-bar .adjust-panel textarea { min-height: 44px; resize: vertical; font-size: 14px; }
 .stage-bar .adjust-panel > span { font-size: 12px; color: var(--muted); }
