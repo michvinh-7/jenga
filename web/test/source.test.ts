@@ -1,6 +1,6 @@
 import { expect, test, vi } from "vitest";
 import type { StreamEvent } from "../lib/events";
-import { createApiSource, createFixtureSource } from "../lib/source";
+import { createApiSource, createFixtureSource, LOST, NOT_FOUND } from "../lib/source";
 import { demo } from "./fixtures";
 
 type Route = unknown | [number, unknown];
@@ -142,14 +142,45 @@ test("subscribe parses events, closes after graph, ignores later noise", () => {
   expect(got.map((e) => e.type)).toEqual(["stage", "graph"]);
 });
 
-test("dropped connection emits one error and closes", () => {
+test("dropped connection emits one error and closes", async () => {
   const got: StreamEvent[] = [];
-  createApiSource("https://api.test", { EventSource: ES }).subscribe("p_1", (e) => got.push(e));
+  const fetch = vi.fn().mockResolvedValue(new Response("{}", { status: 200 }));
+  createApiSource("https://api.test", { EventSource: ES, fetch }).subscribe("p_1", (e) => got.push(e));
   const es = FakeEventSource.last;
   es.fail();
   es.fail();
-  expect(got).toEqual([{ type: "error", message: "Connection lost — results so far are kept" }]);
+  await vi.waitFor(() => expect(got).toHaveLength(1));
+  expect(got).toEqual([{ type: "error", message: LOST }]);
   expect(es.closed).toBe(true);
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+test("a stream that fails because the paper doesn't exist says so, not 'connection lost'", async () => {
+  const got: StreamEvent[] = [];
+  const fetch = vi.fn().mockResolvedValue(new Response('{"detail":"Paper not found"}', { status: 404 }));
+  createApiSource("https://api.test", { EventSource: ES, fetch }).subscribe("demo", (e) => got.push(e));
+  FakeEventSource.last.fail();
+  await vi.waitFor(() => expect(got).toHaveLength(1));
+  expect(got).toEqual([{ type: "error", message: NOT_FOUND }]);
+  expect(fetch).toHaveBeenCalledWith("https://api.test/papers/demo/graph");
+});
+
+test("if the server can't be reached at all it is still 'connection lost'", async () => {
+  const got: StreamEvent[] = [];
+  const fetch = vi.fn().mockRejectedValue(new TypeError("network"));
+  createApiSource("https://api.test", { EventSource: ES, fetch }).subscribe("p_1", (e) => got.push(e));
+  FakeEventSource.last.fail();
+  await vi.waitFor(() => expect(got).toEqual([{ type: "error", message: LOST }]));
+});
+
+test("unsubscribing before the check comes back stays silent", async () => {
+  const got: StreamEvent[] = [];
+  const fetch = vi.fn().mockResolvedValue(new Response("{}", { status: 404 }));
+  const stop = createApiSource("https://api.test", { EventSource: ES, fetch }).subscribe("p_1", (e) => got.push(e));
+  FakeEventSource.last.fail();
+  stop();
+  await new Promise((r) => setTimeout(r, 20));
+  expect(got).toEqual([]);
 });
 
 test("unparseable data becomes a warning, not a throw, and the stream stays open", () => {

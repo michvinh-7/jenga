@@ -14,6 +14,7 @@ export interface PaperSource {
 }
 
 export const LOST = "Connection lost — results so far are kept";
+export const NOT_FOUND = "That paper wasn't found on the server. Papers are kept for 7 days, so it may have expired.";
 
 export function createFixtureSource(graphs: Record<string, Graph>): PaperSource {
   return {
@@ -108,12 +109,24 @@ export function createApiSource(
         } else if (event.type === "error") close(); // the server ends the stream after an error
         on(event);
       };
+      let stopped = false;
       es.onerror = () => {
         if (finished) return;
         close();
-        on({ type: "error", message: LOST });
+        // An EventSource can't say why it failed. Ask once: a 404 means the paper isn't there (never made, or
+        // expired), which is not a dropped connection.
+        const report = (message: string) => {
+          if (!stopped) on({ type: "error", message });
+        };
+        doFetch(`${base}/papers/${enc(id)}/graph`).then(
+          (res) => report(res.status === 404 ? NOT_FOUND : LOST),
+          () => report(LOST),
+        );
       };
-      return close;
+      return () => {
+        stopped = true;
+        close();
+      };
     },
     async upload({ file, text, doi }) {
       const given = [file, text, doi].filter((v) => v !== undefined && v !== "");
