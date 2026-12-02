@@ -44,7 +44,7 @@ EDGE_TOKENS_IN, EDGE_TOKENS_OUT = 1500, 300  # typical per-edge usage for the es
 UPPER_TOKENS_IN, UPPER_TOKENS_OUT = 2500, 2000  # system + tool + 2000-char claim + 6000-char abstract; grade max_tokens
 UPPER_ATTEMPTS = 2  # a refusal fallback bills the declined attempt too
 COST_GATE_USD = 2.0
-CONCURRENCY = 4
+CONCURRENCY = 1
 MAX_TEXT = 120
 _SECRET = re.compile(r"sk-[A-Za-z0-9_-]{8,}")
 
@@ -232,6 +232,7 @@ async def _one_edge(i: int, item: EdgeItem, client, claude, store, model) -> Edg
 
 
 async def _one_cit(i: int, item: CitItem, client, store) -> CitResult:
+    await asyncio.sleep(1.5)  # stay under Crossref's rate limit
     try:
         resolved = await resolve_reference(client, store, _ref(i, item))
         notice = None
