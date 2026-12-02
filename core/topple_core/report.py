@@ -16,6 +16,7 @@ from .schema import Graph, Node, Override
 from .stability import compute_stability, sinking_edges
 
 _FOOTER = "Scores test the paper's sources, not its own experiments. Graded with {model}."
+_PROBLEM_STATUSES = ("retracted", "concern", "corrected", "not_found", "unresolved")
 _MAX = 500
 _MD = re.compile(r"([\\#*_\[\]()`|])")  # '>' is escaped as an HTML entity instead
 
@@ -126,6 +127,18 @@ def render_markdown(g: Graph) -> str:
         block("Fallen conclusions", ("fallen",), True)
         block("Wobbling conclusions", ("wobbling",), True)
         block("Unscored", ("unscored", "floating", "unresolved"), False)
+
+    lines += ["## Sources with problems", ""]
+    problems = [n for n in eg.nodes if n.layer == "citation" and n.status in _PROBLEM_STATUSES]
+    for n in problems:
+        line = f"- {_named(eg, n.id)} — {n.status}"
+        if n.status == "unresolved":
+            line += ", could not be looked up"
+        notice = _quote_or_notice(None, n.evidence)
+        lines.append(f"{line}, {notice}" if notice else line)
+    if not problems:
+        lines.append("- None")
+    lines.append("")
 
     lines += ["## Overrides", ""]
     lines += [_override_line(o) for o in g.overrides] or ["- None"]
