@@ -1,0 +1,39 @@
+{
+  "date": "2026-12-02",
+  "measures": [
+    {
+      "id": "retraction_recall",
+      "label": "Retractions caught",
+      "numerator": 197,
+      "denominator": 197,
+      "how": "197 retracted papers, labelled from Crossref's own retraction records. It shows the pipeline reads those records end to end, not that Topple finds retractions nobody has recorded."
+    },
+    {
+      "id": "clean_flagged",
+      "label": "Clean papers wrongly flagged as retracted",
+      "numerator": 0,
+      "denominator": 228,
+      "how": "228 papers with no retraction, matched to the retracted ones by field and year."
+    },
+    {
+      "id": "fabrication_caught",
+      "label": "Made-up references caught",
+      "numerator": 10,
+      "denominator": 10,
+      "how": "Only 10 fabricated references, taken from a fixed list, so read this as a sanity check, not a rate."
+    },
+    {
+      "id": "real_not_found",
+      "label": "Real references wrongly called not found",
+      "numerator": 0,
+      "denominator": 425,
+      "how": "425 real references (retracted and clean)."
+    }
+  ],
+  "limits": [
+    "Checked against Crossref's retraction records, which Topple also reads.",
+    "Only 10 fabricated references. The count is shown next to the rate.",
+    "About 24 rows were checked by hand, not all 435.",
+    "Claim grading and hidden-text detection are not measured yet, so no figures are shown for them."
+  ]
+}

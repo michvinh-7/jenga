@@ -2,6 +2,8 @@ import type { Graph } from "@topple/core";
 import demoJson from "../public/papers/demo.json";
 import ExampleTabs from "../components/ExampleTabs";
 import Hero from "../components/Hero";
+import HeroNumbers from "../components/HeroNumbers";
+import { loadEvalSummary } from "../lib/evalSummary";
 import HomeUpload from "../components/HomeUpload";
 import PaperView from "../components/PaperView";
 import SiteHeader from "../components/SiteHeader";
@@ -24,6 +26,7 @@ export default async function Home() {
     <main className="mx-auto box-border w-full max-w-[1200px] px-4 sm:px-8">
       <SiteHeader />
       <Hero />
+      <HeroNumbers summary={loadEvalSummary()} />
       <section id="demo" className="scroll-mt-6 pb-4">
         <PaperView
           graph={graph}
