@@ -49,6 +49,29 @@ class Settings:
     max_links: int = field(default_factory=lambda: int(_str("MAX_LINKS", "400")))
 
 
+def load_env_file(path: str = ".env") -> int:
+    """Read KEY=value lines from a .env file into the environment. Variables already set win, so a real
+    environment (a deploy, an `export`) always overrides the file. Returns how many it set; a missing file is fine."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            lines = f.read().splitlines()
+    except OSError:
+        return 0
+    n = 0
+    for line in lines:
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        key, value = key.strip().removeprefix("export ").strip(), value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        if key and key not in os.environ and value:
+            os.environ[key] = value
+            n += 1
+    return n
+
+
 @lru_cache
 def get_settings() -> Settings:
     return Settings()

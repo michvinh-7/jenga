@@ -39,7 +39,7 @@ export function createFixtureSource(graphs: Record<string, Graph>): PaperSource 
   };
 }
 
-async function failure(res: Response): Promise<ApiError> {
+export async function failure(res: Response): Promise<ApiError> {
   const text = await res.text().catch(() => "");
   let message = "";
   try {

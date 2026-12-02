@@ -38,6 +38,7 @@ from topple_pipeline.doi_input import FETCH_FAILED, DoiInputError, fetch_open_pd
 from topple_pipeline.http import make_client
 from topple_pipeline.resolve import CACHE_TTL, normalise_doi
 from topple_pipeline.runner import EventBus, Runner
+from topple_pipeline.library import matches, summarize
 from topple_pipeline.store import DEMO_ID, PaperRow, Store
 
 log = logging.getLogger(__name__)
@@ -58,6 +59,7 @@ RATE_WINDOW = timedelta(hours=1)
 MAX_CONCURRENT_RUNS = 3
 GENERIC_ERROR = "Something went wrong while checking this paper"
 RESTART_MESSAGE = "The check was interrupted by a restart"
+LIBRARY_OPEN_LIMIT = 30  # library papers opened per IP per hour (copies cost nothing but rows)
 CLAIMS_RATE_LIMIT = 30  # short-text checks per IP per hour (Topple Live); separate from papers
 CLAIMS_CONCURRENCY = 3
 CLAIMS_RUN_BUDGET_USD = 0.50
@@ -565,6 +567,51 @@ def create_app(settings: Settings, store: Store | None = None, client: httpx.Asy
                 result["usage"] = {"seconds": round(time.monotonic() - started, 2),
                                    "cost_usd": round(llm.meter.run_spent(), 4)}
                 return result
+
+    # ---- library: finished DOI papers anyone can search and open -----------------
+
+    open_hits: dict[str, list[float]] = {}
+
+    @app.get("/library")
+    async def library(q: str = Query(default="", max_length=200), limit: int = Query(default=50, ge=1, le=100)):
+        rows = await asyncio.to_thread(store.list_library)
+        out = []
+        for r in rows:
+            s = summarize(r.id, r.graph, r.created_at.replace(tzinfo=timezone.utc).isoformat())
+            if matches(s, q):
+                out.append(s)
+                if len(out) >= limit:
+                    break
+        return out
+
+    @app.post("/library/{paper_id}/open")
+    async def open_library_paper(paper_id: str, request: Request):
+        """Give the visitor their own copy of a library paper, so pulls and overrides never touch the shared one."""
+        row = await asyncio.to_thread(store.library_paper, paper_id) if ID_RE.fullmatch(paper_id) else None
+        if row is None:
+            raise HTTPException(404, NO_PAPER)
+        if paper_id == DEMO_ID:  # already read-only for everyone
+            return {"id": DEMO_ID}
+        ip = _client_ip(request, settings.trusted_proxy_hops)
+        now = time.monotonic()
+        hits = [t for t in open_hits.get(ip, []) if now - t < 3600]
+        if len(hits) >= LIBRARY_OPEN_LIMIT:
+            raise HTTPException(429, f"You've opened {LIBRARY_OPEN_LIMIT} papers this hour — try again later")
+        open_hits[ip] = [*hits, now]
+        if len(open_hits) > 5000:
+            for k in sorted(open_hits, key=lambda k: open_hits[k][-1])[:1000]:
+                open_hits.pop(k, None)
+        new_id = store.new_paper_id()
+        graph = row.graph.model_copy(deep=True)
+        graph.overrides, graph.pulled = [], []
+        graph.paper = {**graph.paper, "id": new_id}
+        # No client_ip: a copy must not use up the visitor's allowance of new papers.
+        store.create_paper("copy", paper_id, None, row.grade_model or "", paper_id=new_id)
+        store.save_graph(new_id, graph)
+        store.set_status(new_id, "done")
+        graph.stability = {nid: r.score for nid, r in compute_stability(graph).items()}
+        store.save_graph(new_id, graph)
+        return {"id": new_id}
 
     # ---- reads -----------------------------------------------------------------
 

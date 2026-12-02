@@ -85,3 +85,5 @@ Tiles show only measures with the ids `retraction_recall`, `clean_flagged` and `
 ## History (`/history`)
 
 Papers checked from a device are listed on `/history` with their status and a one-line result. The list lives in that browser's `localStorage` only (`lib/history.ts`): nothing about it is sent to or stored on the server, it doesn't follow a visitor to another device, and it keeps the newest 50. The server deletes papers after `RETENTION_DAYS` (7), so older entries say they may have expired. An entry is added when a paper is uploaded from the home page and kept current while the paper's page is open (title, summary, Done or Failed). A check left running for over an hour shows as Unfinished.
+
+Above it, **Search checked papers** (`components/LibrarySearch.tsx`, `lib/library.ts`) searches the server's library (`GET /library`, see the pipeline README): finished papers anyone checked by DOI, plus the demo. Open makes a private copy on the server (`POST /library/{id}/open`) and goes to it, and the copy is added to this device's list. Uploaded files and pasted text are never in the library. Shown only when `NEXT_PUBLIC_API_URL` is set.

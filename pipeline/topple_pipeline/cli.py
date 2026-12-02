@@ -152,6 +152,9 @@ def serve(argv: list[str]) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
+    from topple_pipeline.config import load_env_file
+
+    load_env_file()  # a .env in the folder you run `topple` from; real environment variables win
     if not args or args[0] in ("-h", "--help", "help"):
         print(HOME_HELP)
         return 0
