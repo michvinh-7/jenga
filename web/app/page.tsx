@@ -38,6 +38,13 @@ export default async function Home() {
           }
         />
       </section>
+      <p className="m-0 pb-4 text-[15px] text-muted">
+        Checking text as you read or write it? Try{" "}
+        <a href="/live" className="text-accent">
+          Topple Live, the Chrome extension
+        </a>
+        .
+      </p>
       <section id="how" className="flex scroll-mt-6 flex-col gap-5 pb-12 pt-12">
         <h2 className="m-0 text-[32px] font-extrabold tracking-[-0.02em]">How it works</h2>
         <ol className="m-0 grid list-none grid-cols-[repeat(auto-fit,minmax(260px,1fr))] gap-4 p-0">
