@@ -13,14 +13,14 @@ test("empty state explains what will appear and links to checking a paper", asyn
 });
 
 test("lists checked papers newest first with status, summary and an Open link", async () => {
-  recordPaper({ id: "p_old", title: "Old one", source: "doi", createdAt: Date.now() - 5000, status: "done", summary: "4 sources · 1 retracted", atRisk: 1, conclusions: 3 });
+  recordPaper({ id: "p_old", title: "Old one", source: "doi", createdAt: Date.now() - 5000, status: "done", summary: "4 sources, 1 retracted", atRisk: 1, conclusions: 3 });
   recordPaper({ id: "p_new", title: "paper.pdf", source: "pdf", createdAt: Date.now(), status: "running" });
   render(<HistoryList />);
   const items = await screen.findAllByRole("listitem");
   expect(items.map((i) => i.getAttribute("data-id"))).toEqual(["p_new", "p_old"]);
   expect(within(items[0]).getByText("Checking")).toBeInTheDocument();
   expect(within(items[1]).getByText("Done")).toBeInTheDocument();
-  expect(within(items[1]).getByText("4 sources · 1 retracted")).toBeInTheDocument();
+  expect(within(items[1]).getByText("4 sources, 1 retracted")).toBeInTheDocument();
   expect(within(items[1]).getByText("1 of 3 conclusions at risk")).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Open Old one" })).toHaveAttribute("href", "/p/p_old");
 });

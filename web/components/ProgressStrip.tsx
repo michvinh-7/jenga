@@ -46,11 +46,11 @@ export default function ProgressStrip({
 }) {
   return (
     <div className="progress-strip mb-4 flex flex-col gap-3">
-      <ol className="m-0 flex list-none flex-col gap-2 rounded-xl border border-solid border-line bg-panel p-4">
+      <ol className="m-0 grid list-none gap-2 border-0 border-y border-solid border-line p-0 py-3.5 lg:grid-cols-6 lg:gap-4">
         {STAGES.map((s) => {
           const note = stages[s] === "pending" ? null : found(s, counts);
           return (
-            <li key={s} data-status={stages[s]} className="flex items-baseline gap-3">
+            <li key={s} data-status={stages[s]} className="flex min-w-0 items-baseline gap-2.5 text-[15px] lg:text-sm">
               <span aria-hidden="true" className={`w-4 text-center font-bold ${TONE[stages[s]]} ${stages[s] === "running" ? "animate-pulse" : ""}`}>
                 {GLYPH[stages[s]]}
               </span>

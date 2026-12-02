@@ -42,13 +42,14 @@ export default function UploadForm({ source, onUploaded }: { source: PaperSource
 
   const field = "box-border min-h-11 w-full rounded-lg border border-solid border-line bg-panel px-3 py-2 text-ink";
   return (
-    <form onSubmit={submit} className="upload-form flex flex-col gap-4">
-      <label className="flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed border-line bg-panel p-6 text-center hover:border-accent focus-within:border-accent">
+    <form onSubmit={submit} className="upload-form grid gap-4 md:grid-cols-2">
+      <label className="flex cursor-pointer flex-col items-center gap-2 justify-center rounded-lg border-2 border-dashed border-line bg-stage p-6 text-center hover:border-accent focus-within:border-accent">
         <span className="font-semibold">PDF</span>
         <span className="text-sm text-muted">{file ? file.name : "Choose a PDF, up to 20 MB"}</span>
         <input type="file" aria-label="PDF" accept="application/pdf" className="max-w-full text-sm" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
       </label>
-      <p className="m-0 text-center font-mono text-xs uppercase tracking-[0.06em] text-muted">or, one of</p>
+      <div className="flex min-w-0 flex-col gap-3">
+      <p className="m-0 text-sm font-bold">Or use one of these</p>
       <label className="flex flex-col gap-1.5 text-sm text-muted">
         Paste text
         <textarea className={field} value={text} onChange={(e) => setText(e.target.value)} rows={5} />
@@ -57,10 +58,15 @@ export default function UploadForm({ source, onUploaded }: { source: PaperSource
         DOI
         <input className={field} type="text" value={doi} onChange={(e) => setDoi(e.target.value)} />
       </label>
-      <Button type="submit" variant="primary" block disabled={busy}>
+      </div>
+      <Button type="submit" variant="primary" block className="md:justify-self-start" disabled={busy}>
         {busy ? "Uploading…" : "Build tower"}
       </Button>
-      {error && <ErrorBanner kind={error.kind} message={error.message} />}
+      {error && (
+        <div className="md:col-span-2">
+          <ErrorBanner kind={error.kind} message={error.message} />
+        </div>
+      )}
     </form>
   );
 }

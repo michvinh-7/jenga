@@ -100,7 +100,7 @@ function EdgeEvidence({ edge, source }: { edge: Edge; source: GraphNode | undefi
   return (
     <>
       {hasQuote && (
-        <blockquote className="card-quote m-0 mt-2 border-0 border-l-2 border-solid border-accent bg-stage px-3 py-2 text-sm italic">{`“${quote}”`}</blockquote>
+        <blockquote className="card-quote m-0 mt-2 border-0 border-l-2 border-solid border-accent bg-stage px-3 py-2 font-serif text-[15px] italic leading-relaxed">{`“${quote}”`}</blockquote>
       )}
       {retracted ? (
         <RetractedPanel url={url} />
@@ -122,7 +122,7 @@ function EdgeEvidence({ edge, source }: { edge: Edge; source: GraphNode | undefi
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="mt-5">
-      <h3 className="m-0 mb-2 font-mono text-xs font-normal uppercase tracking-[0.06em] text-muted">{title}</h3>
+      <h3 className="m-0 mb-2 text-sm font-bold">{title}</h3>
       {children}
     </section>
   );
@@ -156,7 +156,7 @@ export default function BlockCard({ state, id, sinking, onPull, onRestore, onClo
         <Hint text="Weakest-link score from the sources this block rests on, 0 to 1.">
           <Badge tone={STATE_TONE[stateWord] ?? "muted"} tabIndex={0}>{stateWord}</Badge>
         </Hint>
-        <span className="font-mono text-sm text-muted">score {result?.score == null ? "—" : result.score.toFixed(2)}</span>
+        <span className="text-sm tabular-nums text-muted">score {result?.score == null ? "—" : result.score.toFixed(2)}</span>
       </p>
       {node.doi && layer === "citation" && <p className="m-0 mt-2 break-all font-mono text-xs text-muted">DOI {node.doi}</p>}
 

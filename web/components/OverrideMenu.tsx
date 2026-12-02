@@ -148,7 +148,7 @@ export default function OverrideMenu({ state, id, onApply }: OverrideMenuProps) 
   const close = () => setPanel(null);
   return (
     <section className="override-menu mt-5 flex flex-col gap-2">
-      <h3 className="m-0 mb-1 font-mono text-xs font-normal uppercase tracking-[0.06em] text-muted">Change this block</h3>
+      <h3 className="m-0 mb-1 text-sm font-bold">Change this block</h3>
       {node.layer === "claim" && (
         <div>
           <Button block onClick={() => toggle("reclassify")}>

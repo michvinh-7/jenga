@@ -7,6 +7,7 @@ import { loadAdminToken } from "../lib/admin";
 import { openLibraryPaper, rememberOpened, searchLibrary, type LibraryPaper } from "../lib/library";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
+import { RULED, RULED_ITEM, SECTION_TITLE } from "../lib/styles";
 
 const when = (iso: string) => {
   const t = Date.parse(iso);
@@ -66,8 +67,8 @@ export default function LibrarySearch({ apiUrl, fetchFn }: { apiUrl: string; fet
   }
 
   return (
-    <section aria-labelledby="library-h" className="mb-10">
-      <h2 id="library-h" className="m-0 text-xl font-bold">Search checked papers</h2>
+    <section aria-labelledby="library-h" className="mb-12 max-w-[860px]">
+      <h2 id="library-h" className={SECTION_TITLE}>Search checked papers</h2>
       <p className="mb-3 mt-1 max-w-[640px] text-muted">
         {token
           ? "Owner view: every finished paper, including uploads. Visitors only see papers checked by DOI. Open one to get its tower as your own copy."
@@ -91,13 +92,13 @@ export default function LibrarySearch({ apiUrl, fetchFn }: { apiUrl: string; fet
         )}
       </div>
       {papers && papers.length > 0 && (
-        <ul className="m-0 mt-3 flex list-none flex-col gap-3 p-0">
+        <ul className={`${RULED} mt-3`}>
           {papers.map((p) => (
-            <li key={p.id} data-id={p.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-solid border-line bg-panel p-4">
+            <li key={p.id} data-id={p.id} className={`${RULED_ITEM} flex flex-wrap items-center justify-between gap-3`}>
               <div className="min-w-0 flex-1">
                 <p className="m-0 font-semibold [overflow-wrap:anywhere]">{p.title}</p>
                 <p className="m-0 mt-1 text-sm text-muted [overflow-wrap:anywhere]">
-                  {[p.doi, when(p.createdAt), `${p.sources} sources`, `${p.claims} claims`, `${p.conclusions} conclusions`].filter(Boolean).join(" · ")}
+                  {[p.doi, when(p.createdAt), `${p.sources} sources`, `${p.claims} claims`, `${p.conclusions} conclusions`].filter(Boolean).join(", ")}
                 </p>
               </div>
               {token && <Badge>{p.source === "doi" ? "DOI" : p.source === "pdf" ? "PDF" : "Pasted"}</Badge>}

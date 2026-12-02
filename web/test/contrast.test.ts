@@ -23,8 +23,8 @@ const light = { ...dark, ...tokens(css, ':root[data-theme="light"]') };
 const themes = { dark, light } as const;
 
 test("the parser found the tokens", () => {
-  expect(dark["ground"]).toBe("#0b0f17");
-  expect(light["ground"]).toBe("#f4f6f9");
+  expect(dark["ground"]).toBe("#12233f");
+  expect(light["ground"]).toBe("#f2f4f7");
 });
 
 test("contrastRatio matches known WCAG values", () => {

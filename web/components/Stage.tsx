@@ -7,8 +7,6 @@ import type { TowerState } from "../lib/towerState";
 import Legend from "./Legend";
 import TallyPanel from "./TallyPanel";
 
-const GRID = "color-mix(in srgb, var(--line) 50%, transparent)";
-
 export default function Stage({
   state,
   tabs,
@@ -28,28 +26,20 @@ export default function Stage({
 }) {
   const t = useMemo(() => tally(applyOverrides(state.graph).graph, state.results), [state.graph, state.results]);
   return (
-    <div className="stage-wrap flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+    <div className="stage-wrap flex flex-col">
+      <div className={`flex flex-col-reverse gap-x-4 gap-y-1 sm:flex-row sm:items-end sm:justify-between ${tabs ? "" : "pb-2"}`}>
         {tabs ?? <span />}
-        <p className="m-0 font-mono text-xs uppercase tracking-[0.06em] text-muted">{tallyCaption(t)}</p>
+        <p className="m-0 text-[15px] tabular-nums text-muted sm:pb-2.5">{tallyCaption(t)}</p>
       </div>
-      <div
-        className="relative overflow-hidden rounded-xl border border-solid border-line bg-stage"
-        style={{
-          backgroundImage: `linear-gradient(${GRID} 1px, transparent 1px), linear-gradient(90deg, ${GRID} 1px, transparent 1px)`,
-          backgroundSize: "40px 40px",
-        }}
-      >
-        <div className="flex flex-wrap items-start justify-between gap-3 p-3 md:p-5">
+      <div className={`relative border border-solid border-line bg-stage ${tabs ? "rounded-b-lg rounded-tr-lg" : "rounded-lg"}`}>
+        <div className="flex items-start justify-between gap-6 px-3.5 pt-3.5 md:px-5 md:pt-4">
           <Legend />
           <TallyPanel tally={t} className="hidden sm:block" />
         </div>
-        <div className="px-3 pb-6 pt-2 md:pl-[128px] md:pr-5">{children}</div>
-        {adjust && (
-          <div className="stage-bar sticky bottom-0 z-10 mx-3 mb-3 pb-[env(safe-area-inset-bottom)] md:static md:mx-5 md:mb-5 md:pb-0">{adjust}</div>
-        )}
+        <div className="px-3 pb-5 pt-6 md:pl-[148px] md:pr-5 md:pt-8">{children}</div>
+        {adjust && <div className="stage-bar">{adjust}</div>}
       </div>
-      {caption && <p className="m-0 font-mono text-xs tracking-[0.02em] text-muted">{caption}</p>}
+      {caption && <p className="m-0 mt-2.5 text-[13px] text-muted">{caption}</p>}
     </div>
   );
 }

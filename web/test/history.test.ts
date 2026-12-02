@@ -67,7 +67,7 @@ test("remove and clear", () => {
 
 test("a result is summarised in the tally's own words, and the title comes from the paper", () => {
   const s = summarize(demo, computeStability(demo));
-  expect(s.summary).toBe("2 sources · 1 retracted");
+  expect(s.summary).toBe("2 sources, 1 retracted");
   expect(s).toMatchObject({ atRisk: 2, conclusions: 2 });
   expect(paperTitle(demo)).toBe("Sample tower (demo)");
   expect(paperTitle({ ...demo, paper: { id: "x" } })).toBeNull();

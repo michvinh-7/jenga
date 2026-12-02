@@ -4,6 +4,7 @@ import ExampleTabs from "../components/ExampleTabs";
 import Hero from "../components/Hero";
 import HeroNumbers from "../components/HeroNumbers";
 import { loadEvalSummary } from "../lib/evalSummary";
+import { PAGE, RULED, RULED_ITEM, SECTION_TITLE, SPLIT } from "../lib/styles";
 import HomeUpload from "../components/HomeUpload";
 import PaperView from "../components/PaperView";
 import SiteHeader from "../components/SiteHeader";
@@ -23,10 +24,9 @@ export default async function Home() {
   const apiUrl = process.env.NEXT_PUBLIC_API_URL;
   const title = typeof graph.paper.title === "string" ? graph.paper.title : "Untitled paper";
   return (
-    <main className="mx-auto box-border w-full max-w-[1200px] px-4 sm:px-8">
+    <main className={PAGE}>
       <SiteHeader />
       <Hero />
-      <HeroNumbers summary={loadEvalSummary()} />
       <section id="demo" className="scroll-mt-6 pb-4">
         <PaperView
           graph={graph}
@@ -38,28 +38,31 @@ export default async function Home() {
           }
         />
       </section>
-      <p className="m-0 pb-4 text-[15px] text-muted">
+      <HeroNumbers summary={loadEvalSummary()} />
+      <p className="m-0 pt-6 text-[15px] text-muted">
         Checking text as you read or write it? Try{" "}
         <a href="/live" className="text-accent">
           Topple Live, the Chrome extension
         </a>
         .
       </p>
-      <section id="how" className="flex scroll-mt-6 flex-col gap-5 pb-12 pt-12">
-        <h2 className="m-0 text-[32px] font-extrabold tracking-[-0.02em]">How it works</h2>
-        <ol className="m-0 grid list-none grid-cols-[repeat(auto-fit,minmax(260px,1fr))] gap-4 p-0">
+      <section id="how" className={`${SPLIT} scroll-mt-6 pt-14`}>
+        <h2 className={SECTION_TITLE}>How it works</h2>
+        <ol className={RULED}>
           {STEPS.map((s, i) => (
-            <li key={s.title} className="border-0 border-t-2 border-solid border-line pt-3.5">
-              <p className="m-0 mb-1.5 font-mono text-xs uppercase tracking-[0.06em] text-muted">Step {i + 1}</p>
-              <h3 className="m-0 mb-1.5 text-lg">{s.title}</h3>
-              <p className="m-0 text-muted">{s.body}</p>
+            <li key={s.title} className={`${RULED_ITEM} flex gap-5`}>
+              <span aria-hidden="true" className="w-6 shrink-0 text-2xl font-bold leading-none text-muted [font-stretch:115%]">{i + 1}</span>
+              <div>
+                <h3 className="m-0 mb-1 text-lg">{s.title}</h3>
+                <p className="m-0 max-w-[36em] font-serif leading-relaxed text-muted">{s.body}</p>
+              </div>
             </li>
           ))}
         </ol>
       </section>
-      <section id="check" className="scroll-mt-6 pb-12">
-        <h2 className="mb-4 mt-0 text-[32px] font-extrabold tracking-[-0.02em]">Check your own paper</h2>
-        {apiUrl ? <HomeUpload apiUrl={apiUrl} /> : <p>Uploads open when the pipeline is live</p>}
+      <section id="check" className={`${SPLIT} scroll-mt-6 py-14`}>
+        <h2 className={SECTION_TITLE}>Check your own paper</h2>
+        {apiUrl ? <HomeUpload apiUrl={apiUrl} /> : <p className="m-0">Uploads open when the pipeline is live</p>}
       </section>
       <footer id="trust" className="flex scroll-mt-6 flex-wrap justify-between gap-4 border-0 border-t border-solid border-line pb-12 pt-6 text-[13px] text-muted">
         <span>Built for SlayHacks 2026</span>

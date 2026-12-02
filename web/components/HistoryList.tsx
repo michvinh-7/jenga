@@ -5,6 +5,8 @@ import { useEffect, useState } from "react";
 import { clearHistory, loadHistory, maybeExpired, removePaper, RETENTION_DAYS, type HistoryEntry } from "../lib/history";
 import { Badge, type BadgeTone } from "./ui/badge";
 import { Button } from "./ui/button";
+import { RULED, RULED_ITEM } from "../lib/styles";
+import { btnPrimary } from "./SiteHeader";
 
 const STATUS: Record<HistoryEntry["status"] | "unfinished", { label: string; tone: BadgeTone }> = {
   unfinished: { label: "Unfinished", tone: "muted" },
@@ -38,12 +40,12 @@ export default function HistoryList() {
 
   if (entries.length === 0) {
     return (
-      <div className="flex max-w-[560px] flex-col items-start gap-4 rounded-xl border border-solid border-line bg-panel p-6">
+      <div className="flex max-w-[860px] flex-col items-start gap-4 border-0 border-t border-solid border-line pt-5">
         <h2 className="m-0 text-xl font-bold">No papers checked yet</h2>
         <p className="m-0 text-muted">
           Papers you check from this device will show up here, with a one-line result, so you can open a tower again.
         </p>
-        <Link href="/#check" className="inline-flex min-h-11 items-center rounded-lg bg-ink px-5 font-semibold text-ground no-underline">
+        <Link href="/#check" className={btnPrimary}>
           Check a paper
         </Link>
       </div>
@@ -52,22 +54,22 @@ export default function HistoryList() {
 
   return (
     <div className="flex max-w-[860px] flex-col gap-4">
-      <ul className="m-0 flex list-none flex-col gap-3 p-0">
+      <ul className={RULED}>
         {entries.map((e) => {
           // A check still "running" after an hour was left before it finished; opening it shows where it stands.
           const unfinished = e.status === "running" && now - e.createdAt > 3600_000;
           const st = STATUS[unfinished ? "unfinished" : e.status];
           const old = maybeExpired(e, now);
           return (
-            <li key={e.id} data-id={e.id} className="flex flex-col gap-2 rounded-xl border border-solid border-line bg-panel p-4">
+            <li key={e.id} data-id={e.id} className={`${RULED_ITEM} flex flex-col gap-2`}>
               <div className="flex flex-wrap items-center gap-2">
                 <Badge tone={st.tone}>{st.label}</Badge>
-                <span className="font-mono text-xs text-muted">
-                  {KIND[e.source]} · {when(e.createdAt)}
+                <span className="text-[13px] text-muted">
+                  {KIND[e.source]}, {when(e.createdAt)}
                 </span>
               </div>
               <p className="m-0 text-lg font-semibold [overflow-wrap:anywhere]">{e.title}</p>
-              {e.summary && <p className="m-0 font-mono text-xs uppercase tracking-[0.04em] text-muted">{e.summary}</p>}
+              {e.summary && <p className="m-0 text-sm text-muted">{e.summary}</p>}
               {e.atRisk !== undefined && e.conclusions !== undefined && e.conclusions > 0 && (
                 <p className={`m-0 text-sm font-semibold ${e.atRisk > 0 ? "text-danger" : "text-ok"}`}>
                   {e.atRisk > 0 ? `${e.atRisk} of ${e.conclusions} conclusions at risk` : "No conclusions at risk"}
@@ -78,7 +80,7 @@ export default function HistoryList() {
                 <Link
                   href={`/p/${encodeURIComponent(e.id)}`}
                   aria-label={`Open ${e.title}`}
-                  className="box-border inline-flex min-h-11 items-center justify-center rounded-lg bg-ink px-4 text-sm font-semibold text-ground no-underline hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                  className={btnPrimary}
                 >
                   Open
                 </Link>

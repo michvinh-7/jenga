@@ -99,11 +99,11 @@ export default function PaperView({
           />
         )}
       </div>
-      <div className="mt-4">
+      <div className="mt-6">
         <WhatHappened graph={tower.graph} />
       </div>
-      <section aria-labelledby={logHeading} className="mt-6">
-        <h2 id={logHeading} className="mb-3 mt-0 text-lg font-bold">Override log</h2>
+      <section aria-labelledby={logHeading} className="mt-8">
+        <h2 id={logHeading} className="mb-2 mt-0 text-base font-bold [font-stretch:100%]">Override log</h2>
         <OverrideLog overrides={overrides} />
         <Button className="mt-3" disabled={overrides.length === 0} onClick={() => tower.dispatch({ type: "undo" })}>
           Undo last change
