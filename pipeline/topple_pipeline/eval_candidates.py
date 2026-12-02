@@ -30,7 +30,7 @@ from topple_pipeline.resolve import _similar
 CROSSREF = "https://api.crossref.org/works"
 OPENALEX = "https://api.openalex.org/works"
 HANDLE = "https://doi.org/api/handles/"
-PER_YEAR = 3
+PER_YEAR = 25
 PACE = 0.6  # seconds between calls: Crossref's public pool rate-limits bursts
 BACKOFF = 8.0  # seconds to wait after a rate-limited call before trying again
 ROUNDS = 4  # get_json already retries once inside each round
