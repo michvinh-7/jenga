@@ -1,4 +1,5 @@
 import Image from "next/image";
+import Link from "next/link";
 import { LIVE_CREDIT, LIVE_DECK_URL, REPO_URL } from "../lib/site";
 import { btnPrimary, btnSecondary } from "./SiteHeader";
 
@@ -115,9 +116,9 @@ export default function LiveShowcase() {
         <p className="m-0">
           {LIVE_CREDIT.name} {LIVE_CREDIT.what}.
         </p>
-        <a href="/" className="text-accent">
+        <Link href="/" className="text-accent">
           Back to the paper tower
-        </a>
+        </Link>
       </footer>
     </>
   );

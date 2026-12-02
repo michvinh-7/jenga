@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { WORDMARK } from "../lib/site";
 import { ThemeToggle } from "./ThemeToggle";
 
@@ -48,9 +49,9 @@ export default function SiteHeader() {
           Settings
         </a>
         <ThemeToggle />
-        <a href="/#check" className={`${btnPrimary} px-4 sm:px-5`}>
+        <Link href="/#check" className={`${btnPrimary} px-4 sm:px-5`}>
           Check a paper
-        </a>
+        </Link>
       </nav>
     </header>
   );
