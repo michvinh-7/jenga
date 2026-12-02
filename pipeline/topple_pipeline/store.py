@@ -161,21 +161,24 @@ class Store:
         return None if r is None else self._to_row(r)
 
     @staticmethod
-    def _in_library():
+    def _in_library(admin: bool = False):
         """Finished papers that came from a public DOI, plus the demo. Uploaded PDFs and pasted text are
-        someone's own material and are never listed; copies made from the library are not listed twice."""
-        return (papers.c.status == "done") & papers.c.graph_json.is_not(None) & (
-            (papers.c.source_kind == "doi") | (papers.c.id == DEMO_ID))
+        someone's own material and are never listed to visitors; copies made from the library are not listed
+        twice. The owner (admin) also sees uploads."""
+        done = (papers.c.status == "done") & papers.c.graph_json.is_not(None)
+        if admin:
+            return done & (papers.c.source_kind != "copy")
+        return done & ((papers.c.source_kind == "doi") | (papers.c.id == DEMO_ID))
 
-    def library_paper(self, paper_id: str) -> PaperRow | None:
+    def library_paper(self, paper_id: str, admin: bool = False) -> PaperRow | None:
         with self._connect() as c:
-            r = c.execute(select(papers).where(papers.c.id == paper_id, self._in_library())).mappings().first()
+            r = c.execute(select(papers).where(papers.c.id == paper_id, self._in_library(admin))).mappings().first()
         return None if r is None else self._to_row(r)
 
-    def list_library(self, limit: int = 300) -> list[PaperRow]:
+    def list_library(self, limit: int = 300, admin: bool = False) -> list[PaperRow]:
         """Newest first. A row whose graph no longer parses is skipped, not fatal."""
         with self._connect() as c:
-            rs = c.execute(select(papers).where(self._in_library()).order_by(papers.c.created_at.desc())
+            rs = c.execute(select(papers).where(self._in_library(admin)).order_by(papers.c.created_at.desc())
                            .limit(limit)).mappings().all()
         out = []
         for r in rs:

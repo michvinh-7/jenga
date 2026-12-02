@@ -10,6 +10,8 @@ FastAPI service that turns an uploaded paper (PDF, pasted text or a DOI) into a 
 
 `GET /library?q=&limit=` lists finished papers (summaries only: title, DOI, counts, retractions; newest first, `limit` 1–100, `q` words must all appear in the title or DOI). Only papers checked **by DOI**, plus the demo, are listed: uploaded PDFs and pasted text are someone's own material and never are. `POST /library/{id}/open` gives the caller a **copy** (source kind `copy`, no overrides or pulls, no client IP so it doesn't use up their new-paper allowance) and returns its id, so one visitor's edits never change the shared paper; the demo is returned as itself (read-only). 30 opens per IP per hour. Copies are not listed again and expire with the usual retention.
 
+**Owner view.** Set `ADMIN_TOKEN` (16+ characters; shorter or unset = off) and send it as the `X-Topple-Admin` header: `GET /library` then also lists uploaded PDFs and pasted text (each row has `source`: `doi`, `pdf` or `text`), and `/library/{id}/open` can copy them. A wrong token is a 403 (never a silent fallback to the visitor view), and 10 wrong guesses per IP per hour are answered with 429. The web app sends it only to the library endpoints, from Settings → Owner access.
+
 ## Claim checks for short text (Topple Live)
 
 `POST /claims/check` with `{"text": "..."}` (up to 5,000 characters) checks the claims in a paragraph and answers synchronously with one mini tower per claim. It is for the browser extension, and it doesn't touch the paper routes or their 3-per-hour limit.

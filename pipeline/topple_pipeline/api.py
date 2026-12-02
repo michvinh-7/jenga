@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import hmac
 import ipaddress
 import json
 import logging
@@ -29,7 +30,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr
 from starlette.datastructures import Headers, UploadFile
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from topple_pipeline.byok import CORS_HEADERS, RunConfig, read_run_config
+from topple_pipeline.byok import CORS_HEADERS, H_ADMIN, RunConfig, read_run_config
 from topple_pipeline.claims import MAX_INPUT_CHARS, ClaimsChecker, ClaimsError
 from topple_pipeline.claude import ClaudeClient, ClaudeError, SpendMeter, run_scope
 from topple_pipeline.config import Settings, set_contact_override
@@ -59,6 +60,7 @@ RATE_WINDOW = timedelta(hours=1)
 MAX_CONCURRENT_RUNS = 3
 GENERIC_ERROR = "Something went wrong while checking this paper"
 RESTART_MESSAGE = "The check was interrupted by a restart"
+ADMIN_MISSES = 10  # wrong admin tokens per IP per hour before it stops answering
 LIBRARY_OPEN_LIMIT = 30  # library papers opened per IP per hour (copies cost nothing but rows)
 CLAIMS_RATE_LIMIT = 30  # short-text checks per IP per hour (Topple Live); separate from papers
 CLAIMS_CONCURRENCY = 3
@@ -571,13 +573,36 @@ def create_app(settings: Settings, store: Store | None = None, client: httpx.Asy
     # ---- library: finished DOI papers anyone can search and open -----------------
 
     open_hits: dict[str, list[float]] = {}
+    admin_misses: dict[str, list[float]] = {}
+
+    def is_admin(request: Request) -> bool:
+        """True for the owner's token. No header = a visitor. A header that is wrong (or sent to a server with
+        no usable token) is a 403, so the Settings page can say so; wrong guesses are rate limited per IP."""
+        given = request.headers.get(H_ADMIN)
+        if not given:
+            return False
+        ip = _client_ip(request, settings.trusted_proxy_hops)
+        now = time.monotonic()
+        misses = [t for t in admin_misses.get(ip, []) if now - t < 3600]
+        if len(misses) >= ADMIN_MISSES:
+            raise HTTPException(429, "Too many wrong admin tokens — try again later")
+        want = settings.admin_token or ""
+        if len(want) >= 16 and hmac.compare_digest(given.encode(), want.encode()):
+            return True
+        admin_misses[ip] = [*misses, now]
+        if len(admin_misses) > 5000:
+            for k in sorted(admin_misses, key=lambda k: admin_misses[k][-1])[:1000]:
+                admin_misses.pop(k, None)
+        raise HTTPException(403, "That admin token isn't right")
 
     @app.get("/library")
-    async def library(q: str = Query(default="", max_length=200), limit: int = Query(default=50, ge=1, le=100)):
-        rows = await asyncio.to_thread(store.list_library)
+    async def library(request: Request, q: str = Query(default="", max_length=200),
+                      limit: int = Query(default=50, ge=1, le=100)):
+        admin = is_admin(request)
+        rows = await asyncio.to_thread(store.list_library, 300, admin)
         out = []
         for r in rows:
-            s = summarize(r.id, r.graph, r.created_at.replace(tzinfo=timezone.utc).isoformat())
+            s = summarize(r.id, r.graph, r.created_at.replace(tzinfo=timezone.utc).isoformat(), r.source_kind)
             if matches(s, q):
                 out.append(s)
                 if len(out) >= limit:
@@ -587,7 +612,8 @@ def create_app(settings: Settings, store: Store | None = None, client: httpx.Asy
     @app.post("/library/{paper_id}/open")
     async def open_library_paper(paper_id: str, request: Request):
         """Give the visitor their own copy of a library paper, so pulls and overrides never touch the shared one."""
-        row = await asyncio.to_thread(store.library_paper, paper_id) if ID_RE.fullmatch(paper_id) else None
+        admin = is_admin(request)
+        row = await asyncio.to_thread(store.library_paper, paper_id, admin) if ID_RE.fullmatch(paper_id) else None
         if row is None:
             raise HTTPException(404, NO_PAPER)
         if paper_id == DEMO_ID:  # already read-only for everyone
