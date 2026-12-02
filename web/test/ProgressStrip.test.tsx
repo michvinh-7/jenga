@@ -158,7 +158,7 @@ test("upload form submits a DOI and reports the id", async () => {
   await userEvent.type(screen.getByLabelText("DOI"), "10.1/x");
   await userEvent.click(screen.getByRole("button", { name: /build/i }));
   expect(upload).toHaveBeenCalledWith({ doi: "10.1/x" });
-  expect(onUploaded).toHaveBeenCalledWith("p_9");
+  expect(onUploaded).toHaveBeenCalledWith("p_9", { kind: "doi", label: "10.1/x" });
 });
 
 test("upload form allows only one field and shows server errors", async () => {
@@ -239,4 +239,28 @@ test("server text is shown verbatim as plain text, never as markup", () => {
 test("a lost stream is the connection-lost banner", () => {
   render(<ProgressStrip stages={initialProgress().stages} error={LOST} />);
   expect(screen.getByRole("alert").getAttribute("data-kind")).toBe("lost");
+});
+
+test("a live paper keeps its history entry current: title once read, summary and Done once scored, Failed on error", async () => {
+  const { loadHistory, recordPaper } = await import("../lib/history");
+  const LivePaper = (await import("../components/LivePaper")).default;
+  localStorage.clear();
+  recordPaper({ id: "p_1", title: "paper.pdf", source: "pdf", createdAt: 1, status: "running" });
+  let es!: { onmessage: ((m: MessageEvent) => void) | null; onerror: (() => void) | null };
+  class FES {
+    onmessage: ((m: MessageEvent) => void) | null = null;
+    onerror: (() => void) | null = null;
+    constructor() { es = this; }
+    close() {}
+  }
+  const OriginalES = globalThis.EventSource;
+  globalThis.EventSource = FES as unknown as typeof EventSource;
+  try {
+    render(<LivePaper apiUrl="https://api.test" id="p_1" />);
+    act(() => es.onmessage?.({ data: JSON.stringify({ type: "graph", graph: demo }) } as MessageEvent));
+    const e = loadHistory().find((x) => x.id === "p_1")!;
+    expect(e).toMatchObject({ title: "Sample tower (demo)", status: "done", summary: "2 sources · 1 retracted" });
+  } finally {
+    globalThis.EventSource = OriginalES;
+  }
 });

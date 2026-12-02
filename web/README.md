@@ -81,3 +81,7 @@ Tiles show only measures with the ids `retraction_recall`, `clean_flagged` and `
 3. Set a monthly spend limit on the Anthropic workspace that owns this key. That is the hard ceiling; the in-app limits are per instance.
 4. Deploy.
 5. Confirm the demo paper loads at the public URL in under 3 s.
+
+## History (`/history`)
+
+Papers checked from a device are listed on `/history` with their status and a one-line result. The list lives in that browser's `localStorage` only (`lib/history.ts`): nothing about it is sent to or stored on the server, it doesn't follow a visitor to another device, and it keeps the newest 50. The server deletes papers after `RETENTION_DAYS` (7), so older entries say they may have expired. An entry is added when a paper is uploaded from the home page and kept current while the paper's page is open (title, summary, Done or Failed). A check left running for over an hour shows as Unfinished.
