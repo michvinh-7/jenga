@@ -1,3 +1,4 @@
+import AdminTokenForm from "../../components/AdminTokenForm";
 import SettingsForm from "../../components/SettingsForm";
 import SiteHeader from "../../components/SiteHeader";
 
@@ -13,6 +14,7 @@ export default function SettingsPage() {
         Choose who pays for the checking, and tune it. These settings live in your browser and apply to papers you check from this device.
       </p>
       <SettingsForm apiUrl={apiUrl} />
+      {apiUrl && <AdminTokenForm />}
     </main>
   );
 }

@@ -2,6 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { ApiError } from "../lib/errors";
+import { loadAdminToken } from "../lib/admin";
 import { openLibraryPaper, rememberOpened, searchLibrary, type LibraryPaper } from "../lib/library";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
@@ -18,13 +20,21 @@ export default function LibrarySearch({ apiUrl, fetchFn }: { apiUrl: string; fet
   const [papers, setPapers] = useState<LibraryPaper[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [opening, setOpening] = useState<string | null>(null);
+  const [token, setToken] = useState<string | null>(null); // null until read from this browser
   const latest = useRef(0);
 
   useEffect(() => {
+    // The token lives in this browser only, so it can't be read during the server render.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setToken(loadAdminToken());
+  }, []);
+
+  useEffect(() => {
+    if (token === null) return;
     const mine = ++latest.current;
     // Wait for a pause in typing; the first load (empty query) goes straight out.
     const timer = setTimeout(() => {
-      searchLibrary(apiUrl, query, { fetch: fetchFn })
+      searchLibrary(apiUrl, query, { fetch: fetchFn, adminToken: token })
         .then((rows) => {
           if (mine !== latest.current) return; // a newer search is already under way
           setPapers(rows);
@@ -32,18 +42,22 @@ export default function LibrarySearch({ apiUrl, fetchFn }: { apiUrl: string; fet
         })
         .catch((e: unknown) => {
           if (mine !== latest.current) return;
-          setError(e instanceof Error ? e.message : "Couldn't reach the library");
+          setError(
+            e instanceof ApiError && e.status === 403
+              ? "That admin token isn't right. Check or remove it in Settings."
+              : e instanceof Error ? e.message : "Couldn't reach the library",
+          );
         });
     }, query ? 300 : 0);
     return () => clearTimeout(timer);
-  }, [apiUrl, query, fetchFn]);
+  }, [apiUrl, query, fetchFn, token]);
 
   async function open(p: LibraryPaper) {
     setOpening(p.id);
     setError(null);
     try {
-      const id = await openLibraryPaper(apiUrl, p.id, { fetch: fetchFn });
-      rememberOpened(id, p.title);
+      const id = await openLibraryPaper(apiUrl, p.id, { fetch: fetchFn, adminToken: token ?? "" });
+      rememberOpened(id, p.title, p.source);
       router.push(`/p/${encodeURIComponent(id)}`);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Couldn't open that paper");
@@ -55,7 +69,9 @@ export default function LibrarySearch({ apiUrl, fetchFn }: { apiUrl: string; fet
     <section aria-labelledby="library-h" className="mb-10">
       <h2 id="library-h" className="m-0 text-xl font-bold">Search checked papers</h2>
       <p className="mb-3 mt-1 max-w-[640px] text-muted">
-        Papers anyone has already checked by DOI, plus the demo. Open one to get its tower straight away, as your own copy. Papers people upload as a file or paste are never listed.
+        {token
+          ? "Owner view: every finished paper, including uploads. Visitors only see papers checked by DOI. Open one to get its tower as your own copy."
+          : "Papers anyone has already checked by DOI, plus the demo. Open one to get its tower straight away, as your own copy. Papers people upload as a file or paste are never listed."}
       </p>
       <label htmlFor="library-q" className="sr-only">Search by title or DOI</label>
       <input
@@ -84,6 +100,7 @@ export default function LibrarySearch({ apiUrl, fetchFn }: { apiUrl: string; fet
                   {[p.doi, when(p.createdAt), `${p.sources} sources`, `${p.claims} claims`, `${p.conclusions} conclusions`].filter(Boolean).join(" · ")}
                 </p>
               </div>
+              {token && <Badge>{p.source === "doi" ? "DOI" : p.source === "pdf" ? "PDF" : "Pasted"}</Badge>}
               {p.retracted > 0 && <Badge tone="danger">{p.retracted} retracted</Badge>}
               <Button disabled={opening !== null} onClick={() => open(p)} aria-label={`Open ${p.title}`}>
                 {opening === p.id ? "Opening…" : "Open"}

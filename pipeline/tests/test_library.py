@@ -95,3 +95,66 @@ async def test_open_is_rate_limited(rig, monkeypatch):  # noqa: F811
     pid = finished(rig)
     codes = [(await rig.http.post(f"/library/{pid}/open")).status_code for _ in range(3)]
     assert codes == [200, 200, 429]
+
+
+# ---- the owner's view: an admin token also lists uploads --------------------------------------------------
+
+TOKEN = "owner-token-0123456789"
+
+
+def with_token(rig, token=TOKEN):
+    object.__setattr__(rig.settings, "admin_token", token)
+
+
+def admin(token=TOKEN):
+    return {"X-Topple-Admin": token}
+
+
+async def test_admin_sees_uploads_visitors_do_not(rig):  # noqa: F811
+    with_token(rig)
+    doi = finished(rig, title="Public DOI paper")
+    pdf = finished(rig, kind="pdf", ref="a.pdf", title="My uploaded manuscript")
+    rig.seed("running")
+    assert [r["id"] for r in (await rig.http.get("/library")).json()] == [doi]
+    rows = (await rig.http.get("/library", headers=admin())).json()
+    assert {r["id"]: r["source"] for r in rows} == {doi: "doi", pdf: "pdf"}
+
+
+async def test_admin_can_open_an_upload_as_a_copy_and_copies_are_not_listed(rig):  # noqa: F811
+    with_token(rig)
+    pdf = finished(rig, kind="pdf", ref="a.pdf")
+    assert (await rig.http.post(f"/library/{pdf}/open")).status_code == 404  # a visitor can't
+    new = (await rig.http.post(f"/library/{pdf}/open", headers=admin())).json()["id"]
+    assert new != pdf and rig.store.get_paper(new).source_kind == "copy"
+    ids = [r["id"] for r in (await rig.http.get("/library", headers=admin())).json()]
+    assert ids == [pdf]
+
+
+async def test_a_wrong_token_is_403_and_never_falls_back_to_the_public_view(rig):  # noqa: F811
+    with_token(rig)
+    finished(rig)
+    assert (await rig.http.get("/library", headers=admin("nope"))).status_code == 403
+    assert (await rig.http.post("/library/p_nope00000000/open", headers=admin("nope"))).status_code == 403
+
+
+@pytest.mark.parametrize("configured", [None, "", "short"])
+async def test_no_usable_token_on_the_server_means_no_admin(rig, configured):  # noqa: F811
+    with_token(rig, configured)
+    assert (await rig.http.get("/library", headers=admin("short"))).status_code == 403
+    assert (await rig.http.get("/library", headers=admin(""))).status_code == 200  # an empty header is just a visitor
+
+
+async def test_guessing_the_token_is_rate_limited(rig, monkeypatch):  # noqa: F811
+    import topple_pipeline.api as api
+    monkeypatch.setattr(api, "ADMIN_MISSES", 3)
+    with_token(rig)
+    codes = [(await rig.http.get("/library", headers=admin(f"guess-{i}"))).status_code for i in range(5)]
+    assert codes == [403, 403, 403, 429, 429]
+    assert (await rig.http.get("/library", headers=admin())).status_code == 429  # even the right one waits
+
+
+async def test_the_admin_header_is_allowed_through_cors(rig):  # noqa: F811
+    r = await rig.http.options("/library", headers={"Origin": "http://localhost:3000", "Access-Control-Request-Method": "GET",
+                                                    "Access-Control-Request-Headers": "x-topple-admin"})
+    assert r.status_code == 200
+    assert "x-topple-admin" in r.headers["access-control-allow-headers"].lower()

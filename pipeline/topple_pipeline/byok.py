@@ -18,7 +18,8 @@ H_GRADE = "x-topple-grade-model"
 H_BUDGET = "x-topple-run-budget"
 H_LINKS = "x-topple-max-graded-links"
 H_CONTACT = "x-topple-contact"
-CORS_HEADERS = [H_PROVIDER, H_KEY, H_EXTRACT, H_GRADE, H_BUDGET, H_LINKS, H_CONTACT]
+H_ADMIN = "x-topple-admin"  # the owner's library token (see api.py); never a visitor's provider setting
+CORS_HEADERS = [H_PROVIDER, H_KEY, H_EXTRACT, H_GRADE, H_BUDGET, H_LINKS, H_CONTACT, H_ADMIN]
 
 MAX_BUDGET_USD = 50.0
 _MODEL = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$")
