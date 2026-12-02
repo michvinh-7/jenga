@@ -1,7 +1,7 @@
 "use client";
 
-import { useId, useState, type ReactNode } from "react";
-import { applyOverrides, type Graph } from "@topple/core";
+import { useEffect, useId, useState, type ReactNode } from "react";
+import { applyOverrides, type BlockResult, type Graph } from "@topple/core";
 import { useTower } from "../lib/towerState";
 import { useLiveStream, usePersist, type Live } from "../lib/useLivePaper";
 import AdjustPanel from "./AdjustPanel";
@@ -18,6 +18,7 @@ export default function PaperView({
   live,
   tabs,
   caption,
+  onSnapshot,
 }: {
   graph: Graph;
   live?: Live;
@@ -25,10 +26,17 @@ export default function PaperView({
   tabs?: ReactNode;
   /** Source line under the stage. */
   caption?: ReactNode;
+  /** Called when the graph, scores or run status change (live mode uses it to keep the history entry current). */
+  onSnapshot?(s: { graph: Graph; results: Record<string, BlockResult>; done: boolean; failed: boolean }): void;
 }) {
   const { persist, saveError } = usePersist(live);
   const tower = useTower(graph, persist);
   const progress = useLiveStream(live, tower.dispatch);
+  const done = progress.stages.score === "done";
+  const failed = progress.error !== null;
+  useEffect(() => {
+    onSnapshot?.({ graph: tower.graph, results: tower.results, done, failed });
+  }, [onSnapshot, tower.graph, tower.results, done, failed]);
   const reportHref = live?.source.reportUrl(live.paperId, "md") ?? null;
   const [selected, setSelected] = useState<string | null>(null);
   const [highlight, setHighlight] = useState<string[]>([]);

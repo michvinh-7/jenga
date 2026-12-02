@@ -43,6 +43,12 @@ export default function SiteHeader() {
           </a>
         ))}
         <a
+          href="/history"
+          className="inline-flex min-h-11 items-center font-medium text-ink no-underline hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        >
+          History
+        </a>
+        <a
           href="/settings"
           className="inline-flex min-h-11 items-center font-medium text-ink no-underline hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         >

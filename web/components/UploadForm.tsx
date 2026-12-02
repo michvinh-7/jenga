@@ -8,7 +8,13 @@ import { Button } from "./ui/button";
 
 const MAX_BYTES = 20 * 1024 * 1024;
 
-export default function UploadForm({ source, onUploaded }: { source: PaperSource; onUploaded(id: string): void }) {
+export interface Uploaded {
+  kind: "pdf" | "text" | "doi";
+  /** A short label for what was sent: the file name, the DOI, or the start of the pasted text. */
+  label: string;
+}
+
+export default function UploadForm({ source, onUploaded }: { source: PaperSource; onUploaded(id: string, what: Uploaded): void }) {
   const [file, setFile] = useState<File | null>(null);
   const [text, setText] = useState("");
   const [doi, setDoi] = useState("");
@@ -26,7 +32,7 @@ export default function UploadForm({ source, onUploaded }: { source: PaperSource
     setBusy(true);
     try {
       const { id } = await source.upload(file ? { file } : text.trim() ? { text } : { doi: doi.trim() });
-      onUploaded(id);
+      onUploaded(id, file ? { kind: "pdf", label: file.name } : text.trim() ? { kind: "text", label: text.trim().replace(/\s+/g, " ").slice(0, 80) } : { kind: "doi", label: doi.trim() });
     } catch (e) {
       fail(e instanceof Error ? e.message : "Upload failed", classifyError(e, { upload: file ? "file" : text.trim() ? "text" : "doi" }));
     } finally {
