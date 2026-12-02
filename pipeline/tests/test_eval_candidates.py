@@ -18,7 +18,8 @@ def test_work_row_needs_title_journal_year_and_article_type():
     assert ec.work_row(work("10.1/x", typ="book-chapter")) is None
 
 
-async def test_retracted_candidates_keep_retractions_only_and_cap_per_year():
+async def test_retracted_candidates_keep_retractions_only_and_cap_per_year(monkeypatch):
+    monkeypatch.setattr(ec, "PER_YEAR", 3)  # the module default is tuned for big runs; pin the cap this test checks
     notices = {"message": {"items": [
         {"update-to": [{"DOI": f"10.1/r{i}", "type": "retraction"}]} for i in range(5)
     ] + [{"update-to": [{"DOI": "10.1/corr", "type": "correction"}]}]}}
@@ -32,7 +33,7 @@ async def test_retracted_candidates_keep_retractions_only_and_cap_per_year():
 
     async with make_client(httpx.MockTransport(handler)) as c:
         rows = await ec.retracted_candidates(c, 10)
-    assert len(rows) == ec.PER_YEAR  # all five are from 2019
+    assert len(rows) == 3  # five retractions, all from 2019, capped at 3 per year
     assert all(r["label"] == "retracted" and r["doi"] != "10.1/corr" for r in rows)
 
 
