@@ -35,6 +35,34 @@ Project settings:
 - Node.js version: 22
 - Environment variables: `ANTHROPIC_API_KEY` (server-side only), optionally `ADJUST_DAILY_LIMIT`
 
+## Theme, tokens and the product name
+
+- **Themes:** dark by default, light through the toggle. The theme is the `data-theme` attribute on `<html>`, set before first paint by `lib/themeScript.ts`.
+- **Tokens:** colours, block colours and fonts are CSS variables at the top of `app/globals.css` (`--ground`, `--panel`, `--line`, `--text`, `--accent`, `--block-holds` and so on), exposed to Tailwind as `bg-panel`, `text-muted`, `border-line` and friends. Change a colour there, not in components. `test/contrast.test.ts` checks text on every block colour in both themes.
+- **Product name and copy:** `lib/site.ts` (wordmark, tagline, demo video link, the Topple Live credit and links). Setting `DEMO_VIDEO_URL` shows the hero's "Watch the demo" button.
+- **Routes:** `/` (demo tower, upload), `/p/[id]` (a live paper), `/settings` (provider, own key, models, spend limits), `/trust` (what Claude does and doesn't do, measured results), `/live` (the Topple Live extension).
+
+## Measured results (`public/eval-summary.json`)
+
+The home page's number tiles and the table on `/trust` read `public/eval-summary.json`. If the file is missing or fails the strict check in `lib/evalSummary.ts`, none of it renders, so nothing unmeasured is ever shown. Shape:
+
+```json
+{
+  "date": "2026-12-02",
+  "measures": [
+    { "id": "retraction_recall", "label": "Retractions caught", "numerator": 197, "denominator": 197,
+      "strict": { "numerator": 197, "denominator": 197 }, "how": "One sentence on how it was measured." }
+  ],
+  "limits": ["Limits to state wherever the numbers appear."]
+}
+```
+
+Tiles show only measures with the ids `retraction_recall`, `clean_flagged` and `fabrication_caught`. Build the file from `eval/results.md` after each run, keep the limits from `eval/HANDOFF.md`, and do not add a measure that was not run.
+
+## Checking the UI
+
+`npm test -w web`, `npm run typecheck -w web`, `npm run lint -w web` and `npm run build -w web` are all green. For the browser pass (axe, overflow, console, keyboard focus, reduced motion at 1440 and 390 px, light and dark), build, run `npx next start -p 3100` and drive every route with Playwright and axe-core; it is not part of CI.
+
 ## Known limits
 
 - `/api/adjust` limits, all in-memory **per server instance** (on serverless each instance counts on its own and resets on cold start; shared limits would need a store such as Upstash/KV):

@@ -1,16 +1,18 @@
+import Link from "next/link";
 import { WORDMARK } from "../lib/site";
 import { ThemeToggle } from "./ThemeToggle";
 
 const NAV = [
   { href: "/#demo", label: "Demo" },
   { href: "/#how", label: "How it works" },
-  { href: "/#trust", label: "Trust" },
+  { href: "/live", label: "Topple Live" },
+  { href: "/trust", label: "Trust" },
 ];
 
 export const btnPrimary =
-  "inline-flex min-h-11 items-center justify-center rounded-lg border-0 bg-ink px-5 text-[15px] font-semibold text-ground no-underline hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+  "box-border inline-flex min-h-11 items-center justify-center rounded-lg border-0 bg-ink px-5 text-[15px] font-semibold text-ground no-underline hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 export const btnSecondary =
-  "inline-flex min-h-11 items-center justify-center rounded-lg border border-solid border-line bg-transparent px-5 text-[15px] font-semibold text-ink no-underline hover:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+  "box-border inline-flex min-h-11 items-center justify-center rounded-lg border border-solid border-line bg-transparent px-5 text-[15px] font-semibold text-ink no-underline hover:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 
 function Mark() {
   return (
@@ -30,7 +32,7 @@ export default function SiteHeader() {
         <Mark />
         <span className="text-xl font-extrabold tracking-tight">{WORDMARK}</span>
       </div>
-      <nav aria-label="Main" className="flex items-center gap-x-3 sm:flex-wrap sm:gap-x-7 sm:gap-y-2">
+      <nav aria-label="Main" className="flex items-center gap-x-2 sm:flex-wrap sm:gap-x-7 sm:gap-y-2">
         {NAV.map((n) => (
           <a
             key={n.href}
@@ -47,9 +49,10 @@ export default function SiteHeader() {
           Settings
         </a>
         <ThemeToggle />
-        <a href="/#check" className={`${btnPrimary} px-4 sm:px-5`}>
+        {/* Hidden on phones: the hero's own button is right below, and the header has no room for it. */}
+        <Link href="/#check" className={`${btnPrimary} px-5 max-sm:hidden`}>
           Check a paper
-        </a>
+        </Link>
       </nav>
     </header>
   );

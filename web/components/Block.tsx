@@ -12,9 +12,10 @@ const CHAR_W = 7; // approximate glyph width at 12px
 const PAD = 8;
 const GLYPH_RESERVE = 16; // room kept free at the right edge for the status glyph
 
-function truncate(text: string, w: number): string {
+/** Does `text` need more than `w` px of label room (approximate glyph widths)? Then it is clipped and shows a "…" cue. */
+function overflows(text: string, w: number): boolean {
   const max = Math.max(1, Math.floor((w - 2 * PAD) / CHAR_W));
-  return text.length <= max ? text : `${text.slice(0, Math.max(0, max - 1))}…`;
+  return text.length > max;
 }
 
 export interface BlockProps {
@@ -52,6 +53,8 @@ export default function Block({
   const textFill = inkFor(theme);
   // Colour is never the only signal: fallen also tilts and is outlined, unresolved shows "?".
   const glyph = result.state === "fallen" ? "✕" : result.state === "unresolved" ? "?" : null;
+  const labelW = glyph ? w - GLYPH_RESERVE : w;
+  const cut = overflows(full, labelW);
   const reducedMotion = useReducedMotion() ?? false;
   const m = motionFor(result, pulled, { layer, width: w, reducedMotion });
   const animate = m.fall
@@ -91,7 +94,6 @@ export default function Block({
       onFocus={() => onHover(id)}
       onBlur={() => onHover(null)}
     >
-      <title>{full}</title>
       <motion.g data-slide={m.slideY} initial={false} animate={animate} style={{ transformBox: "fill-box", transformOrigin: "center" }}>
       {highlighted && (
         <rect
@@ -117,11 +119,22 @@ export default function Block({
       {selected && (
         <rect x={x - 1} y={y - 1} width={w + 2} height={h + 2} rx={5} fill="none" style={{ stroke: "var(--text)" }} strokeWidth={3} />
       )}
-      <text x={x + PAD} y={y + (ownData ? 19 : 27)} fontSize={12} fill={textFill}>
-        {truncate(full, glyph ? w - GLYPH_RESERVE : w)}
+      {/* The whole name is the text (so it always matches the accessible name); a clip keeps it clear of the glyph. */}
+      <clipPath id={`clip-${id}`}>
+        <rect x={x + PAD} y={y} width={Math.max(1, labelW - PAD - 4)} height={h} />
+      </clipPath>
+      <text x={x + PAD} y={y + (ownData ? 19 : 27)} fontSize={12} fill={textFill} clipPath={`url(#clip-${id})`} data-label="true">
+        {full}
       </text>
+      {cut && (
+        <g aria-hidden="true" fill={textFill} data-cut="true">
+          {[0, 1, 2].map((i) => (
+            <circle key={i} cx={x + labelW - 14 + i * 4} cy={y + (ownData ? 17 : 25)} r={1.1} />
+          ))}
+        </g>
+      )}
       {glyph && (
-        <text x={x + w - PAD} y={y + (ownData ? 19 : 27)} fontSize={14} fontWeight={700} textAnchor="end" fill={textFill} aria-hidden="true">
+        <text x={x + w - PAD} y={y + (ownData ? 19 : 27)} fontSize={14} fontWeight={700} textAnchor="end" fill={textFill} aria-hidden="true" data-glyph="true">
           {glyph}
         </text>
       )}
@@ -131,7 +144,7 @@ export default function Block({
         </text>
       )}
       {ownData && (
-        <text x={x + PAD} y={y + 35} fontSize={10} fontWeight={700} fill={textFill}>
+        <text x={x + PAD} y={y + 35} fontSize={10} fontWeight={700} fill={textFill} aria-hidden="true">
           Own data
         </text>
       )}

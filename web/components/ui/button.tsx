@@ -22,7 +22,7 @@ export function Button({ variant = "secondary", block = false, className, type =
     <button
       type={type}
       className={cn(
-        "inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border border-solid px-4 text-sm font-semibold",
+        "box-border inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border border-solid px-4 text-sm font-semibold",
         "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50",
         VARIANTS[variant],
         block && "w-full sm:w-auto",

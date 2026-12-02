@@ -32,16 +32,24 @@ export default function AdjustPanel({
 
   const [stale, setStale] = useState(false);
   const latest = useRef(state);
-  latest.current = state;
-
-  // A proposal is only valid for the graph it was previewed against.
   useEffect(() => {
+    latest.current = state;
+  });
+
+  // A proposal is only valid for the graph it was previewed against: when the graph changes under it, drop it and
+  // say so. (State adjusted during render, the documented pattern for state derived from props.)
+  const [seenGraph, setSeenGraph] = useState(state.graph);
+  if (state.graph !== seenGraph) {
+    setSeenGraph(state.graph);
     if (proposal && proposal.graph !== state.graph) {
       setProposal(null);
       setStale(true);
-      onPreview(null);
     }
-  }, [state.graph, proposal, onPreview]);
+  }
+  // Clearing the highlight on the tower is an external update, so it belongs in an effect.
+  useEffect(() => {
+    if (stale) onPreview(null);
+  }, [stale, onPreview]);
 
   const clear = () => {
     setProposal(null);
