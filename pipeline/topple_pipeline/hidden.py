@@ -61,7 +61,7 @@ def scan_hidden_text(doc: ParsedDoc) -> dict:
     for s in doc.spans:
         if not s.text.strip():
             continue
-        if is_white(s.color):
+        if is_white(s.color) and not s.backed:  # white on a colored band is a visible banner, not hidden
             add(s.page, "white_text", s.text)
         if is_tiny(s.size):
             add(s.page, "tiny_text", s.text)

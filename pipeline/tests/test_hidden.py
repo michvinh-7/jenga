@@ -168,3 +168,32 @@ def test_duplicates_dropped_and_text_truncated():
 
 def test_whitespace_only_spans_ignored():
     assert scan([(0, (72, 300), "   ", 11, pdfs.WHITE)])["status"] == "clean"
+
+
+# ---- white lettering on a colored band is visible, not hidden (journal banners) -------------
+
+MAROON = (0.54, 0.12, 0.35)
+
+
+def test_white_text_on_a_colored_band_is_clean():
+    r = scan_hidden_text(parse_pdf(pdfs.build_pdf(
+        extra=[(0, (72, 300), "REVIEW ARTICLE", 12, pdfs.WHITE)], bands=[(0, (60, 285, 300, 310), MAROON)])))
+    assert r == {"status": "clean", "hidden_text": []}
+
+
+def test_white_text_only_partly_on_a_band_is_still_hidden():
+    r = scan_hidden_text(parse_pdf(pdfs.build_pdf(
+        extra=[(0, (72, 300), "REVIEW ARTICLE", 12, pdfs.WHITE)], bands=[(0, (60, 285, 100, 310), MAROON)])))
+    assert reasons(r) == [(1, "white_text")]
+
+
+def test_white_text_on_a_white_band_is_still_hidden():
+    r = scan_hidden_text(parse_pdf(pdfs.build_pdf(
+        extra=[(0, (72, 300), "secret words", 12, pdfs.WHITE)], bands=[(0, (60, 285, 300, 310), pdfs.WHITE)])))
+    assert reasons(r) == [(1, "white_text")]
+
+
+def test_instruction_text_on_a_colored_band_is_still_flagged_as_instruction_like():
+    r = scan_hidden_text(parse_pdf(pdfs.build_pdf(
+        extra=[(0, (72, 300), INJECT, 11, pdfs.WHITE)], bands=[(0, (60, 285, 500, 310), MAROON)])))
+    assert reasons(r) == [(1, "instruction_like")]

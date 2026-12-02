@@ -46,6 +46,22 @@ def is_white(color: int) -> bool:
     return all(((color >> shift) & 0xFF) >= WHITE_MIN for shift in (16, 8, 0))
 
 
+def _color_bands(page: "pymupdf.Page") -> list[Rect]:
+    """Rectangles of the page's non-white filled shapes."""
+    bands: list[Rect] = []
+    for d in page.get_drawings():
+        fill = d.get("fill")
+        if fill and len(fill) >= 3 and not all(c * 255 >= WHITE_MIN for c in fill[:3]):
+            bands.append(tuple(d["rect"]))
+    return bands
+
+
+def _on_band(bbox: Rect, bands: list[Rect], slack: float = 1.0) -> bool:
+    x0, y0, x1, y1 = bbox
+    return any(b[0] - slack <= x0 and b[1] - slack <= y0 and x1 <= b[2] + slack and y1 <= b[3] + slack
+               for b in bands)
+
+
 def is_tiny(size: float) -> bool:
     return size < TINY_PT
 
@@ -64,6 +80,7 @@ class Span:
     color: int  # sRGB int
     bbox: Rect
     page_rect: Rect
+    backed: bool = False  # sits wholly on a visibly colored (non-white) filled shape: white lettering there is readable
 
 
 @dataclass
@@ -118,6 +135,7 @@ def parse_pdf(data: bytes) -> ParsedDoc:
                 raise ParseError("Paper is too long")
             pages.append(page_text)
             total_chars += len(page_text)
+            bands: list[Rect] | None = None  # computed only if the page has white text
             for block in page.get_text("dict", flags=_NO_CLIP, clip=_NO_CLIP_RECT)["blocks"]:
                 for line in block.get("lines", ()):
                     title_text = ""  # visible spans only: hidden big text must not become the title
@@ -126,7 +144,12 @@ def parse_pdf(data: bytes) -> ParsedDoc:
                         if not s["text"].strip():
                             continue
                         bbox = tuple(s["bbox"])
-                        spans.append(Span(number, s["text"], s["size"], s["color"], bbox, page_rect))
+                        backed = False
+                        if is_white(s["color"]):
+                            if bands is None:
+                                bands = _color_bands(page)
+                            backed = _on_band(bbox, bands)
+                        spans.append(Span(number, s["text"], s["size"], s["color"], bbox, page_rect, backed))
                         if not (is_white(s["color"]) or is_tiny(s["size"]) or is_off_page(bbox, page_rect)):
                             title_text += s["text"]
                             title_size = max(title_size, s["size"])
