@@ -13,7 +13,8 @@ REFS = ["[1] Vaswani et al. Attention is all you need. 2017.", "[2] Devlin et al
 Extra = tuple[int, tuple[float, float], str, float, tuple[float, float, float]]
 
 
-def build_pdf(extra: list[Extra] = (), metadata_title: str | None = None) -> bytes:
+def build_pdf(extra: list[Extra] = (), metadata_title: str | None = None,
+              bands: list[tuple[int, tuple[float, float, float, float], tuple[float, float, float]]] = ()) -> bytes:
     """Clean 2-page paper; `extra` adds (page_index, (x, y), text, size, rgb) spans."""
     doc = pymupdf.open()
     p1 = doc.new_page()
@@ -24,6 +25,8 @@ def build_pdf(extra: list[Extra] = (), metadata_title: str | None = None) -> byt
     p2.insert_text((72, 120), "References", fontsize=14, color=BLACK)
     for i, ref in enumerate(REFS):
         p2.insert_text((72, 145 + 16 * i), ref, fontsize=10, color=BLACK)
+    for page_index, rect, rgb in bands:  # filled rectangles drawn first, so later text sits on top
+        doc[page_index].draw_rect(pymupdf.Rect(*rect), color=None, fill=rgb)
     for page_index, pos, text, size, rgb in extra:
         doc[page_index].insert_text(pos, text, fontsize=size, color=rgb)
     if metadata_title is not None:
