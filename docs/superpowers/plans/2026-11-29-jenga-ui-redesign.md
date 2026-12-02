@@ -121,9 +121,25 @@
 - [ ] Tests: stage copy per status, counts derive from events, each banner appears for its condition, existing `ProgressStrip.test.tsx` updated for the new copy.
 - [ ] Acceptance: a recorded event stream replayed in tests produces the board 2 progression.
 
-## Task 9: Polish, verification and docs
+## Task 9: Topple Live page (what Kishan built)
 
-- [ ] Re-run the same UI pass used on the old app (Playwright with system Chrome and axe-core, desktop 1440 and phone 390, light and dark, both routes): zero axe violations, no horizontal overflow, console clean, load under 1 s locally, keyboard tab order and visible focus on every control, `prefers-reduced-motion` check. Screenshots attached to the PR.
+**Files:** new `web/app/live/page.tsx`, `web/components/LiveShowcase.tsx`, `web/public/live/` (copies of `screenshots/*.png`), `web/components/SiteHeader.tsx` (one nav link), `web/lib/site.ts` (credit and links), tests.
+
+Topple Live is the Chrome extension in `extension/` (claim-level checks of selected text, highlights on the page, a mini tower per claim, the number check, demo mode) with `POST /claims/check` behind it, plus the pitch deck in `presentation/`. The page shows it next to the paper tower, so a judge sees two ways in: a finished paper, and text as you write it.
+
+- [ ] `/live`: headline and one-line pitch; the three steps (select text, right-click or Ctrl/Cmd+Shift+Y, read the side panel); the screenshots from `screenshots/` (side panel, page highlights, pull a source, number check, empty state, light theme) with alt text; a short "what a verdict means" list in the extension's own words (supported, shaky, unsupported, couldn't verify), not the web app's.
+- [ ] The number check gets its own block: a figure like "45%" that no backing abstract contains is flagged as possibly invented or misquoted.
+- [ ] A "try the sample" example reusing the extension's saved sample, labelled exactly as the extension labels it (illustrative, or a saved real check). Nothing reads as a live result unless it is one.
+- [ ] Install steps for the unpacked extension (it is not on the Chrome Web Store), copied from `extension/README.md` and kept in sync with it.
+- [ ] A credits line naming Kishan Rishik Kota for Topple Live and the pitch deck, and a link to the deck PDF. The owner confirms spelling and handle first (see handoffs).
+- [ ] Header nav gets "Topple Live"; the home page gets one link to `/live` under the demo.
+- [ ] Tests: `/live` renders the steps, every screenshot has alt text and an existing file, the sample is labelled, the nav link points at `/live`; no figure on the page is missing from the repo (no invented accuracy numbers).
+- [ ] Acceptance: at 390 px nothing clips or scrolls sideways; works with no API URL set (it is a static page); both themes.
+
+## Task 10: Polish, verification and docs
+
+- [ ] Polish whatever looks rough once the real demo paper is on the deployed site. A real paper's tower is the test: long names, many sources, the '+N more' chip, a fallen tower, an empty tower. Fix what a judge would notice first.
+- [ ] Re-run the same UI pass used on the old app (Playwright with system Chrome and axe-core, desktop 1440 and phone 390, light and dark, every route including `/settings`, `/trust` and `/live`): zero axe violations, no horizontal overflow, console clean, load under 1 s locally, keyboard tab order and visible focus on every control, `prefers-reduced-motion` check. Screenshots attached to the PR.
 - [ ] Contrast tests green for both themes; manual spot check that text on blocks is legible.
 - [ ] Lighthouse accessibility and performance on `/` (record the scores; fix anything under 90 that is ours).
 - [ ] `web/README.md`: theme, tokens, how to change the product name, how to add `eval-summary.json`.
@@ -132,8 +148,8 @@
 ---
 
 ## Order and effort
-1 and 2 are independent of layout and go first. 3 needs 1 and 2. 4 needs 3. 5 needs 1 and 2. 6 needs 3 and 5. 7 and 8 are independent after 1. 9 last.
-Rough effort: Tasks 1, 2 about half a day; 3, 4 about a day; 5, 6 about a day; 7, 8 about a day; 9 half a day. Four working days, so Dec 4 with no slack. If time runs short, cut in this order: Task 7 tiles, Task 6 sentence, Task 8 drop-zone restyle. Never cut Tasks 2, 3 or 5.
+1 and 2 are independent of layout and go first. 3 needs 1 and 2. 4 needs 3. 5 needs 1 and 2. 6 needs 3 and 5. 7, 8 and 9 are independent after 1 (9 is a static page and can run alongside anything). 10 last.
+Rough effort: Tasks 1, 2 about half a day; 3, 4 about a day; 5, 6 about a day; 7, 8 about a day; 9 half a day. Task 9 is about half a day. If time runs short, cut in this order: Task 7 tiles, Task 6 sentence, Task 8 drop-zone restyle, and trim Task 9 to the steps, two screenshots and the credit. Never cut Tasks 2, 3 or 5.
 
 ## Risks
 - **Lockfile and CI on Linux.** Adding packages previously broke CI (missing platform binaries). Task 1 regenerates the lockfile the proven way and confirms on a PR before anything else builds on it.
@@ -146,4 +162,5 @@ Rough effort: Tasks 1, 2 about half a day; 3, 4 about a day; 5, 6 about a day; 7
 - Final product name (one constant in `SiteHeader`).
 - Demo video link (hides the "Watch the demo" button until set).
 - Run the eval, then supply `eval-summary.json` (or ask me to build it from `eval/results.md`).
-- Replace `demo.json` with the real demo paper through `jenga precompute`.
+- Replace `demo.json` with the real demo paper through `topple precompute`.
+- Confirm how Kishan should be credited on `/live` (name, handle, link) and that the screenshots in `screenshots/` are the ones to show.
