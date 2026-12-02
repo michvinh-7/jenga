@@ -4,7 +4,11 @@ FastAPI service that turns an uploaded paper (PDF, pasted text or a DOI) into a 
 
 ## Endpoints
 
-`GET /healthz`, `POST /claims/check` (below), `POST /papers`, `GET /papers/{id}/events` (server-sent events), `GET /papers/{id}/graph`, `GET /papers/{id}/report`, `POST /papers/{id}/pull`, `POST /papers/{id}/override`, `PUT /papers/{id}/overrides`. Request and event shapes are defined in [`contract/events.md`](../contract/events.md).
+`GET /healthz`, `POST /claims/check` (below), `POST /papers`, `GET /papers/{id}/events` (server-sent events), `GET /papers/{id}/graph`, `GET /papers/{id}/report`, `POST /papers/{id}/pull`, `POST /papers/{id}/override`, `PUT /papers/{id}/overrides`, `GET /library` and `POST /library/{id}/open` (below). Request and event shapes are defined in [`contract/events.md`](../contract/events.md).
+
+## Library (search finished papers)
+
+`GET /library?q=&limit=` lists finished papers (summaries only: title, DOI, counts, retractions; newest first, `limit` 1–100, `q` words must all appear in the title or DOI). Only papers checked **by DOI**, plus the demo, are listed: uploaded PDFs and pasted text are someone's own material and never are. `POST /library/{id}/open` gives the caller a **copy** (source kind `copy`, no overrides or pulls, no client IP so it doesn't use up their new-paper allowance) and returns its id, so one visitor's edits never change the shared paper; the demo is returned as itself (read-only). 30 opens per IP per hour. Copies are not listed again and expire with the usual retention.
 
 ## Claim checks for short text (Topple Live)
 

@@ -146,17 +146,44 @@ class Store:
             ))
         return pid
 
-    def get_paper(self, paper_id: str) -> PaperRow | None:
-        with self._connect() as c:
-            r = c.execute(select(papers).where(papers.c.id == paper_id)).mappings().first()
-        if r is None:
-            return None
+    @staticmethod
+    def _to_row(r) -> PaperRow:
         graph = Graph.model_validate_json(r["graph_json"]) if r["graph_json"] else None
         return PaperRow(
             id=r["id"], status=r["status"], source_kind=r["source_kind"], source_ref=r["source_ref"],
             client_ip=r["client_ip"], created_at=r["created_at"], graph=graph,
             error_stage=r["error_stage"], error_message=r["error_message"], grade_model=r["grade_model"],
         )
+
+    def get_paper(self, paper_id: str) -> PaperRow | None:
+        with self._connect() as c:
+            r = c.execute(select(papers).where(papers.c.id == paper_id)).mappings().first()
+        return None if r is None else self._to_row(r)
+
+    @staticmethod
+    def _in_library():
+        """Finished papers that came from a public DOI, plus the demo. Uploaded PDFs and pasted text are
+        someone's own material and are never listed; copies made from the library are not listed twice."""
+        return (papers.c.status == "done") & papers.c.graph_json.is_not(None) & (
+            (papers.c.source_kind == "doi") | (papers.c.id == DEMO_ID))
+
+    def library_paper(self, paper_id: str) -> PaperRow | None:
+        with self._connect() as c:
+            r = c.execute(select(papers).where(papers.c.id == paper_id, self._in_library())).mappings().first()
+        return None if r is None else self._to_row(r)
+
+    def list_library(self, limit: int = 300) -> list[PaperRow]:
+        """Newest first. A row whose graph no longer parses is skipped, not fatal."""
+        with self._connect() as c:
+            rs = c.execute(select(papers).where(self._in_library()).order_by(papers.c.created_at.desc())
+                           .limit(limit)).mappings().all()
+        out = []
+        for r in rs:
+            try:
+                out.append(self._to_row(r))
+            except ValueError:
+                continue
+        return out
 
     def _update(self, paper_id: str, **values) -> None:
         with self._begin() as c:
