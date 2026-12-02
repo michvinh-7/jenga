@@ -31,6 +31,9 @@ CROSSREF = "https://api.crossref.org/works"
 OPENALEX = "https://api.openalex.org/works"
 HANDLE = "https://doi.org/api/handles/"
 PER_YEAR = 3
+PACE = 0.6  # seconds between calls: Crossref's public pool rate-limits bursts
+BACKOFF = 8.0  # seconds to wait after a rate-limited call before trying again
+ROUNDS = 4  # get_json already retries once inside each round
 
 ARXIV = [  # real arXiv DOIs (DataCite); confirmed against doi.org at run time
     ("Vaswani A et al. Attention is all you need. arXiv 2017.", "10.48550/arXiv.1706.03762",
@@ -68,6 +71,21 @@ FABRICATED = [
 ]
 
 
+async def _get(client: httpx.AsyncClient, url: str, params: dict | None = None, **kw) -> dict | None:
+    """get_json with pacing and a few patient retries. None means 404; UpstreamError means it never answered."""
+    for attempt in range(ROUNDS):
+        await asyncio.sleep(PACE)
+        try:
+            return await get_json(client, url, params, **kw)
+        except UpstreamError:
+            if attempt == ROUNDS - 1:
+                raise
+            print(f"  rate limited or unavailable ({httpx.URL(url).host}); waiting {BACKOFF * (attempt + 1):.0f}s",
+                  file=sys.stderr)
+            await asyncio.sleep(BACKOFF * (attempt + 1))
+    raise UpstreamError("unreachable")
+
+
 def work_row(m: dict) -> dict | None:
     """A citations.jsonl row from a Crossref work, or None if it lacks what the eval needs."""
     titles, venues = m.get("title"), m.get("container-title")
@@ -91,8 +109,11 @@ def work_row(m: dict) -> dict | None:
 async def retracted_candidates(client: httpx.AsyncClient, n: int) -> list[dict]:
     dois: list[str] = []
     for _ in range(4):  # each sample is random, so repeat until there are enough distinct DOIs
-        data = await get_json(client, CROSSREF, polite_params({
-            "filter": "update-type:retraction,from-pub-date:2008-01-01", "sample": 100, "select": "DOI,update-to"}))
+        try:
+            data = await _get(client, CROSSREF, polite_params({
+                "filter": "update-type:retraction,from-pub-date:2008-01-01", "sample": 100, "select": "DOI,update-to"}))
+        except UpstreamError:
+            continue
         items = ((data or {}).get("message") or {}).get("items") or []
         for it in items:
             for u in it.get("update-to") or []:
@@ -101,6 +122,8 @@ async def retracted_candidates(client: httpx.AsyncClient, n: int) -> list[dict]:
                     dois.append(d.lower())
         if len(dois) >= n * 4:
             break
+    if not dois:
+        raise SystemExit("Crossref returned no retraction notices (rate limited?). Set CONTACT_EMAIL and rerun in a minute.")
     random.shuffle(dois)
     rows: list[dict] = []
     per_year: dict[int, int] = {}
@@ -108,7 +131,7 @@ async def retracted_candidates(client: httpx.AsyncClient, n: int) -> list[dict]:
         if len(rows) >= n:
             break
         try:
-            data = await get_json(client, f"{CROSSREF}/{d}", polite_params())
+            data = await _get(client, f"{CROSSREF}/{d}", polite_params())
         except UpstreamError:
             continue
         row = work_row((data or {}).get("message") or {})
@@ -119,7 +142,7 @@ async def retracted_candidates(client: httpx.AsyncClient, n: int) -> list[dict]:
 
 
 async def has_notice(client: httpx.AsyncClient, doi: str) -> bool:
-    data = await get_json(client, CROSSREF, polite_params({"filter": f"updates:{doi}", "rows": 1}))
+    data = await _get(client, CROSSREF, polite_params({"filter": f"updates:{doi}", "rows": 1}))
     return bool(((data or {}).get("message") or {}).get("items"))
 
 
@@ -128,13 +151,16 @@ async def control_for(client: httpx.AsyncClient, row: dict) -> dict | None:
     if not row.get("_issn"):
         return None
     y = row["year"]
-    data = await get_json(client, CROSSREF, polite_params({
-        "filter": f"issn:{row['_issn']},type:journal-article,from-pub-date:{y}-01-01,until-pub-date:{y}-12-31",
-        "sample": 8, "select": "DOI,title,author,container-title,issued,type,ISSN,update-to"}))
-    for m in ((data or {}).get("message") or {}).get("items") or []:
-        cand = work_row(m)
-        if cand and cand["doi"] != row["doi"] and not m.get("update-to") and not await has_notice(client, cand["doi"]):
-            return {**cand, "label": "ok"}
+    try:
+        data = await _get(client, CROSSREF, polite_params({
+            "filter": f"issn:{row['_issn']},type:journal-article,from-pub-date:{y}-01-01,until-pub-date:{y}-12-31",
+            "sample": 8, "select": "DOI,title,author,container-title,issued,type,ISSN,update-to"}))
+        for m in ((data or {}).get("message") or {}).get("items") or []:
+            cand = work_row(m)
+            if cand and cand["doi"] != row["doi"] and not m.get("update-to") and not await has_notice(client, cand["doi"]):
+                return {**cand, "label": "ok"}
+    except UpstreamError:
+        return None  # skip this paper; the others still get a control
     return None
 
 
@@ -142,7 +168,7 @@ async def arxiv_controls(client: httpx.AsyncClient) -> list[dict]:
     rows = []
     for raw, doi, title, year in ARXIV:
         try:
-            h = await get_json(client, HANDLE + doi, json_404=True)
+            h = await _get(client, HANDLE + doi, json_404=True)
         except UpstreamError:
             continue
         if h and h.get("responseCode") == 1:
@@ -155,18 +181,18 @@ async def really_absent(client: httpx.AsyncClient, doi: str | None, title: str) 
     """True only if no registry knows this reference: DOI (when given) and title both come up empty."""
     try:
         if doi:
-            if (await get_json(client, f"{CROSSREF}/{doi}", polite_params())) is not None:
+            if (await _get(client, f"{CROSSREF}/{doi}", polite_params())) is not None:
                 return False
-            if (await get_json(client, f"{OPENALEX}/doi:{doi}", polite_params())) is not None:
+            if (await _get(client, f"{OPENALEX}/doi:{doi}", polite_params())) is not None:
                 return False
-            h = await get_json(client, HANDLE + doi, json_404=True)
+            h = await _get(client, HANDLE + doi, json_404=True)
             if h is not None and h.get("responseCode") == 1:
                 return False
-        oa = await get_json(client, OPENALEX, polite_params({"search": title, "per_page": 5}))
+        oa = await _get(client, OPENALEX, polite_params({"search": title, "per_page": 5}))
         for w in (oa or {}).get("results") or []:
             if isinstance(w.get("title"), str) and _similar(title, w["title"]) >= 0.9:
                 return False
-        cr = await get_json(client, CROSSREF, polite_params({"query.bibliographic": title, "rows": 3}))
+        cr = await _get(client, CROSSREF, polite_params({"query.bibliographic": title, "rows": 3}))
         for m in ((cr or {}).get("message") or {}).get("items") or []:
             t = (m.get("title") or [""])[0]
             if isinstance(t, str) and _similar(title, t) >= 0.9:

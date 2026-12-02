@@ -1,7 +1,9 @@
 import httpx
+import pytest
 
 from topple_pipeline import eval_candidates as ec
-from topple_pipeline.http import make_client
+from topple_pipeline import http
+from topple_pipeline.http import UpstreamError, make_client
 
 
 def work(doi, title="A study of something measurable in adults", year=2018, venue="J Test", typ="journal-article"):
@@ -57,3 +59,30 @@ async def test_really_absent_is_true_when_nothing_matches_and_false_when_a_regis
 
     async with make_client(httpx.MockTransport(lambda r: httpx.Response(503))) as c:
         assert not await ec.really_absent(c, None, "A made up title about nothing in particular")
+
+
+@pytest.fixture(autouse=True)
+def _no_waiting(monkeypatch):
+    monkeypatch.setattr(ec, "PACE", 0)
+    monkeypatch.setattr(ec, "BACKOFF", 0)
+    monkeypatch.setattr(http, "RETRY_DELAY", 0)
+
+
+async def test_a_rate_limited_call_is_retried_after_a_pause():
+    answers = iter([httpx.Response(429), httpx.Response(429), httpx.Response(429), httpx.Response(429),
+                    httpx.Response(200, json={"message": {"items": []}})])
+    async with make_client(httpx.MockTransport(lambda r: next(answers))) as c:
+        data = await ec._get(c, ec.CROSSREF, {})
+    assert data == {"message": {"items": []}}
+
+
+async def test_a_call_that_keeps_failing_raises_so_a_failure_is_never_read_as_absence():
+    async with make_client(httpx.MockTransport(lambda r: httpx.Response(429))) as c:
+        with pytest.raises(UpstreamError):
+            await ec._get(c, ec.CROSSREF, {})
+
+
+async def test_a_control_lookup_that_fails_skips_that_paper_only():
+    row = {"doi": "10.1/a", "year": 2018, "_issn": "1234-5678"}
+    async with make_client(httpx.MockTransport(lambda r: httpx.Response(429))) as c:
+        assert await ec.control_for(c, row) is None
