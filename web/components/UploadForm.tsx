@@ -40,7 +40,7 @@ export default function UploadForm({ source, onUploaded }: { source: PaperSource
     }
   }
 
-  const field = "min-h-11 w-full rounded-lg border border-solid border-line bg-panel px-3 py-2 text-ink";
+  const field = "box-border min-h-11 w-full rounded-lg border border-solid border-line bg-panel px-3 py-2 text-ink";
   return (
     <form onSubmit={submit} className="upload-form flex flex-col gap-4">
       <label className="flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed border-line bg-panel p-6 text-center hover:border-accent focus-within:border-accent">
