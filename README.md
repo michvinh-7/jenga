@@ -91,14 +91,21 @@ Run the demo (no API key, no backend):
 npm run dev -w web          # http://localhost:3000
 ```
 
-Run the full app, checking real papers:
+Run the full app, checking real papers. Set it up once with two env files (both git-ignored):
 
 ```sh
-export ANTHROPIC_API_KEY=sk-ant-...
-topple doctor               # checks your setup; free
-topple serve                # the API the web app talks to
-NEXT_PUBLIC_API_URL=http://localhost:8000 npm run dev -w web
+cp .env.example .env                  # then put your ANTHROPIC_API_KEY in it
+echo "NEXT_PUBLIC_API_URL=http://localhost:8000" > web/.env.local
 ```
+
+Then, each time:
+
+```sh
+topple serve                # the API (reads .env when run from the repo root)
+npm run dev -w web          # the web app, in a second terminal
+```
+
+`topple doctor` checks your setup for free. Variables already set in your shell win over `.env`.
 
 Other commands: `topple precompute` (run one paper as the demo, costs Claude credits) and `topple eval` (measure accuracy on labelled examples). Each has `--help`.
 
