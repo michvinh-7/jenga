@@ -26,7 +26,7 @@ from topple_pipeline.store import Store
 log = logging.getLogger(__name__)
 
 RESOLVE_CONCURRENCY = 8
-CHECK_CONCURRENCY = 8
+CHECK_CONCURRENCY = 3
 GRADE_CONCURRENCY = 5
 GENERIC_ERROR = "Something went wrong while checking this paper"
 INTERRUPTED = "The check was interrupted"

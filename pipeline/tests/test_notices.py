@@ -170,11 +170,21 @@ async def test_bad_response_is_ok_unchecked(resp):
     assert st.cache_get("notices", DOI) is None
 
 
-async def test_upstream_503_twice_retries_once():
+async def test_upstream_503_throughout_gives_up_after_two_rounds():
     net = Net(httpx.Response(503))
     res = await check_notices(net.client, store(), DOI)
     assert res == NoticeResult("ok", None, False)
-    assert len(net.requests) == 2
+    assert len(net.requests) == 4
+
+
+async def test_a_second_round_rescues_a_rate_limited_lookup():
+    answers = iter([httpx.Response(429), httpx.Response(429),
+                    httpx.Response(200, json=load("crossref_updates_retraction"))])
+    net = Net(None)
+    net.handle = lambda request: (net.requests.append(request), next(answers))[1]
+    net.client = make_client(httpx.MockTransport(net.handle))
+    res = await check_notices(net.client, store(), DOI)
+    assert res == NoticeResult("retracted", "https://doi.org/10.1234/notice.ret.1", True)
 
 
 async def test_openalex_retracted_crossref_none():
