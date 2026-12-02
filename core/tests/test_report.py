@@ -178,9 +178,10 @@ def test_untrusted_text_cannot_forge_report_structure():
     md = render_markdown(g)
     lines = md.splitlines()
     headings = [ln for ln in lines if ln.startswith("#")]
-    assert headings[0].startswith("# Real title ") and len(headings) == 5
+    assert headings[0].startswith("# Real title ") and len(headings) == 6
     assert [h for h in headings[1:]] == [
-        "## Fallen conclusions", "## Wobbling conclusions", "## Unscored", "## Overrides"]
+        "## Fallen conclusions", "## Wobbling conclusions", "## Unscored", "## Sources with problems",
+        "## Overrides"]
     assert not any(ln.startswith("- pin") or ln.startswith("Integrity") or ln.startswith("**") for ln in lines)
     assert not any(ln.startswith("  - Ref 9") or ln.startswith("- Forged") for ln in lines)
     assert "<script>" not in md and "&lt;script&gt;" in md
@@ -223,3 +224,22 @@ def test_no_single_source_line(monkeypatch):
     monkeypatch.setattr(report, "sinking_edges", lambda g, r, nid: [])
     md = report.render_markdown(load_graph(FIX / "mock_tower.json"))
     assert "- Conclusion 2 (con2)\n  - No single source identified" in section(md, "Fallen conclusions")
+
+
+def test_sources_with_problems_lists_retracted_and_unresolved_sources():
+    g = load_graph(FIX / "mock_tower.json")
+    ref = next(n for n in g.nodes if n.id == "ref2")
+    ref.status = "unresolved"
+    md = render_markdown(g)
+    assert md.index("## Unscored") < md.index("## Sources with problems") < md.index("## Overrides")
+    sec = section(md, "Sources with problems")
+    assert "- Ref 3 (ref3) — retracted" in sec
+    assert "- Ref 2 (ref2) — unresolved, could not be looked up" in sec
+
+
+def test_sources_with_problems_says_none_when_every_source_is_clean():
+    g = load_graph(FIX / "mock_tower.json")
+    for n in g.nodes:
+        if n.layer == "citation":
+            n.status = "ok"
+    assert section(render_markdown(g), "Sources with problems").strip() == "- None"
