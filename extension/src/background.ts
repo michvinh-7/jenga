@@ -1,5 +1,6 @@
 // Service worker: the right-click menu and shortcut, the API call, and the shared state.
 import { checkClaims } from "./api";
+import { stripMarkdown } from "./markdown";
 import { loadSettings } from "./settings";
 import { createChecker, highlightMessage, IDLE, STATE_KEY, type HighlightOutcome, type LiveState, type Message } from "./state";
 
@@ -64,6 +65,6 @@ chrome.commands.onCommand.addListener((command, tab) => {
 });
 
 chrome.runtime.onMessage.addListener((msg: Message, sender) => {
-  if (msg.type === "topple:check-text" && !sender.tab) void run(msg.text, null);  // pasted in the panel
+  if (msg.type === "topple:check-text" && !sender.tab) void run(stripMarkdown(msg.text), null);  // pasted in the panel: drop markdown, math and link chips
   return false;
 });

@@ -37,6 +37,10 @@ const STATUS_LABEL: Record<string, string> = {
   unresolved: "Couldn't look this up",
 };
 
+/** Shown under "Couldn't verify": it is not a finding that the claim is wrong. */
+export const UNVERIFIED_NOTE =
+  "This doesn't mean it's wrong. No abstract Topple could read settles it, which is common for textbook or background facts that papers don't restate.";
+
 export interface SourceView {
   node: GraphNode;
   edge: Edge;
@@ -139,6 +143,7 @@ export function renderClaim(doc: Document, claim: ClaimResult, focused = false, 
   score.title = "How well the evidence holds this claim up";
   head.append(badge, score);
   card.append(head, el(doc, "p", "claim-text", claim.text));
+  if (claim.verdict === "unverified") card.append(el(doc, "p", "unverified-note", UNVERIFIED_NOTE));
   if (claim.query) card.append(el(doc, "p", "search-note", `Searched for papers on “${claim.query}”`));
   const figuresNote = numbersNote(claim);
   if (figuresNote) {

@@ -141,3 +141,13 @@ describe("helpers", () => {
     expect(r.querySelector(".edge-verdict")).toBeNull();
   });
 });
+
+describe("the couldn't-verify note", () => {
+  it("explains that it isn't a finding of wrongness, only on unverified claims", async () => {
+    const { renderClaim } = await import("../src/render");
+    const unverified = renderClaim(document, namedClaim({ verdict: "unverified", state: "unscored", score: null }));
+    expect(unverified.querySelector(".unverified-note")?.textContent).toContain("doesn't mean it's wrong");
+    const supported = renderClaim(document, namedClaim({ verdict: "supported", state: "stable" }));
+    expect(supported.querySelector(".unverified-note")).toBeNull();
+  });
+});
