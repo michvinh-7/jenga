@@ -130,6 +130,17 @@ export function numbersNote(claim: ClaimResult): string | null {
   return null;  // no_support: the verdict already says nothing backs it
 }
 
+/** Warns when the text's own sources couldn't be looked up and the verdict rests on papers Topple found instead.
+    Not an accusation: real books and reports fail lookup too. */
+export function citationNote(claim: ClaimResult): string | null {
+  const sources = sourcesOf(claim);
+  const named = sources.filter((s) => s.origin === "named");
+  if (named.length === 0 || named.some((s) => s.node.status !== "unresolved")) return null;
+  if (!sources.some((s) => s.origin === "found")) return null;
+  const [what, check] = named.length === 1 ? ["source", "that source"] : ["sources", "those sources"];
+  return `\u26a0 Topple couldn't look up the ${what} your text cites. The evidence below comes from other papers it found, so check ${check} yourself.`;
+}
+
 export function renderClaim(doc: Document, claim: ClaimResult, focused = false, mountTower?: MountTower): HTMLElement {
   const card = el(doc, "article", `claim verdict-${claim.verdict}${focused ? " focused" : ""}`);
   card.id = `claim-${claim.id}`;
@@ -143,6 +154,12 @@ export function renderClaim(doc: Document, claim: ClaimResult, focused = false, 
   score.title = "How well the evidence holds this claim up";
   head.append(badge, score);
   card.append(head, el(doc, "p", "claim-text", claim.text));
+  const unlooked = citationNote(claim);
+  if (unlooked) {
+    const note = el(doc, "p", "citation-note", unlooked);
+    note.setAttribute("role", "note");
+    card.append(note);
+  }
   if (claim.verdict === "unverified") card.append(el(doc, "p", "unverified-note", UNVERIFIED_NOTE));
   if (claim.query) card.append(el(doc, "p", "search-note", `Searched for papers on “${claim.query}”`));
   const figuresNote = numbersNote(claim);
