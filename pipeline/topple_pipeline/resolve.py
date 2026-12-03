@@ -108,8 +108,22 @@ def _norm_title(t: str) -> str:
     return re.sub(r"[^a-z0-9]", "", t.lower())
 
 
+# Publishers rename a retracted work ("RETRACTED ARTICLE: ..."). The notice that retracts it
+# ("Retraction Note: ...") is a different record with almost the same title.
+_RETRACTED_PREFIX = re.compile(r"^\s*retracted(\s+article)?\s*:\s*", re.IGNORECASE)
+_NOTICE_PREFIX = re.compile(r"^\s*retraction(\s+(note|notice))?\s*:", re.IGNORECASE)
+
+
+def _work_title(t: str) -> str:
+    """The title the work had before it was retracted, normalised."""
+    return _norm_title(_RETRACTED_PREFIX.sub("", t))
+
+
 def _similar(a: str, b: str) -> float:
-    na, nb = _norm_title(a), _norm_title(b)
+    """How alike a cited title `a` and a registry title `b` are."""
+    if _NOTICE_PREFIX.match(b) and not _NOTICE_PREFIX.match(a):
+        return 0.0
+    na, nb = _work_title(a), _work_title(b)
     if not na or not nb:
         return 0.0
     return SequenceMatcher(None, na, nb).ratio()
@@ -347,10 +361,13 @@ async def _by_raw(client: httpx.AsyncClient, ref: RefInput) -> Resolved:
     msg = data.get("message") if data else None
     items = msg.get("items") if isinstance(msg, dict) else None
     norm_raw = _norm_title(raw)
-    for m in items if isinstance(items, list) else []:
-        t = m.get("title") if isinstance(m, dict) else None
-        if isinstance(t, list) and t and isinstance(t[0], str) and _title_ok(t[0]) and _norm_title(t[0]) in norm_raw:
-            return _from_crossref(ref, m)
+    # Titles exactly as registered first, so a reference to a retraction notice finds the notice;
+    # then without a "RETRACTED" prefix, which a reference printed earlier will not carry.
+    for as_compared in (_norm_title, _work_title):
+        for m in items if isinstance(items, list) else []:
+            t = m.get("title") if isinstance(m, dict) else None
+            if isinstance(t, list) and t and isinstance(t[0], str) and _title_ok(t[0]) and as_compared(t[0]) in norm_raw:
+                return _from_crossref(ref, m)
     return _plain(ref, "unresolved")
 
 
