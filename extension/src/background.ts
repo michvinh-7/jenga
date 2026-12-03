@@ -1,5 +1,6 @@
 // Service worker: the right-click menu and shortcut, the API call, and the shared state.
 import { checkClaims } from "./api";
+import { saveCheck } from "./history";
 import { stripMarkdown } from "./markdown";
 import { loadSettings } from "./settings";
 import { createChecker, highlightMessage, IDLE, STATE_KEY, type HighlightOutcome, type LiveState, type Message } from "./state";
@@ -18,6 +19,7 @@ const run = createChecker({
   setState,
   check: async (text, signal) => checkClaims(await loadSettings(), text, fetch, signal),
   onDone: async (done) => {
+    await saveCheck(chrome.storage.local, done.text, done.result, Date.now());
     if (done.tabId === null) return;  // pasted into the panel: nothing on a page to mark
     let outcome: HighlightOutcome = "changed";
     try {

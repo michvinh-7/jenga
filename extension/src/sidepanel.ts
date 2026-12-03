@@ -1,6 +1,8 @@
 // Side panel: shows the current check and lets the user paste text to check.
 import { MAX_TEXT_CHARS } from "./api";
 import type { ClaimResult } from "./api";
+import { clearHistory, deleteCheck, HISTORY_KEY, loadHistory } from "./history";
+import { renderHistory } from "./historyView";
 import { loadSample } from "./sample";
 import { renderState, tickElapsed } from "./render";
 import { followTheme } from "./settings";
@@ -59,9 +61,45 @@ form.addEventListener("submit", (e) => {
   if (input.value.trim()) checkText(input.value);
 });
 
+// Past checks: a view over the panel. Reopening one shows the saved result; nothing is sent anywhere.
+const past = document.getElementById("history")!;
+const historyButton = document.getElementById("open-history")!;
+let savedRun = 0;
+
+function showHistoryView(open: boolean): void {
+  past.hidden = !open;
+  form.hidden = open;
+  results.hidden = open;
+  historyButton.setAttribute("aria-expanded", String(open));
+}
+
+async function drawHistory(): Promise<void> {
+  renderHistory(past, await loadHistory(chrome.storage.local), {
+    onOpen: (e) => {
+      showHistoryView(false);
+      input.value = e.text;
+      apply({ status: "done", text: e.text, tabId: null, runId: -(1_000_000 + ++savedRun), result: e.result, saved: { at: e.at } });
+      window.scrollTo(0, 0);
+    },
+    onDelete: (id) => void deleteCheck(chrome.storage.local, id),
+    onClear: () => void clearHistory(chrome.storage.local),
+  });
+}
+
+historyButton.addEventListener("click", async () => {
+  if (!past.hidden) return showHistoryView(false);
+  await drawHistory();
+  showHistoryView(true);
+});
+
+chrome.storage.local.onChanged.addListener((changes) => {
+  if (changes[HISTORY_KEY] && !past.hidden) void drawHistory();
+});
+
 chrome.storage.session.onChanged.addListener((changes) => {
   const change = changes[STATE_KEY];
   if (!change) return;
+  showHistoryView(false);  // a check started from a page: show it
   apply((change.newValue as LiveState | undefined) ?? IDLE);
 });
 
