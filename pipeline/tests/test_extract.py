@@ -353,3 +353,11 @@ def test_total_cite_links_capped_in_claim_order():
 def test_prompt_asks_for_a_title_on_every_reference():
     from topple_pipeline.extract import SYSTEM
     assert "Always give the title" in SYSTEM
+
+
+def test_prompt_makes_a_borrowed_data_source_central():
+    """Wording only: whether the model follows it needs a live run."""
+    from topple_pipeline.extract import SYSTEM
+    rule = next(line for line in SYSTEM.splitlines() if line.startswith("- Borrowed data:"))
+    for phrase in ('"cited" claim (not "own_data")', 'every conclusion that depends', 'stays "context"'):
+        assert phrase in rule

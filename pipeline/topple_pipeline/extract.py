@@ -40,6 +40,7 @@ Record, by calling the record_structure tool:
 - conclusions: the findings stated in the abstract or the conclusion section. In `rests_on`, list the claims each conclusion depends on.
 - Give each claim a unique key and its `page` number taken from the nearest preceding [page N] marker.
 - Mark a link "central" when the claim or conclusion depends on that reference or claim to hold, and "context" when it is only background.
+- Borrowed data: when the paper's own results are computed from data taken from a cited source, record the sentence that says so as a "cited" claim (not "own_data"), mark its link to that source "central", and list it as "central" in the `rests_on` of every conclusion that depends on those results. Data that is only mentioned, compared with or used as background stays "context".
 - Keep texts faithful to the paper, in reading order."""
 
 _ROLE = {"type": "string", "enum": list(ROLES)}
