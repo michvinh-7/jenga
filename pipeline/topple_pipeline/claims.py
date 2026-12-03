@@ -12,7 +12,8 @@ Roles follow the tower's rules:
 - a named source no registry could look up (LLM text often cites just "Smith et al., 2020") is
   `context`: it can't be scored, so it must not hold the claim up or knock it down;
 - a paper found by search is `context` (found evidence is averaged, so mixed findings make the
-  claim wobble rather than fall, and an unrelated hit graded cant_verify is left out).
+  claim wobble rather than fall, and an unrelated hit graded cant_verify is left out). A retracted paper
+  among the search hits is dropped altogether.
 A claim gets the search when none of its named sources could be looked up.
 """
 
@@ -197,7 +198,7 @@ async def find_evidence(client: httpx.AsyncClient, store: Store, claim: ClaimDra
     if cached and cache_fresh(cached, utcnow()) and isinstance(cached.get("works"), list):
         works = cached["works"]
     if works is None:
-        params = {"search": claim.search_terms, "filter": "has_abstract:true",
+        params = {"search": claim.search_terms, "filter": "has_abstract:true,is_retracted:false",
                   "per_page": MAX_FOUND_PER_CLAIM}
         try:
             data = await get_json(client, OPENALEX, openalex_params(params))
@@ -229,6 +230,12 @@ class _Link:
     role: str = "context"
     node: Node | None = None
     edge: Edge | None = None
+
+    @property
+    def retracted_hit(self) -> bool:
+        """A retracted paper only Topple's search brought in. The writer never leaned on it, so it must not
+        count against the claim (or for it). A retracted source the text names still does."""
+        return self.origin == "found" and self.node is not None and self.node.status == "retracted"
 
 
 class ClaimsChecker:
@@ -282,6 +289,8 @@ class ClaimsChecker:
                         log.warning("notice check failed for %s: %s", r.ref_id, type(e).__name__)
                         notice = NoticeResult("retracted" if r.openalex_is_retracted else "ok", None, False)
                 link.node = citation_node(r, notice)
+                if link.retracted_hit:
+                    return  # left out of the result, so not worth a grading call
                 try:
                     # Live looks for invented figures, so it keeps a "contradicted" the paper tower would soften.
                     g = await grade_edge(self.llm, self.store, self.grade_model, d.text, r, gate=gate, cautious=False)
@@ -296,6 +305,7 @@ class ClaimsChecker:
         return {"claims": [self._result(text, d, links) for d, links in zip(drafts, all_links)]}
 
     def _result(self, text: str, d: ClaimDraft, links: list[_Link]) -> dict:
+        links = [l for l in links if not l.retracted_hit]
         claim = Node(id=d.id, layer="claim", text=d.text, kind="cited")
         nodes = [l.node for l in links if l.node is not None]
         edges = [l.edge for l in links if l.edge is not None]

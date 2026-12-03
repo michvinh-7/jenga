@@ -348,3 +348,52 @@ async def test_live_does_not_apply_the_towers_percentage_caution(tmp_path, monke
     async with make_app(tmp_path, LiveWorld()) as c:
         assert (await post(c, TEXT)).status_code == 200
     assert seen and not any(seen)
+
+
+# ---- retracted papers that only the search surfaced --------------------------
+
+async def uncited_claim(tmp_path, world):
+    async with make_app(tmp_path, world) as c:
+        return (await post(c, TEXT)).json()["claims"][1]
+
+
+async def test_a_retracted_search_hit_cannot_sink_an_uncited_claim(tmp_path):
+    world = LiveWorld()
+    world.retracted.add("10.5000/found1")
+    world.verdicts.update({"10.5000/found1": "cant_verify", "10.5000/found2": "cant_verify"})
+    claim = await uncited_claim(tmp_path, world)
+    assert claim["verdict"] == "unverified" and claim["score"] is None
+    assert claim["origins"] == {"c2f2": "found"}
+    assert [e["from"] for e in claim["graph"]["edges"]] == ["c2f2"]
+    assert not any(n["id"] == "c2f1" for n in claim["graph"]["nodes"])
+
+
+async def test_a_retracted_search_hit_counts_for_nothing_even_when_it_agrees(tmp_path):
+    world = LiveWorld()
+    world.retracted.add("10.5000/found1")
+    claim = await uncited_claim(tmp_path, world)
+    assert claim["verdict"] == "supported"
+    assert list(claim["origins"]) == ["c2f2"]
+
+
+async def test_a_retracted_search_hit_is_never_sent_for_grading(tmp_path):
+    clean, dirty = LiveWorld(), LiveWorld()
+    dirty.retracted.add("10.5000/found1")
+    await uncited_claim(tmp_path, clean)
+    await uncited_claim(tmp_path, dirty)
+    assert dirty.calls.count("grade") == clean.calls.count("grade") - 1
+
+
+async def test_the_search_asks_openalex_to_leave_retracted_works_out(tmp_path):
+    world = LiveWorld()
+    filters = []
+    real = world.handle
+
+    async def spy(request):
+        if request.url.host == "api.openalex.org" and "search" in request.url.params:
+            filters.append(request.url.params.get("filter"))
+        return await real(request)
+
+    world.handle = spy
+    await uncited_claim(tmp_path, world)
+    assert filters == ["has_abstract:true,is_retracted:false"]
