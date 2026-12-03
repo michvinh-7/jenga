@@ -108,7 +108,7 @@ def _edge_event(e: Edge) -> dict:
 
 def _unresolved(ref: RefInput) -> Resolved:
     return Resolved(ref_id=ref.id, found="unresolved", doi=None, title=None, year=None,
-                    abstract=None, label=ref.raw[:40])
+                    abstract=None, label=ref.raw[:40], reason="Lookup failed", lookup={"reference": ref.raw[:600]})
 
 
 async def _bounded(limit: int, items: list, work: Callable[[int, object], Awaitable[None]]) -> None:
