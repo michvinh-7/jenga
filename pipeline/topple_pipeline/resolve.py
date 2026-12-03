@@ -47,7 +47,7 @@ def cache_fresh(value: dict, now: datetime) -> bool:
 
 OPENALEX = "https://api.openalex.org/works"
 CROSSREF = "https://api.crossref.org/works"
-IDCONV = "https://www.ncbi.nlm.nih.gov/pmc/utils/idconv/v1.0/"
+IDCONV = "https://pmc.ncbi.nlm.nih.gov/tools/idconv/api/v1/articles/"
 HANDLES = "https://doi.org/api/handles"
 MATCH_THRESHOLD = 0.9
 MAX_ABSTRACT = 6000
@@ -284,7 +284,32 @@ async def _by_doi(client: httpx.AsyncClient, ref: RefInput, doi: str) -> tuple[R
     return _plain(ref, "unresolved", doi, why), code == 1
 
 
+def _is_the_reference(ref: RefInput, hit: Resolved) -> bool:
+    """A mistyped PMID is still some paper's PMID, so the record has to agree with the print."""
+    if not hit.title or not _year_ok(ref, hit.year):
+        return False
+    if ref.title and _similar(ref.title, hit.title) >= MATCH_THRESHOLD:
+        return True
+    return _title_ok(hit.title) and _work_title(hit.title) in _norm_title(ref.raw)
+
+
 async def _by_pmid(client: httpx.AsyncClient, ref: RefInput, pmid: str) -> tuple[Resolved, bool]:
+    """OpenAlex knows PMIDs from all of PubMed; the ID converter only those in PubMed Central."""
+    failed = False
+    try:
+        w = _oa_work(await get_json(client, f"{OPENALEX}/pmid:{pmid}", openalex_params()))
+        if w is not None:
+            hit = _from_openalex(ref, w)
+            if _is_the_reference(ref, hit):
+                return hit, True
+    except UpstreamError:
+        failed = True
+    res, cacheable = await _by_idconv(client, ref, pmid)
+    # A miss reached while OpenAlex was failing is retried next time.
+    return res, cacheable and (res.found == "found" or not failed)
+
+
+async def _by_idconv(client: httpx.AsyncClient, ref: RefInput, pmid: str) -> tuple[Resolved, bool]:
     params = {"ids": pmid, "format": "json", "tool": "topple"}
     email = contact_email()
     if email:
@@ -457,8 +482,8 @@ def _remember(store: Store, key: str, ref: RefInput, res: Resolved) -> None:
 
 
 async def _title_fallback(client: httpx.AsyncClient, store: Store, ref: RefInput, res: Resolved) -> Resolved:
-    """The extracted DOI/PMID is untrusted (a typo, mangled text): before calling a reference
-    not found, look for its title. Found -> found (with the matched record's DOI); a clean search
+    """The extracted DOI/PMID is untrusted (a typo, mangled text): before giving up on a reference,
+    look for its title. Found -> found (with the matched record's DOI); a clean search
     with no match -> keep not_found (identifier and title agree); a registry problem -> unresolved."""
     key = _title_key(ref)
     hit = _from_cache(store, key, ref)
@@ -509,7 +534,9 @@ async def _resolve(client: httpx.AsyncClient, store: Store, ref: RefInput) -> Re
                 res, cacheable = await _by_doi(client, ref, key)
             if cacheable:
                 _remember(store, key, ref, res)
-        if mode != "title" and res.found == "not_found" and ref.title and _title_ok(ref.title):
+        # A PMID that leads nowhere says little about the source, so its title is tried too.
+        missed = res.found == "not_found" or (mode == "pmid" and res.found == "unresolved")
+        if mode != "title" and missed and ref.title and _title_ok(ref.title):
             res = await _title_fallback(client, store, ref, res)
         return res
     except Exception as e:  # never raise to the caller; log the type only

@@ -61,6 +61,7 @@ def ok(name):
 
 
 NF = httpx.Response(404)
+NO_PMID = ("works/pmid:", NF)  # OpenAlex has nothing under the PMID
 E503 = httpx.Response(503)
 EMPTY_CR = httpx.Response(200, json={"message": {"items": []}})
 
@@ -136,37 +137,37 @@ async def test_openalex_503_but_crossref_finds():
 
 
 async def test_pmid_to_doi_found():
-    net = Net([("idconv", ok("pubmed_idconv")),
+    net = Net([NO_PMID, ("idconv", ok("pubmed_idconv")),
                ("api.openalex.org/works/doi:10.1234/abc.2020.1", ok("openalex_work"))])
     r = await resolve_reference(net.client, store(), ref(pmid="31452104"))
     assert r.found == "found" and r.doi == "10.1234/abc.2020.1"
-    assert "tool=topple" in net.calls[0]
+    assert "tool=topple" in net.calls[1]
 
 
 async def test_pmid_idconv_email_param(monkeypatch):
     monkeypatch.setenv("CONTACT_EMAIL", "me@example.org")
     get_settings.cache_clear()
-    net = Net([("idconv", ok("pubmed_idconv")), ("api.openalex.org", ok("openalex_work"))])
+    net = Net([NO_PMID, ("idconv", ok("pubmed_idconv")), ("api.openalex.org", ok("openalex_work"))])
     await resolve_reference(net.client, store(), ref(pmid="31452104"))
-    assert "email=me%40example.org" in net.calls[0]
+    assert "email=me%40example.org" in net.calls[1]
 
 
 async def test_pmid_error_record_is_not_found():
     body = {"status": "ok", "records": [{"pmid": "1", "status": "error", "errmsg": "invalid article id"}]}
-    net = Net([("idconv", httpx.Response(200, json=body))])
+    net = Net([NO_PMID, ("idconv", httpx.Response(200, json=body))])
     assert (await resolve_reference(net.client, store(), ref(pmid="1"))).found == "not_found"
 
 
 async def test_pmid_without_doi_or_upstream_error_is_unresolved():
     body = {"status": "ok", "records": [{"pmid": "2"}]}
-    net = Net([("idconv", httpx.Response(200, json=body))])
+    net = Net([NO_PMID, ("idconv", httpx.Response(200, json=body))])
     assert (await resolve_reference(net.client, store(), ref(pmid="2"))).found == "unresolved"
-    net = Net([("idconv", E503)])
+    net = Net([NO_PMID, ("idconv", E503)])
     assert (await resolve_reference(net.client, store(), ref(pmid="2"))).found == "unresolved"
 
 
 async def test_pmid_derived_doi_never_not_found():
-    net = Net([("idconv", ok("pubmed_idconv")), ("api.openalex.org", NF), ("api.crossref.org", NF),
+    net = Net([NO_PMID, ("idconv", ok("pubmed_idconv")), ("api.openalex.org", NF), ("api.crossref.org", NF),
                ("doi.org/api/handles", NF)])
     assert (await resolve_reference(net.client, store(), ref(pmid="31452104"))).found == "unresolved"
 
@@ -302,9 +303,9 @@ async def test_bad_doi_never_not_found_and_falls_back_to_title():
 
 
 async def test_pmid_normalised_and_errors():
-    net = Net([("idconv", ok("pubmed_idconv")), ("api.openalex.org", ok("openalex_work"))])
+    net = Net([NO_PMID, ("idconv", ok("pubmed_idconv")), ("api.openalex.org", ok("openalex_work"))])
     await resolve_reference(net.client, store(), ref(pmid=" PMID: 31452104 "))
-    assert "ids=31452104" in net.calls[0]
+    assert "ids=31452104" in net.calls[1]
     net = Net([])
     assert (await resolve_reference(net.client, store(), ref(pmid="abc"))).found == "unresolved"
     assert net.calls == []
@@ -317,9 +318,9 @@ async def test_pmid_non_invalid_error_and_other_shapes_unresolved():
         {"status": "ok"},
     ]
     for b in bodies:
-        net = Net([("idconv", httpx.Response(200, json=b))])
+        net = Net([NO_PMID, ("idconv", httpx.Response(200, json=b))])
         assert (await resolve_reference(net.client, store(), ref(pmid="5"))).found == "unresolved"
-    net = Net([("idconv", NF)])
+    net = Net([NO_PMID, ("idconv", NF)])
     assert (await resolve_reference(net.client, store(), ref(pmid="5"))).found == "unresolved"
 
 
@@ -509,10 +510,10 @@ async def test_short_title_keeps_not_found_without_a_search():
 
 async def test_invalid_pmid_with_correct_title_is_found():
     body = {"status": "ok", "records": [{"pmid": "1", "status": "error", "errmsg": "invalid article id"}]}
-    net = Net([("idconv", httpx.Response(200, json=body)), ("api.openalex.org/works?", ok("openalex_search"))])
+    net = Net([NO_PMID, ("idconv", httpx.Response(200, json=body)), ("api.openalex.org/works?", ok("openalex_search"))])
     r = await resolve_reference(net.client, store(), ref(pmid="1", title=TITLE, year=2020, venue="J"))
     assert r.found == "found" and r.doi == "10.1234/match"
-    net = Net([("idconv", httpx.Response(200, json=body)), ("api.openalex.org/works?", E503),
+    net = Net([NO_PMID, ("idconv", httpx.Response(200, json=body)), ("api.openalex.org/works?", E503),
                ("api.crossref.org/works?", EMPTY_CR)])
     r = await resolve_reference(net.client, store(), ref(pmid="1", title=TITLE, year=2020, venue="J"))
     assert r.found == "unresolved"
