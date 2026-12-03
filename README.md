@@ -151,6 +151,6 @@ The project was planned under its working name, Jenga, so the file names still s
 
 ## Built with
 
-Python, FastAPI, PyMuPDF, pydantic · TypeScript, Next.js, React, Tailwind · OpenAlex, Crossref, PubMed, Retraction Watch data · Claude (extraction, grading and adjustments), with development done alongside Claude Code.
+Python, FastAPI, PyMuPDF, pydantic · TypeScript, Next.js, React, Tailwind · OpenAlex, Crossref, PubMed, Europe PMC, Retraction Watch data · Claude (extraction, grading and adjustments), with development done alongside Claude Code.
 
 By [Michael Nguyen](https://github.com/michvinh-7).

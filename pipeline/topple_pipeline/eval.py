@@ -34,7 +34,7 @@ from topple_pipeline.hidden import scan_hidden_text
 from topple_pipeline.http import make_client
 from topple_pipeline.notices import check_notices, citation_node
 from topple_pipeline.parse import parse_pdf
-from topple_pipeline.resolve import normalise_doi, resolve_reference
+from topple_pipeline.resolve import add_abstracts, normalise_doi, resolve_reference
 from topple_pipeline.store import Store
 
 FORMAT_VERSION = 1
@@ -224,6 +224,7 @@ async def _one_edge(i: int, item: EdgeItem, client, claude, store, model) -> Edg
         resolved = await resolve_reference(client, store, RefInput(
             id=f"e{i}", raw=item.doi, doi=item.doi, pmid=None, title=None, year=None, venue=None,
             kind="journal_article"))
+        await add_abstracts(client, [resolved])
         g = await grade_edge(claude, store, model, item.claim, resolved)
         return EdgeResult(item, predicted=g.verdict, unavailable=g.unavailable,
                           unresolved=resolved.found == "unresolved")

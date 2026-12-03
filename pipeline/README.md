@@ -1,6 +1,6 @@
 # Topple pipeline
 
-FastAPI service that turns an uploaded paper (PDF, pasted text or a DOI) into a citation graph: it extracts claims and conclusions with Claude, resolves and checks each reference against Crossref/OpenAlex (retractions, abstracts), has Claude grade whether each source supports the claim citing it, and streams the result to the web app. Scoring itself is the sibling `core/` package (`topple_core`).
+FastAPI service that turns an uploaded paper (PDF, pasted text or a DOI) into a citation graph: it extracts claims and conclusions with Claude, resolves and checks each reference against Crossref/OpenAlex (retractions, abstracts; Europe PMC for abstracts they lack), has Claude grade whether each source supports the claim citing it, and streams the result to the web app. Scoring itself is the sibling `core/` package (`topple_core`).
 
 ## Endpoints
 

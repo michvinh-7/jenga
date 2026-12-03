@@ -36,7 +36,7 @@ from topple_pipeline.notices import NoticeResult, check_notices, citation_node
 from topple_pipeline.numbers import check as check_numbers
 from topple_pipeline.prompts import escape_tags
 from topple_pipeline.resolve import (
-    OPENALEX, Resolved, _from_openalex, cache_fresh, resolve_reference, utcnow,
+    OPENALEX, Resolved, _from_openalex, cache_fresh, resolve_reference, utcnow, add_abstracts,
 )
 from topple_pipeline.store import Store
 
@@ -290,6 +290,7 @@ class ClaimsChecker:
                 link.edge = to_edge(r.ref_id, d.id, link.role, g)
 
         all_links = await asyncio.gather(*(gather_links(d) for d in drafts))
+        await add_abstracts(self.client, [l.resolved for links in all_links for l in links])
         await asyncio.gather(*(finish(d, l) for d, links in zip(drafts, all_links) for l in links))
         return {"claims": [self._result(text, d, links) for d, links in zip(drafts, all_links)]}
 

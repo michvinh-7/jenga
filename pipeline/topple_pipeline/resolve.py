@@ -6,6 +6,7 @@ Hard rule: `not_found` only on positive evidence. Everything else that fails
 
 from __future__ import annotations
 
+import asyncio
 import html
 import logging
 import re
@@ -515,3 +516,42 @@ async def _resolve(client: httpx.AsyncClient, store: Store, ref: RefInput) -> Re
     except Exception as e:  # never raise to the caller; log the type only
         log.warning("resolve failed for %s: %s", ref.id, type(e).__name__)
         return _plain(ref, "unresolved", reason=f"Lookup failed ({type(e).__name__})")
+
+
+# ---- abstracts -----------------------------------------------------------
+
+EUROPEPMC = "https://www.ebi.ac.uk/europepmc/webservices/rest/search"
+ABSTRACT_BATCH = 25  # DOIs per Europe PMC query
+ABSTRACT_BUDGET = 20.0  # seconds for all of them; read at call time
+
+
+async def add_abstracts(client: httpx.AsyncClient, resolved: list[Resolved]) -> None:
+    """OpenAlex and Crossref lack many publishers' abstracts, and a source without one cannot be
+    graded. Europe PMC holds many biomedical ones. Best effort: on any failure nothing changes."""
+    wanted: dict[str, list[Resolved]] = {}
+    for r in resolved:
+        if r.found == "found" and r.doi and not r.abstract and not re.search(r'["\\]', r.doi):
+            wanted.setdefault(r.doi.lower(), []).append(r)
+    if not wanted:
+        return
+    try:
+        await asyncio.wait_for(_from_europepmc(client, wanted), ABSTRACT_BUDGET)
+    except Exception as e:  # never raise to the caller; log the type only
+        log.warning("abstract lookup failed: %s", type(e).__name__)
+
+
+async def _from_europepmc(client: httpx.AsyncClient, wanted: dict[str, list[Resolved]]) -> None:
+    dois = list(wanted)
+    for i in range(0, len(dois), ABSTRACT_BATCH):
+        query = " OR ".join(f'DOI:"{d}"' for d in dois[i:i + ABSTRACT_BATCH])
+        data = await get_json(client, EUROPEPMC, {"query": query, "format": "json",
+                                                  "resultType": "core", "pageSize": 100})
+        found = data.get("resultList") if data else None
+        records = found.get("result") if isinstance(found, dict) else None
+        if not isinstance(records, list):
+            raise UpstreamError("europe pmc search returned no result list")
+        for rec in records:
+            doi = rec.get("doi") if isinstance(rec, dict) else None
+            text = _jats_abstract(rec.get("abstractText")) if isinstance(doi, str) else None
+            for r in wanted.get(doi.lower(), []) if text else []:
+                r.abstract = text

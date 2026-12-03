@@ -663,3 +663,11 @@ def test_notice_unavailable_ok_citation_is_not_outage_in_the_false_not_found_pop
     line = [ln for ln in text.splitlines() if ln.startswith("- False not_found rate on real references:")][0]
     assert line.startswith("- False not_found rate on real references: 1/2 = 50.0% (labelled")
     assert "Clean-flagged-retracted rate: 0/2 = 0.0% (strict: 1/2 = 50.0%)" in text  # where it does count
+
+
+def test_the_eval_sees_the_abstracts_the_product_sees(tmp_path):
+    world = World()
+    world.no_abstract.add("10.1001/e1")
+    world.europepmc["10.1001/e1"] = "Europe PMC reports that the treatment improved outcomes."
+    code, text = run(tmp_path, world, edges=[edge("10.1001/e1", "supported")])
+    assert code == 0 and "Edge accuracy: 1/1 = 100.0%" in text

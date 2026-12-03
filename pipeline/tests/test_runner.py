@@ -743,3 +743,13 @@ async def test_runner_applies_max_links():
     await rig.run()
     graph = last_graph(await rig.events())
     assert len(cite_edges(graph)) == 7 and w.calls.count("grade") == 7
+
+
+async def test_a_source_without_an_abstract_is_graded_against_europe_pmcs():
+    world = World(three_refs())
+    world.no_abstract.add("10.1001/a")
+    world.europepmc["10.1001/a"] = "Europe PMC reports that sleep helps memory."
+    rig = Rig(world)
+    await rig.run()
+    (graded,) = [e for e in last_graph(await rig.events()).edges if e.verdict and e.from_ == "cit_1"]
+    assert graded.verdict == "supported" and graded.evidence["quote"] == world.europepmc["10.1001/a"]
