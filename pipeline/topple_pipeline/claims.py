@@ -283,7 +283,8 @@ class ClaimsChecker:
                         notice = NoticeResult("retracted" if r.openalex_is_retracted else "ok", None, False)
                 link.node = citation_node(r, notice)
                 try:
-                    g = await grade_edge(self.llm, self.store, self.grade_model, d.text, r, gate=gate)
+                    # Live looks for invented figures, so it keeps a "contradicted" the paper tower would soften.
+                    g = await grade_edge(self.llm, self.store, self.grade_model, d.text, r, gate=gate, cautious=False)
                 except Exception as e:  # noqa: BLE001
                     log.warning("grade failed for %s: %s", r.ref_id, type(e).__name__)
                     g = GradeResult("cant_verify", None, None, "Could not be checked")

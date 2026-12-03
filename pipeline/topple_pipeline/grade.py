@@ -215,10 +215,11 @@ def _from_dict(d: object) -> GradeResult | None:
 
 async def grade_edge(
     claude: ClaudeClient, store: Store, model: str, claim_text: str, resolved: Resolved,
-    *, gate: Callable[[], str | None] | None = None,
+    *, gate: Callable[[], str | None] | None = None, cautious: bool = True,
 ) -> GradeResult:
     """`gate` is asked right before the Claude call (after the cache); a reason it returns means
-    "do not call": the edge becomes cant_verify with that reason, not cached, not `unavailable`."""
+    "do not call": the edge becomes cant_verify with that reason, not cached, not `unavailable`.
+    `cautious` softens a percentage-only "contradicted" (see `_cautious`); the cache keeps the model's own."""
     abstract = (resolved.abstract or "").strip()
     if not abstract:
         return GradeResult("cant_verify", None, None, "No abstract or open text available")
@@ -232,7 +233,7 @@ async def grade_edge(
         hit = None
     # A hit must still satisfy the evidence guarantee against the source we have now.
     if hit is not None and (hit.verdict == "cant_verify" or _verify(hit.quote or "", abstract)[0] is None):
-        return _cautious(claim_text, abstract, hit)
+        return _cautious(claim_text, abstract, hit) if cautious else hit
 
     if gate is not None:
         skip = gate()
@@ -267,7 +268,7 @@ async def grade_edge(
         store.cache_put("grade", key, _to_dict(result))
     except Exception as e:  # noqa: BLE001 - failing to cache must not fail grading
         log.warning("grade cache write failed: %s", type(e).__name__)
-    return _cautious(claim_text, abstract, result)
+    return _cautious(claim_text, abstract, result) if cautious else result
 
 
 def to_edge(cit_id: str, claim_id: str, role: str, g: GradeResult) -> Edge:
