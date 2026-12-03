@@ -9,6 +9,7 @@ import { Badge, type BadgeTone } from "./ui/badge";
 import { Button } from "./ui/button";
 import { Sheet, SheetTitle } from "./ui/sheet";
 import { Hint } from "./ui/tooltip";
+import { retractionUnchecked } from "../lib/tally";
 
 export interface BlockCardProps {
   state: TowerState;
@@ -146,7 +147,9 @@ export default function BlockCard({ state, id, sinking, onPull, onRestore, onClo
   const own = (state.graph.overrides ?? []).filter((o) => o.node === id || (o.edge?.includes(id) ?? false));
   const showSunk = result?.state === "wobbling" || result?.state === "fallen";
   const ownUrl = layer === "citation" ? noticeUrl(node) : null;
-  const stateWord = result?.state ?? "unknown";
+  // "stable" would read as a clean bill of health, which nobody gave this source.
+  const unchecked = result?.state === "stable" && retractionUnchecked(node);
+  const stateWord = unchecked ? "not checked" : (result?.state ?? "unknown");
 
   return (
     <Sheet open onClose={onClose} label="Block details">
@@ -194,6 +197,14 @@ export default function BlockCard({ state, id, sinking, onPull, onRestore, onClo
                   ? STATUS_WORDS[node.status]
                   : "Unresolved"}
             </p>
+            {retractionUnchecked(node) && (
+              <p className="m-0 mt-2 text-sm text-muted">
+                {node.doi
+                  ? "The retraction search for this DOI did not get a complete answer."
+                  : "This record has no DOI, so retraction notices can't be searched."}{" "}
+                It counts as healthy in the score, but that has not been confirmed.
+              </p>
+            )}
             {node.status === "retracted" ? (
               <RetractedPanel url={ownUrl} />
             ) : (

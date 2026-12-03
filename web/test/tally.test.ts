@@ -11,7 +11,7 @@ const run = (g: Graph) => {
 describe("tally", () => {
   test("empty graph has no counts and the caption is just sources", () => {
     const t = tally(emptyGraph(), {});
-    expect(t).toEqual({ sources: 0, retracted: 0, notFound: 0, unresolved: 0, cantVerify: 0, conclusionsAtRisk: 0, conclusions: 0 });
+    expect(t).toEqual({ sources: 0, retracted: 0, notFound: 0, unresolved: 0, cantVerify: 0, unchecked: 0, conclusionsAtRisk: 0, conclusions: 0 });
     expect(tallyCaption(t)).toBe("0 sources");
   });
 
@@ -48,7 +48,7 @@ describe("tally", () => {
   });
 
   test("singular wording", () => {
-    const t = { sources: 1, retracted: 0, notFound: 0, unresolved: 0, cantVerify: 1, conclusionsAtRisk: 0, conclusions: 1 };
+    const t = { sources: 1, retracted: 0, notFound: 0, unresolved: 0, cantVerify: 1, unchecked: 0, conclusionsAtRisk: 0, conclusions: 1 };
     expect(tallyCaption(t)).toBe("1 source, 1 link can't verify");
   });
 
