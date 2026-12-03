@@ -55,3 +55,12 @@ async def test_when_the_claims_figure_is_in_the_abstract_the_verdict_stands():
 async def test_other_verdicts_are_untouched():
     g, _ = await grade([ans("partly", ITALY_QUOTE)], abstract=ITALY_ABS, claim=ITALY)
     assert g.verdict == "partly"
+
+
+async def test_topple_live_can_keep_the_models_verdict():
+    """Live checks claims for invented statistics, so the caller there opts out."""
+    cc, store, _, _ = make([ans("contradicted", ITALY_QUOTE)])
+    g = await grade_edge(cc, store, MODEL, ITALY, res(ITALY_ABS), cautious=False)
+    assert (g.verdict, g.quote) == ("contradicted", ITALY_QUOTE)
+    again = await grade_edge(cc, store, MODEL, ITALY, res(ITALY_ABS))  # the tower, from the same cache
+    assert again.verdict == "cant_verify"

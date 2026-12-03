@@ -330,3 +330,21 @@ async def test_a_named_source_without_an_abstract_is_graded_against_europe_pmcs(
     async with make_app(tmp_path, world) as c:
         named = (await post(c, TEXT)).json()["claims"][0]
     assert named["graph"]["edges"][0]["evidence"]["quote"] == world.europepmc["10.1000/a"]
+
+
+async def test_live_does_not_apply_the_towers_percentage_caution(tmp_path, monkeypatch):
+    import inspect
+
+    from topple_pipeline import claims as claims_mod
+
+    seen = []
+    real = claims_mod.grade_edge
+
+    async def spy(*args, **kwargs):
+        seen.append(kwargs.get("cautious", inspect.signature(real).parameters["cautious"].default))
+        return await real(*args, **kwargs)
+
+    monkeypatch.setattr(claims_mod, "grade_edge", spy)
+    async with make_app(tmp_path, LiveWorld()) as c:
+        assert (await post(c, TEXT)).status_code == 200
+    assert seen and not any(seen)
