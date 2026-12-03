@@ -50,6 +50,21 @@ describe("BlockCard", () => {
     expect(screen.getByText(/javascript:alert\(1\)/)).toBeInTheDocument();
   });
 
+  test("a source that could not be looked up says why and shows the printed reference", () => {
+    renderCard("ref3", withNode("ref3", {
+      status: "unresolved",
+      evidence: { lookup_reason: "No record matches the title", reference: "Furst DE. <b>Lupus</b>. 1996." },
+    }));
+    expect(screen.getByText("No record matches the title")).toBeInTheDocument();
+    expect(screen.getByText("Furst DE. <b>Lupus</b>. 1996.")).toBeInTheDocument();
+  });
+
+  test("an older source with no lookup notes shows no empty sections", () => {
+    renderCard("ref3", withNode("ref3", { status: "unresolved", evidence: null }));
+    expect(screen.queryByText(/Why it wasn't recognised/)).toBeNull();
+    expect(screen.queryByText(/Reference as printed/)).toBeNull();
+  });
+
   test("pull then restore", async () => {
     const user = userEvent.setup();
     const { dispatch } = renderCard("ref2");

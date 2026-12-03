@@ -153,6 +153,10 @@ async def _check(
 
 def citation_node(resolved: Resolved, notice: NoticeResult | None) -> Node:
     evidence: dict[str, str] = {}
+    if resolved.found != "found":
+        if resolved.reason:
+            evidence["lookup_reason"] = resolved.reason
+        evidence.update(resolved.lookup or {})
     if resolved.found == "not_found":
         status = "not_found"
     elif resolved.found == "unresolved":

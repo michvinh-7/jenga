@@ -41,6 +41,11 @@ function noticeUrl(n: GraphNode | undefined): string | null {
   return typeof u === "string" && u !== "" ? u : null;
 }
 
+function evidenceText(n: GraphNode | undefined, key: string): string | null {
+  const v = n?.evidence?.[key];
+  return typeof v === "string" && v !== "" ? v : null;
+}
+
 function isHttp(url: string): boolean {
   try {
     const p = new URL(url).protocol;
@@ -200,6 +205,17 @@ export default function BlockCard({ state, id, sinking, onPull, onRestore, onClo
             )}
           </Section>
         )
+      )}
+
+      {layer === "citation" && evidenceText(node, "lookup_reason") && (
+        <Section title="Why it wasn't recognised">
+          <p className="m-0 [overflow-wrap:anywhere]">{evidenceText(node, "lookup_reason")}</p>
+        </Section>
+      )}
+      {layer === "citation" && evidenceText(node, "reference") && (
+        <Section title="Reference as printed">
+          <p className="m-0 [overflow-wrap:anywhere]">{evidenceText(node, "reference")}</p>
+        </Section>
       )}
 
       {showSunk && (

@@ -64,6 +64,8 @@ class Resolved:
     abstract: str | None
     label: str
     openalex_is_retracted: bool | None = None
+    reason: str | None = None  # why it could not be looked up; None when found
+    lookup: dict | None = None  # this reference as printed and as extracted; never cached
 
 
 # ---- small helpers -------------------------------------------------------
@@ -218,9 +220,14 @@ def _from_crossref(ref: RefInput, m: dict, doi_hint: str | None = None) -> Resol
     )
 
 
-def _plain(ref: RefInput, found: str, doi: str | None = None) -> Resolved:
+def _plain(ref: RefInput, found: str, doi: str | None = None, reason: str | None = None) -> Resolved:
     return Resolved(ref_id=ref.id, found=found, doi=doi, title=None, year=None,
-                    abstract=None, label=ref.raw[:40])  # type: ignore[arg-type]
+                    abstract=None, label=ref.raw[:40], reason=reason)  # type: ignore[arg-type]
+
+
+def _registry_error(errors: list[str]) -> str:
+    # UpstreamError messages name only the host and status, never a URL or key.
+    return "Registry error: " + "; ".join(dict.fromkeys(errors))
 
 
 # ---- lookups -------------------------------------------------------------
@@ -247,34 +254,34 @@ def _cr_work(c: dict | None) -> dict | None:
 
 async def _by_doi(client: httpx.AsyncClient, ref: RefInput, doi: str) -> tuple[Resolved, bool]:
     q = _quote(doi)
-    upstream_error = False
+    errors: list[str] = []
     try:
         w = _oa_work(await get_json(client, f"{OPENALEX}/doi:{q}", openalex_params()))
         if w is not None:
             return _from_openalex(ref, w, doi), True
-    except UpstreamError:
-        upstream_error = True
+    except UpstreamError as e:
+        errors.append(str(e))
     try:
         m = _cr_work(await get_json(client, f"{CROSSREF}/{q}", polite_params()))
         if m is not None:
             return _from_crossref(ref, m, doi), True
-    except UpstreamError:
-        upstream_error = True
-    if upstream_error:
+    except UpstreamError as e:
+        errors.append(str(e))
+    if errors:
         # Any registry error means we cannot claim positive evidence.
-        return _plain(ref, "unresolved", doi), False
+        return _plain(ref, "unresolved", doi, _registry_error(errors)), False
     # Both registries said 404. DataCite DOIs (arXiv, Zenodo) can be missing from
     # both, so ask the DOI Handle API before calling it not found.
     try:
         h = await get_json(client, f"{HANDLES}/{q}")
-    except UpstreamError:
-        return _plain(ref, "unresolved", doi), False
-    if h is None:
-        return _plain(ref, "not_found", doi), True
-    code = h.get("responseCode")
-    if code == 100:
-        return _plain(ref, "not_found", doi), True
-    return _plain(ref, "unresolved", doi), code == 1
+    except UpstreamError as e:
+        return _plain(ref, "unresolved", doi, _registry_error([str(e)])), False
+    code = None if h is None else h.get("responseCode")
+    if h is None or code == 100:
+        return _plain(ref, "not_found", doi, "The DOI is not registered"), True
+    why = ("The DOI is registered, but neither OpenAlex nor Crossref has it" if code == 1
+           else "The DOI resolver gave an unexpected answer")
+    return _plain(ref, "unresolved", doi, why), code == 1
 
 
 async def _by_pmid(client: httpx.AsyncClient, ref: RefInput, pmid: str) -> tuple[Resolved, bool]:
@@ -284,25 +291,25 @@ async def _by_pmid(client: httpx.AsyncClient, ref: RefInput, pmid: str) -> tuple
         params["email"] = email
     try:
         data = await get_json(client, IDCONV, params)
-    except UpstreamError:
-        return _plain(ref, "unresolved"), False
+    except UpstreamError as e:
+        return _plain(ref, "unresolved", reason=_registry_error([str(e)])), False
     recs = data.get("records") if data else None
     rec = recs[0] if isinstance(recs, list) and recs and isinstance(recs[0], dict) else None
     if rec is None:
-        return _plain(ref, "unresolved"), False
+        return _plain(ref, "unresolved", reason="PubMed's ID converter returned no record"), False
     if rec.get("status") == "error":
         msg = rec.get("errmsg")
         if isinstance(msg, str) and "invalid" in msg.lower():
-            return _plain(ref, "not_found"), True
+            return _plain(ref, "not_found", reason="PubMed says the PMID is invalid"), True
         # e.g. a valid PMID that is simply not in PMC
-        return _plain(ref, "unresolved"), True
+        return _plain(ref, "unresolved", reason="PubMed could not convert the PMID (it may not be in PMC)"), True
     doi = normalise_doi(rec["doi"]) if isinstance(rec.get("doi"), str) else None
     if doi is None:
-        return _plain(ref, "unresolved"), True
+        return _plain(ref, "unresolved", reason="PubMed lists no DOI for the PMID"), True
     res, cacheable = await _by_doi(client, ref, doi.lower())
     if res.found == "not_found":
         # PubMed knows this paper, so a missing DOI record proves nothing.
-        res = _plain(ref, "unresolved", res.doi)
+        res = _plain(ref, "unresolved", res.doi, "PubMed knows the PMID, but its DOI has no record")
     return res, cacheable
 
 
@@ -317,19 +324,18 @@ def _year_ok(ref: RefInput, y: int | None) -> bool:
 
 
 async def _by_title(client: httpx.AsyncClient, ref: RefInput, title: str) -> tuple[Resolved, bool]:
-    hit, upstream_error = await _title_search(client, ref, title)
+    hit, errors = await _title_search(client, ref, title)
     if hit is not None:
         return hit, True
-    if upstream_error:
-        return _plain(ref, "unresolved"), False
-    if ref.kind == "journal_article" and ref.title and ref.year and ref.venue:
-        return _plain(ref, "not_found"), False
-    return _plain(ref, "unresolved"), False
+    if errors:
+        return _plain(ref, "unresolved", reason=_registry_error(errors)), False
+    found = "not_found" if ref.kind == "journal_article" and ref.title and ref.year and ref.venue else "unresolved"
+    return _plain(ref, found, reason="No record matches the title"), False
 
 
-async def _title_search(client: httpx.AsyncClient, ref: RefInput, title: str) -> tuple[Resolved | None, bool]:
-    """(matching record or None, whether a registry error or shape surprise got in the way)."""
-    upstream_error = False
+async def _title_search(client: httpx.AsyncClient, ref: RefInput, title: str) -> tuple[Resolved | None, list[str]]:
+    """(matching record or None, registry errors or shape surprises that got in the way)."""
+    errors: list[str] = []
     params: dict = {"search": title, "per_page": 5}
     if ref.year:
         params["filter"] = f"publication_year:{ref.year - 1}-{ref.year + 1}"
@@ -342,9 +348,9 @@ async def _title_search(client: httpx.AsyncClient, ref: RefInput, title: str) ->
             if isinstance(w, dict) and isinstance(w.get("title"), str) and _similar(title, w["title"]) >= MATCH_THRESHOLD:
                 hit = _from_openalex(ref, w)
                 if _year_ok(ref, hit.year):
-                    return hit, False
-    except UpstreamError:
-        upstream_error = True
+                    return hit, []
+    except UpstreamError as e:
+        errors.append(str(e))
     try:
         data = await get_json(client, CROSSREF, polite_params({"query.bibliographic": ref.raw or title, "rows": 3}))
         msg = data.get("message") if data else None
@@ -356,7 +362,7 @@ async def _title_search(client: httpx.AsyncClient, ref: RefInput, title: str) ->
             if isinstance(t, list) and t and isinstance(t[0], str) and _similar(title, t[0]) >= MATCH_THRESHOLD:
                 hit = _from_crossref(ref, m)
                 if _year_ok(ref, hit.year):
-                    return hit, False
+                    return hit, []
         # Nothing has the whole title. If it names a part of a work, accept that work, but only
         # when the same first author wrote it: anyone can print "In:" before a real title.
         work = _containing_title(title)
@@ -366,10 +372,10 @@ async def _title_search(client: httpx.AsyncClient, ref: RefInput, title: str) ->
                     and _first_author_opens(ref.raw or "", m)):
                 hit = _from_crossref(ref, m)
                 if _year_ok(ref, hit.year):
-                    return hit, False
-    except UpstreamError:
-        upstream_error = True
-    return None, upstream_error
+                    return hit, []
+    except UpstreamError as e:
+        errors.append(str(e))
+    return None, errors
 
 
 RAW_MIN_CHARS = 40
@@ -383,11 +389,11 @@ async def _by_raw(client: httpx.AsyncClient, ref: RefInput) -> Resolved:
     """
     raw = ref.raw or ""
     if len(raw) < RAW_MIN_CHARS:
-        return _plain(ref, "unresolved")
+        return _plain(ref, "unresolved", reason="No DOI, PMID or usable title, and the reference is too short to search")
     try:
         data = await get_json(client, CROSSREF, polite_params({"query.bibliographic": raw, "rows": 3}))
-    except UpstreamError:
-        return _plain(ref, "unresolved")
+    except UpstreamError as e:
+        return _plain(ref, "unresolved", reason=_registry_error([str(e)]))
     msg = data.get("message") if data else None
     items = msg.get("items") if isinstance(msg, dict) else None
     norm_raw = _norm_title(raw)
@@ -398,7 +404,7 @@ async def _by_raw(client: httpx.AsyncClient, ref: RefInput) -> Resolved:
             t = m.get("title") if isinstance(m, dict) else None
             if isinstance(t, list) and t and isinstance(t[0], str) and _title_ok(t[0]) and as_compared(t[0]) in norm_raw:
                 return _from_crossref(ref, m)
-    return _plain(ref, "unresolved")
+    return _plain(ref, "unresolved", reason="No Crossref title appears in the printed reference")
 
 
 # ---- entry point ---------------------------------------------------------
@@ -443,6 +449,7 @@ def _from_cache(store: Store, key: str, ref: RefInput) -> Resolved | None:
 
 def _remember(store: Store, key: str, ref: RefInput, res: Resolved) -> None:
     d = asdict(res)
+    d.pop("lookup")  # belongs to one paper's reference
     if d["label"] == ref.raw[:40]:
         d["label"] = None  # raw fallback is per-reference
     d["cached_at"] = utcnow().isoformat()
@@ -457,16 +464,36 @@ async def _title_fallback(client: httpx.AsyncClient, store: Store, ref: RefInput
     hit = _from_cache(store, key, ref)
     if hit is not None and hit.found == "found":
         return hit
-    found, upstream_error = await _title_search(client, ref, ref.title or "")
+    found, errors = await _title_search(client, ref, ref.title or "")
     if found is not None:
         _remember(store, key, ref, found)
         return found
-    if upstream_error:
-        return _plain(ref, "unresolved", res.doi)
+    if errors:
+        return _plain(ref, "unresolved", res.doi, _registry_error(errors))
+    if res.reason:
+        res.reason += "; no record matches the title either"
     return res
 
 
+MAX_REFERENCE_SHOWN = 600
+
+
+def _as_searched(ref: RefInput) -> dict:
+    """The reference as printed and as extracted, so a miss can be diagnosed and checked by hand."""
+    fields = {"reference": ref.raw[:MAX_REFERENCE_SHOWN], "extracted_title": ref.title,
+              "extracted_kind": ref.kind, "extracted_year": ref.year,
+              "extracted_doi": ref.doi, "extracted_pmid": ref.pmid}
+    return {k: v for k, v in fields.items() if v}
+
+
 async def resolve_reference(client: httpx.AsyncClient, store: Store, ref: RefInput) -> Resolved:
+    res = await _resolve(client, store, ref)
+    if res.found != "found":
+        res.lookup = _as_searched(ref)
+    return res
+
+
+async def _resolve(client: httpx.AsyncClient, store: Store, ref: RefInput) -> Resolved:
     try:
         target = _target(ref)
         if target is None:
@@ -487,4 +514,4 @@ async def resolve_reference(client: httpx.AsyncClient, store: Store, ref: RefInp
         return res
     except Exception as e:  # never raise to the caller; log the type only
         log.warning("resolve failed for %s: %s", ref.id, type(e).__name__)
-        return _plain(ref, "unresolved")
+        return _plain(ref, "unresolved", reason=f"Lookup failed ({type(e).__name__})")
