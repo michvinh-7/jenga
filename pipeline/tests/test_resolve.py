@@ -627,3 +627,67 @@ async def test_raw_reference_to_the_notice_is_not_swapped_for_the_article():
     net = Net([("api.crossref.org", cr_items(CR_RETRACTED, CR_NOTE))])
     r = await resolve_reference(net.client, store(), poore(title=None, raw=f"Poore GD, et al. Retraction Note: {POORE}. Nature. 2024."))
     assert r.doi == "10.1038/s41586-024-07656-x"
+
+
+# ---- "<part>. In: <work>" references --------------------------------------
+
+DATASET = f"Kraken-TCGA-Voom-SNM-likely-contaminants-removed-data. in: {POORE.lower()}"
+DATASET_RAW = f"Poore GD, Kopylova E, Zhu Q, et al. {DATASET}. Nature. 2020. ftp://ftp.microbio.me/pub/cancer_microbiome_analysis/."
+# First authors as Crossref returned them on 2026-12-03.
+BY_POORE = {"author": [{"given": "Gregory D.", "family": "Poore", "sequence": "first"}]}
+CR_RETRACTED_BY = dict(CR_RETRACTED, **BY_POORE)
+CR_NOTE_BY = dict(CR_NOTE, **BY_POORE)
+
+
+def part_of(*items, **kw):
+    base = dict(raw=DATASET_RAW, title=DATASET)
+    base.update(kw)
+    net = Net([("api.openalex.org", OA_NOTHING), ("api.crossref.org", cr_items(*items))])
+    return net, poore(**base)
+
+
+@pytest.mark.parametrize("kind", ["other", "journal_article"])
+async def test_part_of_a_work_by_the_same_first_author_resolves_to_that_work(kind):
+    net, r = part_of(CR_RETRACTED_BY, kind=kind)
+    got = await resolve_reference(net.client, store(), r)
+    assert (got.found, got.doi, got.label) == ("found", "10.1038/s41586-020-2095-1", "Poore 2020")
+
+
+async def test_part_of_lookup_accepts_a_printed_reference_number():
+    net, r = part_of(CR_RETRACTED_BY, raw="19. " + DATASET_RAW)
+    assert (await resolve_reference(net.client, store(), r)).found == "found"
+
+
+async def test_part_of_lookup_picks_the_work_not_its_retraction_notice():
+    net, r = part_of(dict(CR_NOTE_BY, issued={"date-parts": [[2020]]}), CR_RETRACTED_BY)
+    assert (await resolve_reference(net.client, store(), r)).doi == "10.1038/s41586-020-2095-1"
+
+
+@pytest.mark.parametrize("raw", [
+    f"Smith J. {DATASET}. Nature. 2020.",              # someone else's "part" of a real paper
+    f"Smith J, Poore GD. {DATASET}. Nature. 2020.",    # the real author is not first
+    f"Pooreman K. {DATASET}. Nature. 2020.",           # surname only shares a beginning
+])
+async def test_part_of_lookup_needs_the_same_first_author(raw):
+    net, r = part_of(CR_RETRACTED_BY, raw=raw)
+    assert (await resolve_reference(net.client, store(), r)).found != "found"
+
+
+async def test_part_of_lookup_needs_a_registry_author():
+    net, r = part_of(CR_RETRACTED)
+    assert (await resolve_reference(net.client, store(), r)).found != "found"
+
+
+async def test_part_of_lookup_needs_the_year_to_agree():
+    net, r = part_of(CR_RETRACTED_BY, year=2024)
+    assert (await resolve_reference(net.client, store(), r)).found != "found"
+
+
+@pytest.mark.parametrize("title", [
+    f"A follow-up study of {POORE.lower()}",            # quotes a real title, no "In:"
+    f"Cancer detection in: {POORE.lower()}",            # "in:" inside a sentence, not after a part's title
+    f"Invented dataset. In: {POORE} and other invented things entirely",
+])
+async def test_a_title_that_only_quotes_a_real_one_is_not_resolved(title):
+    net, r = part_of(CR_RETRACTED_BY, title=title, raw=f"Poore GD, et al. {title}. Nature. 2020.")
+    assert (await resolve_reference(net.client, store(), r)).found != "found"
