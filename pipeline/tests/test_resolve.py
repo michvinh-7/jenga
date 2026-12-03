@@ -563,3 +563,67 @@ async def test_short_raw_text_makes_no_request():
     net = Net([])
     assert (await resolve_reference(net.client, store(), ref(raw="Smith 2020"))).found == "unresolved"
     assert net.calls == []
+
+
+# ---- retraction title prefixes -------------------------------------------
+
+POORE = "Microbiome analyses of blood and tissues suggest cancer diagnostic approach"
+# Titles and DOIs as Crossref returned them on 2026-12-02 (newline included).
+CR_RETRACTED = {"DOI": "10.1038/s41586-020-2095-1", "type": "journal-article",
+                "title": ["RETRACTED ARTICLE: Microbiome analyses of blood and tissues suggest cancer\ndiagnostic approach"],
+                "issued": {"date-parts": [[2020, 3, 11]]}}
+CR_NOTE = {"DOI": "10.1038/s41586-024-07656-x", "type": "journal-article",
+           "title": ["Retraction Note: " + POORE], "issued": {"date-parts": [[2024, 6, 26]]}}
+OA_NOTHING = httpx.Response(200, json={"results": []})
+
+
+def cr_items(*items):
+    return httpx.Response(200, json={"message": {"items": list(items)}})
+
+
+def poore(**kw):
+    base = dict(raw=f"Poore GD, et al. {POORE}. Nature. 2020;579:567-574.", title=POORE,
+                year=2020, venue="Nature")
+    base.update(kw)
+    return ref(**base)
+
+
+@pytest.mark.parametrize("prefix", ["RETRACTED ARTICLE: ", "RETRACTED: ", "Retracted article: "])
+async def test_title_lookup_matches_a_record_with_a_retracted_prefix(prefix):
+    item = dict(CR_RETRACTED, title=[prefix + POORE])
+    net = Net([("api.openalex.org", OA_NOTHING), ("api.crossref.org", cr_items(item))])
+    r = await resolve_reference(net.client, store(), poore())
+    assert (r.found, r.doi) == ("found", "10.1038/s41586-020-2095-1")
+
+
+async def test_reference_that_prints_the_prefix_matches_a_clean_record():
+    item = dict(CR_RETRACTED, title=[POORE])
+    net = Net([("api.openalex.org", OA_NOTHING), ("api.crossref.org", cr_items(item))])
+    r = await resolve_reference(net.client, store(), poore(title="Retracted article: " + POORE))
+    assert r.found == "found"
+
+
+@pytest.mark.parametrize("year", [2020, None])
+async def test_retraction_notice_is_not_taken_as_the_cited_work(year):
+    note = dict(CR_NOTE, issued={"date-parts": [[2020]]})  # even when the year would pass
+    net = Net([("api.openalex.org", OA_NOTHING), ("api.crossref.org", cr_items(note, CR_RETRACTED))])
+    r = await resolve_reference(net.client, store(), poore(year=year))
+    assert r.doi == "10.1038/s41586-020-2095-1"
+
+
+async def test_citing_the_retraction_notice_itself_still_matches_it():
+    net = Net([("api.openalex.org", OA_NOTHING), ("api.crossref.org", cr_items(CR_NOTE))])
+    r = await resolve_reference(net.client, store(), poore(title="Retraction Note: " + POORE, year=2024))
+    assert r.doi == "10.1038/s41586-024-07656-x"
+
+
+async def test_raw_reference_lookup_ignores_the_retracted_prefix():
+    net = Net([("api.crossref.org", cr_items(CR_RETRACTED))])
+    r = await resolve_reference(net.client, store(), poore(title=None))
+    assert (r.found, r.doi) == ("found", "10.1038/s41586-020-2095-1")
+
+
+async def test_raw_reference_to_the_notice_is_not_swapped_for_the_article():
+    net = Net([("api.crossref.org", cr_items(CR_RETRACTED, CR_NOTE))])
+    r = await resolve_reference(net.client, store(), poore(title=None, raw=f"Poore GD, et al. Retraction Note: {POORE}. Nature. 2024."))
+    assert r.doi == "10.1038/s41586-024-07656-x"
