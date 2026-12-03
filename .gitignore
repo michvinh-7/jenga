@@ -20,3 +20,6 @@ eval_big/
 docs/topple-winning-plan.pdf
 .env.*
 !.env.example
+
+# macOS
+.DS_Store
