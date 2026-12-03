@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
+import time
+import weakref
 
 import httpx
 
@@ -14,6 +17,18 @@ log = logging.getLogger(__name__)
 RETRY_DELAY = 1.0  # seconds; read at call time so tests can zero it
 MAX_RETRY_AFTER = 30.0  # seconds: the longest Retry-After we wait (still only one retry)
 retry_sleep = asyncio.sleep  # looked up at call time (tests record the delay)
+pace_sleep = asyncio.sleep
+clock = time.monotonic
+
+CROSSREF_HOST = "api.crossref.org"
+CROSSREF_ATTEMPTS = 4  # a 429 means "wait your turn", so it is worth more than the single retry
+# (requests started per second, requests open at once), from Crossref's published REST API limits.
+# "list" is any search or filter on /works, "single" is one record by DOI. A contact email puts us in
+# the polite pool.
+CROSSREF_LIMITS = {
+    ("public", "list"): (1, 1), ("public", "single"): (5, 1),
+    ("polite", "list"): (3, 3), ("polite", "single"): (10, 3),
+}
 
 
 def retry_delay(resp: httpx.Response | None) -> float:
@@ -26,6 +41,45 @@ def retry_delay(resp: httpx.Response | None) -> float:
         if 0.0 <= seconds < float("inf"):  # also rejects NaN; an HTTP-date is not used
             return min(seconds, MAX_RETRY_AFTER)
     return RETRY_DELAY
+
+
+class _Lane:
+    """A queue: at most `at_once` requests open, their starts at least 1/per_second apart."""
+
+    def __init__(self, per_second: int, at_once: int):
+        self.interval = 1.0 / per_second
+        self.slots = asyncio.Semaphore(at_once)
+        self.next_start = 0.0
+
+    async def __aenter__(self) -> None:
+        await self.slots.acquire()
+        try:
+            now = clock()
+            start = max(now, self.next_start)
+            self.next_start = start + self.interval
+            if start > now:
+                await pace_sleep(start - now)
+        except BaseException:
+            self.slots.release()
+            raise
+
+    async def __aexit__(self, *exc: object) -> None:
+        self.slots.release()
+
+
+# Per client, so every run sharing the server's client shares the queue.
+_lanes: weakref.WeakKeyDictionary[httpx.AsyncClient, dict[tuple[str, str], _Lane]] = weakref.WeakKeyDictionary()
+
+
+def _turn(client: httpx.AsyncClient, url: httpx.URL):
+    if url.host != CROSSREF_HOST:
+        return contextlib.nullcontext()
+    key = ("polite" if contact_email() else "public",
+           "list" if url.path.rstrip("/") == "/works" else "single")
+    lanes = _lanes.setdefault(client, {})
+    if key not in lanes:
+        lanes[key] = _Lane(*CROSSREF_LIMITS[key])
+    return lanes[key]
 
 
 class UpstreamError(Exception):
@@ -60,14 +114,19 @@ async def get_json(client: httpx.AsyncClient, url: str, params: dict | None = No
                    json_404: bool = False) -> dict | None:
     """None on 404. With json_404, a 404 whose body is not JSON (a proxy page) is an UpstreamError instead."""
     # Messages name only the host: the URL may carry query secrets.
-    host = httpx.URL(url).host
+    target = httpx.URL(url)
+    host = target.host
     reason = ""
     delay = RETRY_DELAY
-    for attempt in range(2):
+    attempts = 2
+    attempt = 0
+    while attempt < attempts:
         if attempt:
             await retry_sleep(delay)
+        attempt += 1
         try:
-            resp = await client.get(url, params=params)
+            async with _turn(client, target):
+                resp = await client.get(url, params=params)
         except httpx.TimeoutException:
             reason = f"{host} timed out"
             delay = RETRY_DELAY
@@ -95,6 +154,10 @@ async def get_json(client: httpx.AsyncClient, url: str, params: dict | None = No
         if status == 429 or status >= 500:
             reason = f"{host} answered HTTP {status}"
             delay = retry_delay(resp)
+            if status == 429 and host == CROSSREF_HOST:
+                attempts = CROSSREF_ATTEMPTS
+                if delay == RETRY_DELAY:  # no Retry-After: back off further each time
+                    delay = RETRY_DELAY * 2 ** (attempt - 1)
             continue
         raise UpstreamError(f"{host} answered HTTP {status}")
     log.warning("upstream failure: %s", reason)
