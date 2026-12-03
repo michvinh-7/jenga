@@ -19,9 +19,9 @@ const VERDICTS = [
 
 export const SHOTS: { src: string; w: number; h: number; alt: string; caption: string; crop?: boolean; place?: string }[] = [
   { src: "/live/page-highlights.png", w: 1240, h: 660, alt: "A ChatGPT answer with each checked claim highlighted green, amber or red.", caption: "Claims are highlighted on the page in their verdict's colour. Your own text boxes are never changed." },
-  { src: "/live/side-panel.png", w: 760, h: 3290, alt: "The Topple Live side panel showing three claims: one shaky, one unsupported and one supported, each with a mini tower and its sources.", caption: "The side panel: a verdict per claim, with sources and quotes. Cropped here; it keeps scrolling.", crop: true, place: "lg:row-span-2" },
-  { src: "/live/pull-a-source.png", w: 760, h: 1288, alt: "A claim with one of its two sources pulled out: the claim tilts and drops to 0%, and the text says it would go from shaky to unsupported.", caption: "Pull a source out to see whether the claim wobbles or falls without it.", place: "lg:row-span-2" },
-  { src: "/live/number-check.png", w: 760, h: 940, alt: "A warning that the figure “45%” isn't in any abstract that backs the claim, so it may be invented or misquoted.", caption: "The number check flags a figure that none of the backing abstracts contain.", place: "lg:col-start-1 lg:row-start-2" },
+  { src: "/live/side-panel.png", w: 760, h: 3294, alt: "The Topple Live side panel showing three claims: one shaky, one unsupported and one supported, each with a mini tower and its sources.", caption: "The side panel: a verdict per claim, with sources and quotes. Cropped here; it keeps scrolling.", crop: true, place: "lg:row-span-2" },
+  { src: "/live/pull-a-source.png", w: 760, h: 1260, alt: "A claim with one of its two sources pulled out: the claim tilts and drops to 0%, and the text says it would go from shaky to unsupported.", caption: "Pull a source out to see whether the claim wobbles or falls without it.", place: "lg:row-span-2" },
+  { src: "/live/number-check.png", w: 760, h: 952, alt: "A warning that the figure “45%” isn't in any abstract that backs the claim, so it may be invented or misquoted.", caption: "The number check flags a figure that none of the backing abstracts contain.", place: "lg:col-start-1 lg:row-start-2" },
 ];
 
 export default function LiveShowcase() {
