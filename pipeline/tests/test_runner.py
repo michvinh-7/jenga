@@ -10,7 +10,7 @@ from topple_core.stability import state_for
 
 from topple_pipeline import http
 from topple_pipeline import runner as runner_mod
-from topple_pipeline.config import Settings
+from topple_pipeline.config import Settings, get_settings
 from topple_pipeline.resolve import Resolved
 from topple_pipeline.runner import EventBus, Runner
 from topple_pipeline.store import Store
@@ -402,7 +402,11 @@ async def test_replay_holds_when_run_fails_late(monkeypatch):
     replay(events)
 
 
-async def test_concurrency_bounds():
+async def test_concurrency_bounds(monkeypatch):
+    # Retraction checks search Crossref, which allows several at once only with a contact email
+    # (tests/test_crossref_pacing.py covers the public pool's one at a time).
+    monkeypatch.setenv("CONTACT_EMAIL", "team@example.org")
+    get_settings.cache_clear()
     refs = [ref(f"R{i}", f"10.1001/r{i}") for i in range(24)]
     claims = [claim(f"C{i}", f"Claim number {i} is true.", [(f"R{i}", "central")]) for i in range(24)]
     s = structure(refs, claims, [conclusion("K1", "All true.", [(f"C{i}", "central") for i in range(24)])])

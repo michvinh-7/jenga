@@ -48,7 +48,7 @@ See `.env.example`. Secrets are marked; set them in the host's dashboard, never 
 | `DATABASE_URL` | `sqlite:///./topple.db` | yes | SQLAlchemy URL. In production the Supabase **pooled** Postgres connection string; `postgres://` and `postgresql://` are rewritten to the psycopg 3 driver, with prepared statements off (pgbouncer transaction mode); Prisma-style params `pgbouncer`, `connection_limit`, `pool_timeout` and `schema` are dropped. |
 | `ANTHROPIC_API_KEY` | none | yes | Key for extraction and grading. Without it, runs fail with a clear message. |
 | `ALLOWED_ORIGINS` | `http://localhost:3000` | no | Comma-separated CORS origins: the exact web origin(s), scheme and host, no trailing slash. |
-| `CONTACT_EMAIL` | none | no (personal) | Put in the User-Agent sent to Crossref/OpenAlex (their polite pool). |
+| `CONTACT_EMAIL` | none | no (personal) | Put in the User-Agent sent to Crossref/OpenAlex (their polite pool). Crossref searches, including retraction checks, queue at 1 per second without it and 3 with it. |
 | `OPENALEX_API_KEY` | none | no (secret) | Free key from openalex.org/settings/api, sent as `api_key` on OpenAlex calls. Without one, OpenAlex's small shared daily budget applies and lookups can fail. |
 | `EXTRACT_MODEL` | `claude-sonnet-5-5` | no | Model for claim extraction. |
 | `GRADE_MODEL_PUBLIC` | `claude-sonnet-5-5` | no | Model for grading public uploads. |
