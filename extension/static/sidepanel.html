@@ -8,7 +8,15 @@
 </head>
 <body>
   <header class="top">
-    <h1 class="wordmark">Topple Live</h1>
+    <div class="brand">
+      <svg aria-hidden="true" width="24" height="24" viewBox="0 0 28 28">
+        <rect x="0" y="18" width="12" height="8" rx="1" fill="var(--block-holds)"/>
+        <rect x="14" y="18" width="12" height="8" rx="1" fill="var(--block-fallen)" transform="rotate(8 20 22)"/>
+        <rect x="4" y="9" width="12" height="8" rx="1" fill="var(--block-wobbling)" transform="rotate(-4 10 13)"/>
+        <rect x="12" y="0" width="12" height="8" rx="1" fill="var(--block-wobbling)" transform="rotate(7 18 4)"/>
+      </svg>
+      <h1 class="wordmark">Topple Live</h1>
+    </div>
     <div class="top-actions">
     <button id="open-history" type="button" class="button quiet small" aria-expanded="false" aria-controls="history">History</button>
     <button id="open-settings" type="button" class="icon-button" aria-label="Settings" title="Settings">

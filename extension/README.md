@@ -39,7 +39,7 @@ A real saved result is labelled "a saved real check, not a live one". Clicking *
 | `src/state.ts` | One check at a time; a newer check cancels the older one. |
 | `build.mjs` | esbuild bundle into `dist/`. Extensions forbid `eval`, and `@topple/core` compiles its JSON Schema with ajv at load time, so the build precompiles that check (ajv standalone mode) without changing `core-ts`. Tests fail if `eval` or `new Function` reaches the bundle, and run the bundled scoring in a sandbox with code generation disabled. |
 
-Look: the panel uses the web app's colours, tower blocks and typefaces (Inter, JetBrains Mono, Instrument Serif, bundled under the SIL Open Font License, so no font CDN is called). Dark by default, like the web app; Settings has Light and Match my system.
+Look: the panel uses the web app's colours, tower blocks and typefaces (Archivo, Source Serif 4, JetBrains Mono, bundled under the SIL Open Font License, so no font CDN is called). Dark by default, like the web app; Settings has Light and Match my system.
 
 **History** in the side panel lists the last 20 finished checks. Reopening one shows the saved result without running it again, labelled with its date. The text and results stay in this browser; delete one or clear all from the same list.
 

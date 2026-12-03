@@ -20,9 +20,10 @@ const VIRTUAL = "topple:precompiled-graph-schema";
 // The web app's three families (next/font there), bundled so the panel never calls a font CDN.
 // All SIL Open Font License 1.1.
 const FONTS = [
-  ["@fontsource-variable/inter/files/inter-latin-wght-normal.woff2", "inter.woff2"],
+  ["@fontsource-variable/archivo/files/archivo-latin-wdth-normal.woff2", "archivo.woff2"],
   ["@fontsource/jetbrains-mono/files/jetbrains-mono-latin-500-normal.woff2", "jetbrains-mono.woff2"],
-  ["@fontsource/instrument-serif/files/instrument-serif-latin-400-italic.woff2", "instrument-serif-italic.woff2"],
+  ["@fontsource-variable/source-serif-4/files/source-serif-4-latin-wght-normal.woff2", "source-serif.woff2"],
+  ["@fontsource-variable/source-serif-4/files/source-serif-4-latin-wght-italic.woff2", "source-serif-italic.woff2"],
 ];
 
 const AJV_IMPORT = 'import Ajv2020, { type AnySchema } from "ajv/dist/2020";';
