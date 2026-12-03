@@ -50,9 +50,6 @@ OPENALEX = "https://api.openalex.org/works"
 CROSSREF = "https://api.crossref.org/works"
 IDCONV = "https://www.ncbi.nlm.nih.gov/pmc/utils/idconv/v1.0/"
 HANDLES = "https://doi.org/api/handles"
-EUROPEPMC = "https://www.ebi.ac.uk/europepmc/webservices/rest/search"
-ABSTRACT_BATCH = 25  # DOIs per Europe PMC query
-ABSTRACT_BUDGET = 20.0  # seconds for all of them; read at call time
 MATCH_THRESHOLD = 0.9
 MAX_ABSTRACT = 6000
 MAX_TITLE = 500
@@ -522,6 +519,11 @@ async def _resolve(client: httpx.AsyncClient, store: Store, ref: RefInput) -> Re
 
 
 # ---- abstracts -----------------------------------------------------------
+
+EUROPEPMC = "https://www.ebi.ac.uk/europepmc/webservices/rest/search"
+ABSTRACT_BATCH = 25  # DOIs per Europe PMC query
+ABSTRACT_BUDGET = 20.0  # seconds for all of them; read at call time
+
 
 async def add_abstracts(client: httpx.AsyncClient, resolved: list[Resolved]) -> None:
     """OpenAlex and Crossref lack many publishers' abstracts, and a source without one cannot be
