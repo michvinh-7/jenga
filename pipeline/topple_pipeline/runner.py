@@ -20,7 +20,7 @@ from topple_pipeline.grade import (
 from topple_pipeline.hidden import scan_hidden_text
 from topple_pipeline.notices import NoticeResult, check_notices, citation_node
 from topple_pipeline.parse import ParseError, ParsedDoc, parse_pdf_safe, parse_text
-from topple_pipeline.resolve import Resolved, resolve_reference
+from topple_pipeline.resolve import Resolved, add_abstracts, resolve_reference
 from topple_pipeline.store import Store
 
 log = logging.getLogger(__name__)
@@ -231,6 +231,7 @@ class Runner:
             pub(_node_event(citation_node(resolved[i], None)))
 
         await _bounded(RESOLVE_CONCURRENCY, list(parts.refs), work)
+        await add_abstracts(self.client, resolved)
         return resolved
 
     async def _check(self, resolved: list[Resolved], pub: Callable[[dict], None]) -> list[Node]:

@@ -321,3 +321,12 @@ async def test_citation_numbers_are_not_checked(tmp_path):
     async with make_app(tmp_path, LiveWorld()) as c:
         named = (await post(c, TEXT)).json()["claims"][0]
     assert named["numbers"] == {"status": "no_figures", "figures": []}  # "Smith 2020", the DOI
+
+
+async def test_a_named_source_without_an_abstract_is_graded_against_europe_pmcs(tmp_path):
+    world = LiveWorld()
+    world.no_abstract.add("10.1000/a")
+    world.europepmc["10.1000/a"] = "A study of 10.1000/a found, says Europe PMC, that sleep helps."  # shape this fake grader reads
+    async with make_app(tmp_path, world) as c:
+        named = (await post(c, TEXT)).json()["claims"][0]
+    assert named["graph"]["edges"][0]["evidence"]["quote"] == world.europepmc["10.1000/a"]

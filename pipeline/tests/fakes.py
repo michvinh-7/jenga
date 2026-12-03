@@ -54,6 +54,7 @@ class World:
         self.unknown: set[str] = set()        # DOIs no registry knows (404 everywhere)
         self.broken: set[str] = set()         # DOIs whose registries answer 503
         self.no_abstract: set[str] = set()
+        self.europepmc: dict[str, str] = {}   # DOI -> abstract Europe PMC holds
         self.claude_status: int | None = None  # force an HTTP status on every Claude call
         self.delay = 0.0
         self.calls: list[str] = []
@@ -81,6 +82,10 @@ class World:
             if request.url.params.get("filter", "").startswith("updates:"):
                 return await self._guard("check", lambda: self._notices(request))
             return await self._guard("resolve", lambda: self._crossref(request))
+        if host == "www.ebi.ac.uk":
+            query = request.url.params.get("query", "")
+            hits = [{"doi": d, "abstractText": t} for d, t in self.europepmc.items() if f'DOI:"{d}"' in query]
+            return httpx.Response(200, json={"resultList": {"result": hits}})
         if host == "doi.org":
             return httpx.Response(404)
         return httpx.Response(404)
