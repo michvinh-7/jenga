@@ -7,6 +7,7 @@ import { inkFor, stateStyle } from "../lib/style";
 import { useTheme } from "../lib/theme";
 import { displayName } from "../lib/names";
 import { motionFor } from "../lib/motion";
+import { retractionUnchecked } from "../lib/tally";
 
 const CHAR_W = 7; // approximate glyph width at 12px
 const PAD = 8;
@@ -51,6 +52,7 @@ export default function Block({
   const full = displayName(node);
   const ownData = layer === "claim" && node.kind === "own_data";
   const textFill = inkFor(theme);
+  const unchecked = result.state === "stable" && retractionUnchecked(node);
   // Colour is never the only signal: fallen also tilts and is outlined, unresolved shows "?".
   const glyph = result.state === "fallen" ? "✕" : result.state === "unresolved" ? "?" : null;
   const labelW = glyph ? w - GLYPH_RESERVE : w;
@@ -77,7 +79,7 @@ export default function Block({
       data-highlight={highlighted ? "true" : undefined}
       role="button"
       tabIndex={0}
-      aria-label={`${full} — ${result.state}${pinned ? ", pinned" : ""}`}
+      aria-label={`${full} — ${result.state}${unchecked ? ", not checked for retraction" : ""}${pinned ? ", pinned" : ""}`}
       aria-pressed={selected}
       opacity={style.opacity * (dimmed ? 0.3 : 1)}
       className="block"
@@ -112,6 +114,9 @@ export default function Block({
       {style.pattern === "hatch" && <rect x={x} y={y} width={w} height={h} rx={4} fill="url(#hatch)" />}
       {style.outline && (
         <rect x={x} y={y} width={w} height={h} rx={4} fill="none" stroke={textFill} strokeWidth={2} strokeDasharray="5 3" />
+      )}
+      {unchecked && (
+        <rect x={x + 2} y={y + 2} width={w - 4} height={h - 4} rx={3} fill="none" stroke={textFill} strokeWidth={1.5} strokeDasharray="5 3" data-unchecked="true" />
       )}
       {result.state === "fallen" && (
         <rect x={x + 1} y={y + 1} width={w - 2} height={h - 2} rx={3} fill="none" stroke={textFill} strokeWidth={2} />
