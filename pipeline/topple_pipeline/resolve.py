@@ -129,6 +129,26 @@ def _similar(a: str, b: str) -> float:
     return SequenceMatcher(None, na, nb).ratio()
 
 
+# "<data file or supplement>. In: <work it belongs to>"
+_PART_OF = re.compile(r"[.\])]\s+in:\s+", re.IGNORECASE)
+
+
+def _containing_title(title: str) -> str | None:
+    parts = _PART_OF.split(title)
+    return parts[-1] if len(parts) > 1 and _title_ok(parts[-1]) else None
+
+
+def _first_author_opens(raw: str, m: dict) -> bool:
+    """The printed reference starts with the registry record's first author's surname."""
+    authors = m.get("author")
+    a0 = authors[0] if isinstance(authors, list) and authors else None
+    family = a0.get("family") if isinstance(a0, dict) else None
+    if not isinstance(family, str) or not family.strip():
+        return False
+    number = r"\W*(?:\d+\W+)?"  # "19. ", "[19] "
+    return re.match(number + re.escape(family.strip()) + r"\b", raw, re.IGNORECASE) is not None
+
+
 def _inverted_abstract(idx: object) -> str | None:
     if not isinstance(idx, dict) or not idx:
         return None
@@ -334,6 +354,16 @@ async def _title_search(client: httpx.AsyncClient, ref: RefInput, title: str) ->
         for m in items:
             t = m.get("title") if isinstance(m, dict) else None
             if isinstance(t, list) and t and isinstance(t[0], str) and _similar(title, t[0]) >= MATCH_THRESHOLD:
+                hit = _from_crossref(ref, m)
+                if _year_ok(ref, hit.year):
+                    return hit, False
+        # Nothing has the whole title. If it names a part of a work, accept that work, but only
+        # when the same first author wrote it: anyone can print "In:" before a real title.
+        work = _containing_title(title)
+        for m in items if work else []:
+            t = m.get("title") if isinstance(m, dict) else None
+            if (isinstance(t, list) and t and isinstance(t[0], str) and _similar(work, t[0]) >= MATCH_THRESHOLD
+                    and _first_author_opens(ref.raw or "", m)):
                 hit = _from_crossref(ref, m)
                 if _year_ok(ref, hit.year):
                     return hit, False
