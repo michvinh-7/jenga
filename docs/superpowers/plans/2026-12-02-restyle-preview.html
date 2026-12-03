@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Topple restyle preview: hero and tower</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&family=Source+Serif+4:opsz,wght@8..60,400..600&display=swap">
+<style>
+:root {
+  --ground:#12233f; --stage:#0a1730; --panel:#1a2f52; --line:#34496f; --text:#eef2f7; --muted:#a9bad4; --accent:#8fd3f4; --danger:#ff8a7d;
+  --block-holds:#5fbf8a; --block-wobbling:#e0b023; --block-fallen:#ef6a5e; --block-unscored:#a3acbc; --block-unscored-stripe:#8b95a8; --block-own:#8ea3c4; --block-ink:#0b0f17;
+}
+:root[data-theme="light"] {
+  --ground:#f2f4f7; --stage:#e3e8f0; --panel:#ffffff; --line:#c3ccdc; --text:#12233f; --muted:#465674; --accent:#1f4fa8; --danger:#b3261e;
+  --block-holds:#4fae7b; --block-fallen:#e5594f; --block-unscored:#b4bccb; --block-unscored-stripe:#9aa4b6; --block-ink:#121826;
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--ground); color:var(--text); font:400 15px/1.45 Archivo, system-ui, sans-serif; }
+.wrap { max-width:1200px; margin:0 auto; padding:0 32px; }
+a { color:var(--accent); }
+a:focus-visible, button:focus-visible, textarea:focus-visible, .block:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+p, h1, h2 { margin:0; }
+
+header { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:14px 0; border-bottom:1px solid var(--line); }
+.brand { display:flex; align-items:center; gap:10px; font-stretch:118%; font-weight:800; font-size:20px; }
+nav { display:flex; align-items:center; gap:26px; }
+nav a:not(.btn) { color:var(--text); text-decoration:none; font-weight:500; min-height:44px; display:inline-flex; align-items:center; }
+.btn { display:inline-flex; align-items:center; justify-content:center; min-height:44px; padding:0 20px; border-radius:4px; border:1px solid var(--text); background:var(--text); color:var(--ground); font:600 15px Archivo, system-ui, sans-serif; text-decoration:none; cursor:pointer; }
+.theme { width:44px; height:44px; border-radius:4px; border:1px solid var(--line); background:transparent; color:var(--text); cursor:pointer; font-size:17px; }
+.phone-only { display:none !important; }
+
+.hero { display:grid; grid-template-columns:max-content minmax(0,1fr); gap:56px; align-items:end; padding:40px 0 32px; }
+h1 { font-stretch:120%; font-weight:760; font-size:clamp(30px,3.9vw,48px); line-height:1.06; letter-spacing:-.015em; }
+h1 span { display:block; white-space:nowrap; }
+.lede { font:400 19px/1.55 "Source Serif 4", Georgia, serif; color:var(--muted); max-width:34em; margin-bottom:18px; }
+
+.bar { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-end; gap:8px 16px; }
+.tabs { display:flex; gap:4px; }
+.tabs a { min-height:44px; display:inline-flex; align-items:center; padding:0 18px; text-decoration:none; font-weight:600; color:var(--muted); border:1px solid transparent; border-bottom:0; border-radius:4px 4px 0 0; }
+.tabs a[aria-current] { color:var(--text); background:var(--stage); border-color:var(--line); }
+.caption { color:var(--muted); padding-bottom:10px; font-variant-numeric:tabular-nums; }
+
+.stage { background:var(--stage); border:1px solid var(--line); border-radius:0 4px 4px 4px; }
+.keys { display:flex; justify-content:space-between; gap:24px; padding:18px 22px 0; }
+.keys h2 { font-size:14px; font-weight:700; margin-bottom:8px; }
+.keys ul { list-style:none; margin:0; padding:0; font-size:13.5px; }
+.legend { min-width:0; }
+.legend ul { display:flex; flex-wrap:wrap; gap:6px 18px; }
+.keys li { white-space:nowrap; }
+.sw { display:inline-block; width:13px; height:13px; margin-right:9px; vertical-align:-2px; }
+.hatch { background:repeating-linear-gradient(135deg,var(--block-unscored-stripe) 0 3px,var(--block-unscored) 3px 6px); }
+.found { text-align:right; flex:none; }
+.found .risk { color:var(--danger); font-weight:700; margin-top:5px; }
+.hint { font-size:12.5px; color:var(--muted); margin-top:8px; }
+
+.tower { padding:36px 22px 20px 150px; }
+.tower-frame { position:relative; max-width:960px; margin:0 auto; }
+.tower svg { display:block; width:100%; height:auto; overflow:visible; }
+.row { position:absolute; right:100%; margin-right:16px; width:100px; text-align:right; color:var(--muted); font:italic 400 17px "Source Serif 4", Georgia, serif; transform:translateY(-50%); }
+svg.small { display:none !important; }
+.block text { font:500 12px Archivo, system-ui, sans-serif; fill:var(--block-ink); }
+.wobble { transform-box:fill-box; transform-origin:center; animation:wobble .9s ease-in-out infinite alternate; }
+.fallen { transform-box:fill-box; transform-origin:center; transform:translateY(10px) rotate(12deg); }
+@keyframes wobble { from { transform:rotate(-1.7deg); } to { transform:rotate(1.7deg); } }
+@media (prefers-reduced-motion:reduce) { .wobble { animation:none; } .fallen { transform:none; } .slid { transform:none !important; } }
+.slid { transform:translateY(22px); }
+
+.adjust { display:flex; flex-wrap:wrap; align-items:center; gap:10px 16px; padding:14px 22px; border-top:1px solid var(--line); }
+.adjust label { font-weight:700; font-size:14px; }
+.adjust textarea { flex:1 1 280px; min-width:0; height:44px; resize:none; padding:11px 12px; background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:4px; font:400 14px Archivo, system-ui, sans-serif; }
+.source { color:var(--muted); font-size:13px; margin-top:10px; }
+
+.results { display:grid; grid-template-columns:240px minmax(0,1fr); gap:24px; margin:56px 0 24px; }
+.results h2 { font-stretch:115%; font-size:24px; }
+table { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; }
+th, td { text-align:left; padding:13px 0; border-top:1px solid var(--line); font-weight:500; }
+td { text-align:right; padding-left:16px; white-space:nowrap; }
+td.n { font-weight:760; font-stretch:115%; font-size:19px; }
+td.p { color:var(--muted); width:80px; }
+tbody tr:last-child > * { border-bottom:1px solid var(--line); }
+.note { color:var(--muted); font-size:14px; margin-top:12px; }
+.end { color:var(--muted); font-size:13px; border-top:1px dashed var(--line); padding:18px 0 40px; margin-top:32px; }
+
+@media (max-width:959px) { .hero { grid-template-columns:1fr; gap:16px; } }
+@media (max-width:767px) {
+  .wrap { padding:0 16px; }
+  nav a:not(.keep) { display:none; }
+  nav { gap:14px; }
+  .hero { grid-template-columns:1fr; gap:14px; padding:26px 0 24px; }
+  h1 { font-size:clamp(24px,7.6vw,44px); font-stretch:110%; }
+  .lede { font-size:17px; }
+  .hero .btn { width:100%; }
+  .keys { flex-direction:column; padding:14px 14px 0; }
+  .keys .found, .hint { display:none; }
+  .legend ul { flex-wrap:nowrap; gap:16px; overflow-x:auto; padding-bottom:4px; }
+  .tower { padding:16px 14px 20px; }
+  .row { display:none; }
+  svg.big { display:none !important; }
+  svg.small { display:block !important; }
+  .adjust { padding:12px 14px; }
+  .adjust .btn { width:100%; }
+  .results { grid-template-columns:1fr; gap:12px; margin-top:40px; }
+  td.p { display:none; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <svg aria-hidden="true" width="28" height="28" viewBox="0 0 28 28">
+        <rect x="0" y="18" width="12" height="8" rx="1" fill="var(--block-holds)"/>
+        <rect x="14" y="18" width="12" height="8" rx="1" fill="var(--block-fallen)" transform="rotate(8 20 22)"/>
+        <rect x="4" y="9" width="12" height="8" rx="1" fill="var(--block-wobbling)" transform="rotate(-4 10 13)"/>
+        <rect x="12" y="0" width="12" height="8" rx="1" fill="var(--block-wobbling)" transform="rotate(7 18 4)"/>
+      </svg>
+      Topple
+    </div>
+    <nav aria-label="Main">
+      <a href="#demo">Demo</a><a href="#how">How it works</a><a href="#live">Topple Live</a><a href="#trust">Trust</a>
+      <a class="keep" href="#history">History</a><a class="keep" href="#settings">Settings</a>
+      <button class="theme" type="button" aria-label="Switch theme" onclick="var r=document.documentElement;r.dataset.theme=r.dataset.theme==='dark'?'light':'dark'">◐</button>
+      <a class="btn" href="#check">Check a paper</a>
+    </nav>
+  </header>
+
+  <section class="hero">
+    <h1><span>Read the paper.</span><span>Check the foundation.</span></h1>
+    <div>
+      <p class="lede">Topple turns a paper's citations into a tower and shows which sources are really holding it up. Pull one out and watch what falls.</p>
+      <a class="btn" href="#check">Check your paper</a>
+    </div>
+  </section>
+
+  <section id="demo">
+    <div class="bar">
+      <nav class="tabs" aria-label="Example papers" style="gap:4px">
+        <a class="keep" href="#demo" aria-current="true">Sample tower</a>
+        <a class="keep" href="#check">Your paper</a>
+      </nav>
+      <p class="caption">2 sources, 1 retracted</p>
+    </div>
+    <div class="stage">
+      <div class="keys">
+        <section class="legend" aria-label="Legend">
+          <h2>Legend</h2>
+          <ul tabindex="0" aria-label="Legend states">
+            <li><i class="sw" style="background:var(--block-holds)"></i>Holds</li>
+            <li><i class="sw" style="background:var(--block-wobbling)"></i>Wobbling</li>
+            <li><i class="sw" style="background:var(--block-fallen)"></i>Fallen or retracted</li>
+            <li><i class="sw hatch"></i>Not found</li>
+            <li><i class="sw" style="background:var(--block-own)"></i>The paper's own data</li>
+          </ul>
+          <p class="hint">Hover to see what holds a block. Click for the evidence. Double-click to pull it.</p>
+        </section>
+        <section class="found" aria-label="What this check found">
+          <h2>What this check found</h2>
+          <ul>
+            <li><i class="sw" style="background:var(--block-fallen)"></i>1 source retracted</li>
+            <li class="risk">2 of 2 conclusions at risk</li>
+          </ul>
+        </section>
+      </div>
+
+      <div class="tower">
+        <div class="tower-frame">
+          <span class="row" style="top:9.6%">conclusions</span>
+          <span class="row" style="top:35.7%">claims</span>
+          <span class="row" style="top:61.7%">sources</span>
+          <svg class="big" viewBox="0 0 960 230" role="img" aria-label="Sample evidence tower">
+            <g class="block wobble"><rect x="316" y="0" width="160" height="44" rx="2" fill="var(--block-wobbling)"/><text x="324" y="27">Conclusion 1</text></g>
+            <g class="block fallen"><rect x="484" y="0" width="160" height="44" rx="2" fill="var(--block-fallen)"/><text x="492" y="27">Conclusion 2</text><text x="636" y="27" text-anchor="end">✕</text></g>
+            <g class="block wobble"><rect x="316" y="60" width="160" height="44" rx="2" fill="var(--block-wobbling)"/><text x="324" y="87">Claim B</text></g>
+            <g class="block fallen"><rect x="484" y="60" width="160" height="44" rx="2" fill="var(--block-fallen)"/><text x="492" y="87">Claim C</text><text x="636" y="87" text-anchor="end">✕</text></g>
+            <g class="block"><rect x="316" y="120" width="160" height="44" rx="2" fill="var(--block-holds)"/><text x="324" y="147">Ref 2</text></g>
+            <g class="block slid"><rect x="484" y="120" width="160" height="44" rx="2" fill="var(--block-fallen)"/><text x="492" y="147">Ref 3</text><text x="636" y="147" text-anchor="end">✕</text></g>
+            <rect x="0" y="202" width="960" height="28" rx="1" fill="var(--line)" stroke="var(--muted)"/>
+          </svg>
+          <svg class="small" viewBox="0 0 352 244" role="img" aria-label="Sample evidence tower">
+            <g class="block wobble"><rect x="90" y="0" width="82" height="48" rx="2" fill="var(--block-wobbling)"/><text x="96" y="29" style="font-size:11px">Conclusion 1</text></g>
+            <g class="block fallen"><rect x="180" y="0" width="82" height="48" rx="2" fill="var(--block-fallen)"/><text x="186" y="29" style="font-size:11px">Conclusion 2</text></g>
+            <g class="block wobble"><rect x="90" y="64" width="82" height="48" rx="2" fill="var(--block-wobbling)"/><text x="98" y="93">Claim B</text></g>
+            <g class="block fallen"><rect x="180" y="64" width="82" height="48" rx="2" fill="var(--block-fallen)"/><text x="188" y="93">Claim C</text></g>
+            <g class="block"><rect x="90" y="128" width="82" height="48" rx="2" fill="var(--block-holds)"/><text x="98" y="157">Ref 2</text></g>
+            <g class="block slid"><rect x="180" y="128" width="82" height="48" rx="2" fill="var(--block-fallen)"/><text x="188" y="157">Ref 3</text><text x="254" y="157" text-anchor="end">✕</text></g>
+            <rect x="0" y="216" width="352" height="28" rx="1" fill="var(--line)" stroke="var(--muted)"/>
+          </svg>
+        </div>
+      </div>
+
+      <div class="adjust">
+        <label for="ask">Ask Claude to adjust</label>
+        <textarea id="ask" placeholder="Instruction"></textarea>
+        <button class="btn" type="button">Ask Claude</button>
+      </div>
+    </div>
+    <p class="source">Sample data: Sample tower (demo). The structure comes from the demo paper.</p>
+  </section>
+
+  <section class="results" aria-label="Measured results">
+    <h2>Measured results</h2>
+    <div>
+      <table>
+        <tbody>
+          <tr><th scope="row">Retractions caught</th><td class="n">197 of 197</td><td class="p">100.0%</td></tr>
+          <tr><th scope="row">Clean papers wrongly flagged as retracted</th><td class="n">0 of 228</td><td class="p">0.0%</td></tr>
+          <tr><th scope="row">Made-up references caught</th><td class="n">10 of 10</td><td class="p">100.0%</td></tr>
+        </tbody>
+      </table>
+      <p class="note">Measured 2026-12-02 against Crossref's retraction records. <a href="#trust">What this does and doesn't show</a></p>
+    </div>
+  </section>
+
+  <p class="end">Preview ends here. How it works, upload and footer are not mocked.</p>
+</div>
+</body>
+</html>
