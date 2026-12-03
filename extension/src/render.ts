@@ -4,6 +4,7 @@
 import type { Edge, GraphNode } from "@topple/core/src/types";
 
 import type { ClaimResult, ClaimVerdict } from "./api";
+import { when } from "./history";
 import type { LiveState } from "./state";
 
 export const VERDICT_LABEL: Record<ClaimVerdict, string> = {
@@ -303,6 +304,10 @@ export function renderState(root: HTMLElement, state: LiveState, opts: RenderOpt
         : "Sample result: a saved real check, not a live one. Check claims runs it again.");
     banner.title = state.demo.note;
     root.append(banner);
+  }
+  if (state.saved) {
+    root.append(el(doc, "p", "notice saved",
+      `Saved check from ${when(state.saved.at)}, not rerun: the evidence may have changed. Check claims runs it again.`));
   }
   const note = state.highlight && HIGHLIGHT_NOTE[state.highlight];
   if (note && state.result.claims.length > 0) root.append(el(doc, "p", "notice highlight-note", note));

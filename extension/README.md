@@ -29,7 +29,7 @@ A real saved result is labelled "a saved real check, not a live one". Clicking *
 
 | File | Role |
 | --- | --- |
-| `src/background.ts` | Right-click menu and shortcut; reads the selection through a content script injected on demand (`activeTab`, no standing access to sites); calls the API; keeps the current check in `chrome.storage.session`. |
+| `src/background.ts` | Right-click menu and shortcut; reads the selection through a content script injected on demand (`activeTab`, no standing access to sites); calls the API; keeps the current check in `chrome.storage.session` and the last 20 finished checks in `chrome.storage.local`. |
 | `src/content.ts` | Reads the exact selected text, so the claim positions the API returns line up with the page. |
 | `src/highlight.ts` | Maps each claim's span back onto the page's text nodes and wraps it in a `<mark>` (inline styles, so the page's CSS can't clash). It never highlights inside editors (`contenteditable`, text boxes), so a Google Doc or a ChatGPT input is never changed, and does nothing if the page changed since the check. A new check clears the old marks. |
 | `src/tower.ts` | The mini tower. A source the text cites is `central` (weakest link); papers Topple found are `context` (averaged). A pulled block scores 0, as in the web tower. |
@@ -40,6 +40,8 @@ A real saved result is labelled "a saved real check, not a live one". Clicking *
 | `build.mjs` | esbuild bundle into `dist/`. Extensions forbid `eval`, and `@topple/core` compiles its JSON Schema with ajv at load time, so the build precompiles that check (ajv standalone mode) without changing `core-ts`. Tests fail if `eval` or `new Function` reaches the bundle, and run the bundled scoring in a sandbox with code generation disabled. |
 
 Look: the panel uses the web app's colours, tower blocks and typefaces (Inter, JetBrains Mono, Instrument Serif, bundled under the SIL Open Font License, so no font CDN is called). Dark by default, like the web app; Settings has Light and Match my system.
+
+**History** in the side panel lists the last 20 finished checks. Reopening one shows the saved result without running it again, labelled with its date. The text and results stay in this browser; delete one or clear all from the same list.
 
 Permissions: `localhost` is allowed by default; any other server is requested once from Settings. The visitor's key is stored only in this browser and sent only to the configured server.
 
