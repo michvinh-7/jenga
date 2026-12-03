@@ -12,3 +12,14 @@ pipeline/uploads/
 # eval harness cache and results
 eval/.cache.db
 eval/.cache.db-*
+
+# local only: never commit (the repo is public)
+topple.db
+eval_big/
+.claude/
+docs/topple-winning-plan.pdf
+.env.*
+!.env.example
+
+# macOS
+.DS_Store
