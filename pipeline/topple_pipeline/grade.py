@@ -19,6 +19,7 @@ from typing import Literal
 from topple_core.schema import Edge
 
 from topple_pipeline.claude import ClaudeClient, ClaudeError
+from topple_pipeline.numbers import _same, figures
 from topple_pipeline.prompts import escape_tags
 from topple_pipeline.resolve import Resolved
 from topple_pipeline.store import Store
@@ -167,6 +168,24 @@ def _grade_version(system: str | None = None, tool: dict | None = None, rev: str
 GRADE_VERSION = _grade_version()
 
 
+# Words by which a quoted sentence denies something outright, whatever figures it also gives.
+_DENIES = re.compile(r"\b(?:no|not|neither|nor)\b", re.IGNORECASE)
+OTHER_FIGURE = "Only the abstract was read. It gives a different figure, which may measure something else: "
+
+
+def _cautious(claim_text: str, abstract: str, g: GradeResult) -> GradeResult:
+    """An abstract's other percentage is not proof against a claim's: the full text may report the claim's
+    own, for another group or measure. The model is told this and does not always follow it. Applied to
+    cached verdicts too."""
+    if g.verdict != "contradicted" or not g.quote or _DENIES.search(g.quote):
+        return g
+    in_abstract = figures(abstract, claim=False)
+    missing = any(f.percent and not any(_same(f, o) for o in in_abstract) for f in figures(claim_text))
+    if not missing or not any(f.percent for f in figures(g.quote, claim=False)):
+        return g
+    return GradeResult("cant_verify", None, None, (OTHER_FIGURE + g.quote)[:MAX_REASON])
+
+
 def cache_key(model: str, claim_text: str, doi: str | None, abstract: str) -> str:
     """Never keyed by the per-paper ref id: two papers' `cit_3` are different sources. The source
     text itself is part of the key, so a DOI-less reference only hits its own abstract."""
@@ -213,7 +232,7 @@ async def grade_edge(
         hit = None
     # A hit must still satisfy the evidence guarantee against the source we have now.
     if hit is not None and (hit.verdict == "cant_verify" or _verify(hit.quote or "", abstract)[0] is None):
-        return hit
+        return _cautious(claim_text, abstract, hit)
 
     if gate is not None:
         skip = gate()
@@ -248,7 +267,7 @@ async def grade_edge(
         store.cache_put("grade", key, _to_dict(result))
     except Exception as e:  # noqa: BLE001 - failing to cache must not fail grading
         log.warning("grade cache write failed: %s", type(e).__name__)
-    return result
+    return _cautious(claim_text, abstract, result)
 
 
 def to_edge(cit_id: str, claim_id: str, role: str, g: GradeResult) -> Edge:
