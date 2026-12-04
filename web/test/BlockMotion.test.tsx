@@ -94,3 +94,27 @@ test("stable shows no status glyph", () => {
   renderBlock("stable");
   expect(document.querySelector("text[data-glyph]")).toBeNull();
 });
+
+// The label is clipped, but its full width still counts toward the group's bounding box, so pivoting on
+// that box swings a long-named block far out of its slot.
+test("a tipping block pivots on its own centre, however long its label is", () => {
+  const node = { ...demo.nodes.find((n) => n.layer === "claim")!, text: "A long claim ".repeat(20) };
+  render(
+    <svg>
+      <Block
+        box={{ id: node.id, layer: "claim", x: 300, y: 100, w: 160, h: 44 }}
+        node={node}
+        result={{ score: 0, state: "fallen" }}
+        selected={false}
+        dimmed={false}
+        highlighted={false}
+        onSelect={() => {}}
+        onPull={() => {}}
+        onHover={() => {}}
+      />
+    </svg>,
+  );
+  const tipping = screen.getByRole("button").querySelector<SVGGElement>("g[data-slide]")!;
+  expect(tipping.style.transformBox).toBe("view-box");
+  expect(tipping.style.transformOrigin).toMatch(/^380px 122px/);
+});

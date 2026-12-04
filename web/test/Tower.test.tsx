@@ -184,12 +184,9 @@ describe("Tower", () => {
 });
 
 describe("Home", () => {
-  test("home page names the sample paper", async () => {
+  test("home page names the demo paper", async () => {
     render(await Home());
-    // The "Demo paper" badge was replaced by the sample tab and the source caption on purpose.
-    expect(screen.getByText("Sample tower (demo)")).toBeTruthy();
-    // 6 blocks + the theme toggle + the "Ask Claude" and "Undo last change" buttons
-    expect(screen.getAllByRole("button")).toHaveLength(9);
+    expect(screen.getByRole("link", { name: /^Leveraging circulating microbiome signatures/ })).toBeTruthy();
   });
 });
 

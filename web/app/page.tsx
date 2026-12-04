@@ -1,4 +1,5 @@
 import type { Graph } from "@topple/core";
+import { DEMO_PAPER } from "../lib/site";
 import demoJson from "../public/papers/demo.json";
 import ExampleTabs from "../components/ExampleTabs";
 import Hero from "../components/Hero";
@@ -33,7 +34,15 @@ export default async function Home() {
           tabs={<ExampleTabs />}
           caption={
             <>
-              Sample data: <span>{title}</span>. The structure comes from the demo paper.
+              Real Topple run:{" "}
+              <a href={DEMO_PAPER.url} className="text-accent">
+                {title}
+              </a>{" "}
+              ({DEMO_PAPER.credit},{" "}
+              <a href={DEMO_PAPER.license.url} className="text-accent">
+                {DEMO_PAPER.license.name}
+              </a>
+              ). {DEMO_PAPER.note} {DEMO_PAPER.checked}
             </>
           }
         />

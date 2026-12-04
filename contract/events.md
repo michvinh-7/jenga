@@ -70,7 +70,7 @@ order; the UI marks `start` as running and `done` as done.
 
 ## Example stream
 
-Built from the demo graph (`web/public/papers/demo.json`); `graph` payload abbreviated here, in a real stream it is
+Built from the demo graph (`web/test/sample-graph.json`); `graph` payload abbreviated here, in a real stream it is
 the whole graph on one line.
 
 ```
