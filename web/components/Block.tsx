@@ -96,7 +96,8 @@ export default function Block({
       onFocus={() => onHover(id)}
       onBlur={() => onHover(null)}
     >
-      <motion.g data-slide={m.slideY} initial={false} animate={animate} style={{ transformBox: "fill-box", transformOrigin: "center" }}>
+      {/* Pivot on the block itself: a fill-box centre would include the full width of a clipped long label. */}
+      <motion.g data-slide={m.slideY} initial={false} animate={animate} style={{ transformBox: "view-box", originX: `${x + w / 2}px`, originY: `${y + h / 2}px` }}>
       {highlighted && (
         <rect
           x={x - 3}

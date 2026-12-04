@@ -1,78 +1,1012 @@
 {
   "paper": {
-    "id": "mock",
-    "title": "Sample tower (demo)"
+    "id": "demo",
+    "title": "Leveraging circulating microbiome signatures to predict tumor immune microenvironment and prognosis of patients with non-small cell lung cancer",
+    "demo": true
   },
   "integrity": {
-    "hidden_text": [],
-    "status": "clean"
+    "status": "clean",
+    "hidden_text": []
   },
   "nodes": [
     {
-      "id": "ref2",
+      "id": "cit_1",
       "layer": "citation",
-      "label": "Ref 2",
-      "status": "ok"
+      "label": "Sung 2021",
+      "doi": "10.3322/caac.70090",
+      "status": "ok",
+      "excluded": false,
+      "health": 1.0
     },
     {
-      "id": "ref3",
+      "id": "cit_2",
       "layer": "citation",
-      "label": "Ref 3",
-      "status": "retracted"
+      "label": "Zhang 2019",
+      "doi": "10.1038/s41467-019-09762-1",
+      "status": "ok",
+      "excluded": false,
+      "health": 1.0
     },
     {
-      "id": "claimB",
-      "layer": "claim",
-      "text": "Claim B",
-      "page": 1,
-      "kind": "cited"
+      "id": "cit_3",
+      "layer": "citation",
+      "label": "Mao 2017",
+      "doi": "10.1016/j.canlet.2017.11.036",
+      "status": "ok",
+      "excluded": false,
+      "health": 1.0
     },
     {
-      "id": "claimC",
+      "id": "cit_4",
+      "layer": "citation",
+      "label": "García-Castillo 2016",
+      "doi": "10.1099/jmm.0.000371",
+      "status": "ok",
+      "excluded": false,
+      "health": 1.0
+    },
+    {
+      "id": "cit_5",
+      "layer": "citation",
+      "label": "Laroumagne 2012",
+      "doi": "10.1183/09031936.00062212",
+      "status": "ok",
+      "excluded": false,
+      "health": 1.0
+    },
+    {
+      "id": "cit_6",
+      "layer": "citation",
+      "label": "Zhao 2021",
+      "doi": "10.1007/s00432-021-03644-0",
+      "status": "ok",
+      "excluded": false,
+      "health": 1.0
+    },
+    {
+      "id": "cit_7",
+      "layer": "citation",
+      "label": "Byrd 2023",
+      "doi": "10.1093/jnci/djad083",
+      "status": "ok",
+      "excluded": false,
+      "health": 1.0
+    },
+    {
+      "id": "cit_8",
+      "layer": "citation",
+      "label": "Jain 2021",
+      "doi": "10.3389/fimmu.2021.622064",
+      "status": "ok",
+      "excluded": false,
+      "health": 1.0
+    },
+    {
+      "id": "cit_9",
+      "layer": "citation",
+      "label": "Pushalkar 2018",
+      "doi": "10.1158/2159-8290.cd-17-1134",
+      "status": "corrected",
+      "evidence": {
+        "notice_url": "https://doi.org/10.1158/2159-8290.cd-20-1573"
+      },
+      "excluded": false,
+      "health": 0.7
+    },
+    {
+      "id": "cit_10",
+      "layer": "citation",
+      "label": "Liu 2017",
+      "doi": "10.1002/ijc.31098",
+      "status": "ok",
+      "excluded": false,
+      "health": 1.0
+    },
+    {
+      "id": "cit_11",
+      "layer": "citation",
+      "label": "Zhou 2023",
+      "doi": "10.1128/spectrum.03738-22",
+      "status": "ok",
+      "excluded": false,
+      "health": 1.0
+    },
+    {
+      "id": "cit_12",
+      "layer": "citation",
+      "label": "Poore 2020",
+      "doi": "10.1038/s41586-020-2095-1",
+      "status": "retracted",
+      "evidence": {
+        "notice_url": "https://doi.org/10.1038/s41586-024-07656-x"
+      },
+      "excluded": false,
+      "health": 0.0
+    },
+    {
+      "id": "cit_13",
+      "layer": "citation",
+      "label": "You 2022",
+      "doi": "10.1093/pcmedi/pbac005",
+      "status": "ok",
+      "excluded": false,
+      "health": 1.0
+    },
+    {
+      "id": "cit_14",
+      "layer": "citation",
+      "label": "Huang 2018",
+      "doi": "10.1186/s12920-018-0329-y",
+      "status": "ok",
+      "excluded": false,
+      "health": 1.0
+    },
+    {
+      "id": "cit_15",
+      "layer": "citation",
+      "label": "Xiao 2020",
+      "doi": "10.1016/j.canlet.2020.11.030",
+      "status": "ok",
+      "excluded": false,
+      "health": 1.0
+    },
+    {
+      "id": "cit_16",
+      "layer": "citation",
+      "label": "Kim 2021",
+      "doi": "10.3390/biology10030219",
+      "status": "ok",
+      "excluded": false,
+      "health": 1.0
+    },
+    {
+      "id": "cit_17",
+      "layer": "citation",
+      "label": "Cho 2019",
+      "doi": "10.1038/s41598-019-44012-w",
+      "status": "ok",
+      "excluded": false,
+      "health": 1.0
+    },
+    {
+      "id": "cit_18",
+      "layer": "citation",
+      "label": "Messaritakis 2020",
+      "doi": "10.3390/cancers12041058",
+      "status": "ok",
+      "excluded": false,
+      "health": 1.0
+    },
+    {
+      "id": "cit_19",
+      "layer": "citation",
+      "label": "Poore 2020",
+      "doi": "10.1038/s41586-020-2095-1",
+      "status": "retracted",
+      "evidence": {
+        "notice_url": "https://doi.org/10.1038/s41586-024-07656-x"
+      },
+      "excluded": false,
+      "health": 0.0
+    },
+    {
+      "id": "cit_20",
+      "layer": "citation",
+      "label": "UCSC Xena. http://xena.ucsc.edu. Accesse",
+      "status": "unresolved",
+      "excluded": false
+    },
+    {
+      "id": "cit_21",
+      "layer": "citation",
+      "label": "Mao 2021",
+      "doi": "10.1007/s12094-021-02725-3",
+      "status": "ok",
+      "excluded": false,
+      "health": 1.0
+    },
+    {
+      "id": "cit_22",
+      "layer": "citation",
+      "label": "Gharaibeh 2018",
+      "doi": "10.1136/gutjnl-2018-317220",
+      "status": "ok",
+      "excluded": false,
+      "health": 1.0
+    },
+    {
+      "id": "cit_23",
+      "layer": "citation",
+      "label": "Reck 2016",
+      "doi": "10.1056/nejmoa1606774",
+      "status": "ok",
+      "excluded": false,
+      "health": 1.0
+    },
+    {
+      "id": "cit_24",
+      "layer": "citation",
+      "label": "Zhou 2020",
+      "doi": "10.1002/ctm2.14",
+      "status": "ok",
+      "excluded": false,
+      "health": 1.0
+    },
+    {
+      "id": "cit_25",
+      "layer": "citation",
+      "label": "Zhang 2018",
+      "status": "ok",
+      "evidence": {
+        "notice_check": "unavailable"
+      },
+      "excluded": false,
+      "health": 1.0
+    },
+    {
+      "id": "cit_26",
+      "layer": "citation",
+      "label": "Lu 2021",
+      "doi": "10.1128/spectrum.00802-21",
+      "status": "ok",
+      "excluded": false,
+      "health": 1.0
+    },
+    {
+      "id": "cit_27",
+      "layer": "citation",
+      "label": "Hakozaki 2020",
+      "doi": "10.1158/2326-6066.cir-20-0196",
+      "status": "ok",
+      "excluded": false,
+      "health": 1.0
+    },
+    {
+      "id": "cit_28",
+      "layer": "citation",
+      "label": "Qiu 2022",
+      "doi": "10.1016/j.ijrobp.2022.07.032",
+      "status": "ok",
+      "excluded": false,
+      "health": 1.0
+    },
+    {
+      "id": "cit_29",
+      "layer": "citation",
+      "label": "Hernandez 2017",
+      "doi": "10.1371/journal.pone.0172196",
+      "status": "ok",
+      "excluded": false,
+      "health": 1.0
+    },
+    {
+      "id": "cit_30",
+      "layer": "citation",
+      "label": "Belkaid 2014",
+      "doi": "10.1016/j.cell.2014.03.011",
+      "status": "ok",
+      "excluded": false,
+      "health": 1.0
+    },
+    {
+      "id": "cit_31",
+      "layer": "citation",
+      "label": "Luu 2023",
+      "doi": "10.3390/cancers15051588",
+      "status": "ok",
+      "excluded": false,
+      "health": 1.0
+    },
+    {
+      "id": "cit_32",
+      "layer": "citation",
+      "label": "Santoro 2020",
+      "doi": "10.1007/s00281-020-00814-z",
+      "status": "ok",
+      "excluded": false,
+      "health": 1.0
+    },
+    {
+      "id": "cit_33",
+      "layer": "citation",
+      "label": "Chung 2018",
+      "doi": "10.1016/j.chom.2018.01.007",
+      "status": "corrected",
+      "evidence": {
+        "notice_url": "https://doi.org/10.1016/j.chom.2018.02.004"
+      },
+      "excluded": false,
+      "health": 0.7
+    },
+    {
+      "id": "cit_34",
+      "layer": "citation",
+      "label": "Zhang 2023",
+      "doi": "10.3389/fcimb.2023.1165790",
+      "status": "ok",
+      "excluded": false,
+      "health": 1.0
+    },
+    {
+      "id": "cit_35",
+      "layer": "citation",
+      "label": "Peng 2022",
+      "doi": "10.1158/2326-6066.cir-22-0107",
+      "status": "ok",
+      "excluded": false,
+      "health": 1.0
+    },
+    {
+      "id": "cit_36",
+      "layer": "citation",
+      "label": "Boesch 2021",
+      "doi": "10.1038/s41416-021-01365-2",
+      "status": "ok",
+      "excluded": false,
+      "health": 1.0
+    },
+    {
+      "id": "cit_37",
+      "layer": "citation",
+      "label": "Zhu 2021",
+      "doi": "10.1016/j.ejca.2021.03.053",
+      "status": "ok",
+      "excluded": false,
+      "health": 1.0
+    },
+    {
+      "id": "cit_38",
+      "layer": "citation",
+      "label": "Shi 2020",
+      "doi": "10.1084/jem.20192282",
+      "status": "ok",
+      "excluded": false,
+      "health": 1.0
+    },
+    {
+      "id": "cit_39",
+      "layer": "citation",
+      "label": "Lohr 2013",
+      "doi": "10.1016/j.canlet.2013.01.036",
+      "status": "ok",
+      "excluded": false,
+      "health": 1.0
+    },
+    {
+      "id": "cit_40",
+      "layer": "citation",
+      "label": "Patil 2022",
+      "doi": "10.1016/j.ccell.2022.02.002",
+      "status": "ok",
+      "excluded": false,
+      "health": 1.0
+    },
+    {
+      "id": "cit_41",
+      "layer": "citation",
+      "label": "Gentles 2015",
+      "doi": "10.1038/nm.3909",
+      "status": "ok",
+      "excluded": false,
+      "health": 1.0
+    },
+    {
+      "id": "cit_42",
+      "layer": "citation",
+      "label": "Sharonov 2020",
+      "doi": "10.1038/s41577-019-0257-x",
+      "status": "ok",
+      "excluded": false,
+      "health": 1.0
+    },
+    {
+      "id": "cit_43",
+      "layer": "citation",
+      "label": "Kurai 2007",
+      "doi": "10.1158/1078-0432.ccr-06-1726",
+      "status": "ok",
+      "excluded": false,
+      "health": 1.0
+    },
+    {
+      "id": "cit_44",
+      "layer": "citation",
+      "label": "Bruno 2017",
+      "doi": "10.1158/2326-6066.cir-17-0075",
+      "status": "ok",
+      "excluded": false,
+      "health": 1.0
+    },
+    {
+      "id": "cit_45",
+      "layer": "citation",
+      "label": "Rossetti 2018",
+      "doi": "10.1371/journal.pone.0199034",
+      "status": "ok",
+      "excluded": false,
+      "health": 1.0
+    },
+    {
+      "id": "cit_46",
+      "layer": "citation",
+      "label": "Zitvogel 2022",
+      "doi": "10.1016/j.coi.2022.102171",
+      "status": "ok",
+      "excluded": false,
+      "health": 1.0
+    },
+    {
+      "id": "cit_47",
+      "layer": "citation",
+      "label": "Matsuo 2021",
+      "doi": "10.3390/cancers13236132",
+      "status": "ok",
+      "excluded": false,
+      "health": 1.0
+    },
+    {
+      "id": "cit_48",
+      "layer": "citation",
+      "label": "Basu 2021",
+      "doi": "10.3389/fimmu.2021.669474",
+      "status": "ok",
+      "excluded": false,
+      "health": 1.0
+    },
+    {
+      "id": "cit_49",
+      "layer": "citation",
+      "label": "Shi 2022",
+      "doi": "10.1158/2326-6066.cir-22-0218",
+      "status": "ok",
+      "excluded": false,
+      "health": 1.0
+    },
+    {
+      "id": "cit_50",
+      "layer": "citation",
+      "label": "Liu 2021",
+      "doi": "10.1016/j.jep.2021.114913",
+      "status": "ok",
+      "excluded": false,
+      "health": 1.0
+    },
+    {
+      "id": "cit_51",
+      "layer": "citation",
+      "label": "Lauson 2023",
+      "doi": "10.1016/j.cmet.2023.02.013",
+      "status": "ok",
+      "excluded": false,
+      "health": 1.0
+    },
+    {
+      "id": "cit_52",
+      "layer": "citation",
+      "label": "Song 2023",
+      "doi": "10.1038/s41586-023-06265-4",
+      "status": "ok",
+      "excluded": false,
+      "health": 1.0
+    },
+    {
+      "id": "cit_53",
+      "layer": "citation",
+      "label": "Liu 2021",
+      "doi": "10.1186/s13014-020-01735-9",
+      "status": "ok",
+      "excluded": false,
+      "health": 1.0
+    },
+    {
+      "id": "cit_54",
+      "layer": "citation",
+      "label": "Heshiki 2020",
+      "doi": "10.1186/s40168-020-00811-2",
+      "status": "ok",
+      "excluded": false,
+      "health": 1.0
+    },
+    {
+      "id": "cit_55",
+      "layer": "citation",
+      "label": "Teng 2022",
+      "doi": "10.1016/j.ccell.2022.11.013",
+      "status": "ok",
+      "excluded": false,
+      "health": 1.0
+    },
+    {
+      "id": "cit_56",
+      "layer": "citation",
+      "label": "Colard‐Thomas 2023",
+      "doi": "10.3390/cancers15082276",
+      "status": "ok",
+      "excluded": false,
+      "health": 1.0
+    },
+    {
+      "id": "cit_57",
+      "layer": "citation",
+      "label": "Yu 2017",
+      "doi": "10.1016/j.cell.2017.07.008",
+      "status": "ok",
+      "excluded": false,
+      "health": 1.0
+    },
+    {
+      "id": "cit_58",
+      "layer": "citation",
+      "label": "Sun 2023",
+      "doi": "10.1186/s12967-023-04054-1",
+      "status": "ok",
+      "excluded": false,
+      "health": 1.0
+    },
+    {
+      "id": "cit_59",
+      "layer": "citation",
+      "label": "Oh 2021",
+      "doi": "10.3390/cancers13194824",
+      "status": "ok",
+      "excluded": false,
+      "health": 1.0
+    },
+    {
+      "id": "cit_60",
+      "layer": "citation",
+      "label": "Shoji 2022",
+      "doi": "10.3389/fmolb.2022.1040424",
+      "status": "ok",
+      "excluded": false,
+      "health": 1.0
+    },
+    {
+      "id": "clm_1",
       "layer": "claim",
-      "text": "Claim C",
+      "text": "Lung cancer ranks first in mortality and second in morbidity among malignant tumors worldwide.",
       "page": 2,
-      "kind": "cited"
+      "kind": "cited",
+      "excluded": false
     },
     {
-      "id": "con1",
-      "layer": "conclusion",
-      "text": "Conclusion 1"
+      "id": "clm_2",
+      "layer": "claim",
+      "text": "The 5 year OS rate for NSCLC patients remains at approximately 15%.",
+      "page": 2,
+      "kind": "cited",
+      "excluded": false
     },
     {
-      "id": "con2",
+      "id": "clm_3",
+      "layer": "claim",
+      "text": "Messaritakis et al. found that 16S rDNA, E. coli β-galactosidase gene, B. fragilis glutamine synthase gene and C. albicans 5.8S rRNA in blood were associated with metastatic disease and shorter survival in CRC.",
+      "page": 2,
+      "kind": "cited",
+      "excluded": false
+    },
+    {
+      "id": "clm_4",
+      "layer": "claim",
+      "text": "The NSCLC blood microbiome data was downloaded from Poore's study, where 1553 genera were detected and quantified after Voom-SNM normalization and removing contaminants.",
+      "page": 2,
+      "kind": "cited",
+      "excluded": false
+    },
+    {
+      "id": "clm_5",
+      "layer": "claim",
+      "text": "Matching tumor RNA-seq data and clinical data including survival information were obtained from UCSC Xena.",
+      "page": 2,
+      "kind": "cited",
+      "excluded": false
+    },
+    {
+      "id": "clm_6",
+      "layer": "claim",
+      "text": "The MAPS of each patient was calculated by linear combination of OS-related microbes' abundance and multivariate Cox regression coefficient.",
+      "page": 3,
+      "kind": "cited",
+      "excluded": false
+    },
+    {
+      "id": "clm_7",
+      "layer": "claim",
+      "text": "36 genera were significantly associated with OS by univariate Cox regression (22 risk, 14 favorable), and 14 genera independently impacted OS in multivariate Cox regression.",
+      "page": 5,
+      "kind": "own_data",
+      "excluded": false
+    },
+    {
+      "id": "clm_8",
+      "layer": "claim",
+      "text": "NSCLC patients with high circulating MAPS had shorter OS; AUCs for 1-, 3-, 5-year OS were 0.890, 0.920 and 0.878.",
+      "page": 6,
+      "kind": "own_data",
+      "excluded": false
+    },
+    {
+      "id": "clm_9",
+      "layer": "claim",
+      "text": "Circulating MAPS was an independent prognostic indicator (MAPS-low vs high HR=0.065, P<0.001); nomogram C-index was 0.760 without and 0.884 with MAPS.",
+      "page": 6,
+      "kind": "own_data",
+      "excluded": false
+    },
+    {
+      "id": "clm_10",
+      "layer": "claim",
+      "text": "405 DEGs were identified between MAPS-high and MAPS-low groups; proliferative gene sets were enriched in MAPS-high, immunoglobulin and metabolic pathways in MAPS-low.",
+      "page": 6,
+      "kind": "own_data",
+      "excluded": false
+    },
+    {
+      "id": "clm_11",
+      "layer": "claim",
+      "text": "65 immune-related DEGs were identified; tumors with low MAPS had more plasma B cells and high MAPS had more CD4+ Th2 cells; PD-L1 differed but not CTLA4.",
+      "page": 6,
+      "kind": "own_data",
+      "excluded": false
+    },
+    {
+      "id": "clm_12",
+      "layer": "claim",
+      "text": "Many studies have shown that patients with high PD-L1 or CTLA4 expression may benefit more from immunotherapy.",
+      "page": 9,
+      "kind": "cited",
+      "excluded": false
+    },
+    {
+      "id": "clm_13",
+      "layer": "claim",
+      "text": "TIDE scores showed no difference between MAPS-high and MAPS-low groups.",
+      "page": 9,
+      "kind": "own_data",
+      "excluded": false
+    },
+    {
+      "id": "clm_14",
+      "layer": "claim",
+      "text": "IC50 of three drugs was higher in MAPS-high group and five drugs higher in MAPS-low group; Candidatus_Babela was associated with effects of three drugs.",
+      "page": 9,
+      "kind": "own_data",
+      "excluded": false
+    },
+    {
+      "id": "clm_15",
+      "layer": "claim",
+      "text": "Only Poore et al. explored the clinical value of cmDNA in diagnosis of lung cancer by mining TCGA data and training machine learning models.",
+      "page": 11,
+      "kind": "cited",
+      "excluded": false
+    },
+    {
+      "id": "clm_16",
+      "layer": "claim",
+      "text": "Previous studies found that B cells and plasma cells in NSCLC are associated with better outcomes.",
+      "page": 12,
+      "kind": "cited",
+      "excluded": false
+    },
+    {
+      "id": "clm_17",
+      "layer": "claim",
+      "text": "Th2 cells contribute to cancer progression and metastasis by secreting IL-4, IL-5, IL-10 and IL-13.",
+      "page": 12,
+      "kind": "cited",
+      "excluded": false
+    },
+    {
+      "id": "clm_18",
+      "layer": "claim",
+      "text": "Fusobacterium nucleatum was found to promote chemotherapy resistance by modulating autophagy.",
+      "page": 12,
+      "kind": "cited",
+      "excluded": false
+    },
+    {
+      "id": "con_1",
       "layer": "conclusion",
-      "text": "Conclusion 2"
+      "text": "A circulating MAPS model of 14 OS-related circulating microbes was constructed and showed independent prognostic value for NSCLC.",
+      "excluded": false
+    },
+    {
+      "id": "con_2",
+      "layer": "conclusion",
+      "text": "Joint analysis revealed potential interactions between circulating microbiome signatures and tumor immune microenvironment, especially humoral immune response.",
+      "excluded": false
+    },
+    {
+      "id": "con_3",
+      "layer": "conclusion",
+      "text": "Drug sensitivity analysis indicated the potential of circulating MAPS as a biomarker of chemotherapy efficacy in NSCLC.",
+      "excluded": false
     }
   ],
   "edges": [
     {
-      "from": "ref2",
-      "to": "claimB",
-      "role": "central",
-      "verdict": "supported"
+      "from": "clm_4",
+      "to": "con_1",
+      "role": "central"
     },
     {
-      "from": "ref3",
-      "to": "claimB",
+      "from": "clm_5",
+      "to": "con_1",
+      "role": "context"
+    },
+    {
+      "from": "clm_7",
+      "to": "con_1",
+      "role": "central"
+    },
+    {
+      "from": "clm_8",
+      "to": "con_1",
+      "role": "central"
+    },
+    {
+      "from": "clm_9",
+      "to": "con_1",
+      "role": "central"
+    },
+    {
+      "from": "clm_10",
+      "to": "con_2",
+      "role": "central"
+    },
+    {
+      "from": "clm_11",
+      "to": "con_2",
+      "role": "central"
+    },
+    {
+      "from": "clm_5",
+      "to": "con_2",
+      "role": "central"
+    },
+    {
+      "from": "clm_14",
+      "to": "con_3",
+      "role": "central"
+    },
+    {
+      "from": "clm_13",
+      "to": "con_3",
+      "role": "context"
+    },
+    {
+      "from": "cit_1",
+      "to": "clm_1",
       "role": "context",
-      "verdict": "supported"
+      "verdict": "supported",
+      "evidence": {
+        "quote": "Female breast cancer has surpassed lung cancer as the most commonly diagnosed cancer, with an estimated 2.3 million new cases (11.7%), followed by lung (11.4%)",
+        "source": "abstract",
+        "reason": "Lung cancer is second in incidence (11.4%, after breast cancer) and first in mortality (18% of cancer deaths), matching the claim."
+      }
     },
     {
-      "from": "ref3",
-      "to": "claimC",
+      "from": "cit_2",
+      "to": "clm_2",
+      "role": "context",
+      "verdict": "cant_verify",
+      "evidence": {
+        "reason": "The abstract profiles genomic and immune features in 245 Chinese NSCLC patients. It gives no 5-year overall survival rate for NSCLC."
+      }
+    },
+    {
+      "from": "cit_18",
+      "to": "clm_3",
+      "role": "context",
+      "verdict": "supported",
+      "evidence": {
+        "quote": "such detection of all four microbial fragments was also significantly associated with the metastatic disease (p < 0.001), leading to shorter survival rates (p < 0.001).",
+        "source": "abstract",
+        "reason": "The source reports that detection of all four microbial DNA fragments in blood was associated with metastatic disease and shorter survival in CRC, which matches the claim."
+      }
+    },
+    {
+      "from": "cit_19",
+      "to": "clm_4",
       "role": "central",
-      "verdict": "supported"
+      "verdict": "cant_verify",
+      "evidence": {
+        "reason": "No abstract or open text available"
+      }
     },
     {
-      "from": "claimB",
-      "to": "con1",
-      "role": "central"
+      "from": "cit_20",
+      "to": "clm_5",
+      "role": "central",
+      "verdict": "cant_verify",
+      "evidence": {
+        "reason": "No abstract or open text available"
+      }
     },
     {
-      "from": "claimC",
-      "to": "con2",
-      "role": "central"
+      "from": "cit_21",
+      "to": "clm_6",
+      "role": "context",
+      "verdict": "cant_verify",
+      "evidence": {
+        "reason": "No abstract or open text available"
+      }
+    },
+    {
+      "from": "cit_23",
+      "to": "clm_12",
+      "role": "context",
+      "verdict": "partly",
+      "evidence": {
+        "quote": "with increased activity in tumors that express programmed death ligand 1 (PD-L1)",
+        "source": "abstract",
+        "reason": "The source supports a benefit with high PD-L1 expression, but it is a single trial and says nothing about CTLA4 or about many studies."
+      }
+    },
+    {
+      "from": "cit_24",
+      "to": "clm_12",
+      "role": "context",
+      "verdict": "partly",
+      "evidence": {
+        "quote": "Nivolumab plus ipilimumab (N-I) or pembrolizumab (PEM) is associated with survival improvement as chemotherapy-free, first-line treatment for patients with advanced non-small cell lung carcinoma (NSCLC) and positive programmed cell death ligand 1 (PD-L1).",
+        "source": "abstract",
+        "reason": "The source shows immunotherapy benefit in PD-L1-positive NSCLC but does not compare high versus low expression or address CTLA4 expression."
+      }
+    },
+    {
+      "from": "cit_12",
+      "to": "clm_15",
+      "role": "context",
+      "verdict": "cant_verify",
+      "evidence": {
+        "reason": "No abstract or open text available"
+      }
+    },
+    {
+      "from": "cit_39",
+      "to": "clm_16",
+      "role": "context",
+      "verdict": "cant_verify",
+      "evidence": {
+        "reason": "No abstract or open text available"
+      }
+    },
+    {
+      "from": "cit_40",
+      "to": "clm_16",
+      "role": "context",
+      "verdict": "cant_verify",
+      "evidence": {
+        "reason": "No abstract or open text available"
+      }
+    },
+    {
+      "from": "cit_41",
+      "to": "clm_16",
+      "role": "context",
+      "verdict": "cant_verify",
+      "evidence": {
+        "reason": "No abstract or open text available"
+      }
+    },
+    {
+      "from": "cit_47",
+      "to": "clm_17",
+      "role": "context",
+      "verdict": "partly",
+      "evidence": {
+        "quote": "On the other hand, Th2 cells are involved in humoral immunity and suppressive to Th1 responses.",
+        "source": "abstract",
+        "reason": "The source says Th2 cells suppress Th1 anti-tumor responses, which loosely fits a pro-tumor role. It does not mention promotion of progression or metastasis, or the cytokines IL-4, IL-5, IL-10 and IL-13."
+      }
+    },
+    {
+      "from": "cit_48",
+      "to": "clm_17",
+      "role": "context",
+      "verdict": "partly",
+      "evidence": {
+        "quote": "along with intersecting anti-inflammatory and pro-tumorigenic TH2 cell activity.",
+        "source": "abstract",
+        "reason": "The abstract describes TH2 activity as pro-tumorigenic but never mentions metastasis or the specific cytokines IL-4, IL-5, IL-10 and IL-13."
+      }
+    },
+    {
+      "from": "cit_57",
+      "to": "clm_18",
+      "role": "context",
+      "verdict": "cant_verify",
+      "evidence": {
+        "reason": "No abstract or open text available"
+      }
     }
-  ]
+  ],
+  "overrides": [],
+  "pulled": [],
+  "model": "claude-sonnet-5-5",
+  "stability": {
+    "cit_1": 1.0,
+    "cit_2": 1.0,
+    "cit_3": 1.0,
+    "cit_4": 1.0,
+    "cit_5": 1.0,
+    "cit_6": 1.0,
+    "cit_7": 1.0,
+    "cit_8": 1.0,
+    "cit_9": 0.7,
+    "cit_10": 1.0,
+    "cit_11": 1.0,
+    "cit_12": 0.0,
+    "cit_13": 1.0,
+    "cit_14": 1.0,
+    "cit_15": 1.0,
+    "cit_16": 1.0,
+    "cit_17": 1.0,
+    "cit_18": 1.0,
+    "cit_19": 0.0,
+    "cit_20": null,
+    "cit_21": 1.0,
+    "cit_22": 1.0,
+    "cit_23": 1.0,
+    "cit_24": 1.0,
+    "cit_25": 1.0,
+    "cit_26": 1.0,
+    "cit_27": 1.0,
+    "cit_28": 1.0,
+    "cit_29": 1.0,
+    "cit_30": 1.0,
+    "cit_31": 1.0,
+    "cit_32": 1.0,
+    "cit_33": 0.7,
+    "cit_34": 1.0,
+    "cit_35": 1.0,
+    "cit_36": 1.0,
+    "cit_37": 1.0,
+    "cit_38": 1.0,
+    "cit_39": 1.0,
+    "cit_40": 1.0,
+    "cit_41": 1.0,
+    "cit_42": 1.0,
+    "cit_43": 1.0,
+    "cit_44": 1.0,
+    "cit_45": 1.0,
+    "cit_46": 1.0,
+    "cit_47": 1.0,
+    "cit_48": 1.0,
+    "cit_49": 1.0,
+    "cit_50": 1.0,
+    "cit_51": 1.0,
+    "cit_52": 1.0,
+    "cit_53": 1.0,
+    "cit_54": 1.0,
+    "cit_55": 1.0,
+    "cit_56": 1.0,
+    "cit_57": 1.0,
+    "cit_58": 1.0,
+    "cit_59": 1.0,
+    "cit_60": 1.0,
+    "clm_1": 1.0,
+    "clm_2": null,
+    "clm_3": 1.0,
+    "clm_4": 0.0,
+    "clm_5": null,
+    "clm_6": null,
+    "clm_7": 1.0,
+    "clm_8": 1.0,
+    "clm_9": 1.0,
+    "clm_10": 1.0,
+    "clm_11": 1.0,
+    "clm_12": 0.6,
+    "clm_13": 1.0,
+    "clm_14": 1.0,
+    "clm_15": 0.0,
+    "clm_16": null,
+    "clm_17": 0.6,
+    "clm_18": null,
+    "con_1": 0.0,
+    "con_2": 1.0,
+    "con_3": 1.0
+  }
 }

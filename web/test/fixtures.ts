@@ -1,5 +1,5 @@
 import type { Graph } from "@topple/core";
-import demoJson from "../public/papers/demo.json";
+import demoJson from "./sample-graph.json";
 
 export const demo = demoJson as Graph;
 
