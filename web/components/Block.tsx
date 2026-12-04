@@ -12,6 +12,8 @@ import { retractionUnchecked } from "../lib/tally";
 const CHAR_W = 7; // approximate glyph width at 12px
 const PAD = 8;
 const GLYPH_RESERVE = 16; // room kept free at the right edge for the status glyph
+const DOTS_RESERVE = 17; // room before the label's right edge for the "…" dots
+const AUTHOR_YEAR = /^(.+?) ((?:19|20)\d\d[a-z]?)$/;
 
 /** Does `text` need more than `w` px of label room (approximate glyph widths)? Then it is clipped and shows a "…" cue. */
 function overflows(text: string, w: number): boolean {
@@ -56,7 +58,11 @@ export default function Block({
   // Colour is never the only signal: fallen also tilts and is outlined, unresolved shows "?".
   const glyph = result.state === "fallen" ? "✕" : result.state === "unresolved" ? "?" : null;
   const labelW = glyph ? w - GLYPH_RESERVE : w;
-  const cut = overflows(full, labelW);
+  // A source label too wide for its block goes on two lines, so the year is never what gets cut.
+  const split = layer === "citation" && overflows(full, labelW) ? AUTHOR_YEAR.exec(full) : null;
+  const cut = overflows(split ? split[1] : full, labelW);
+  const baseline = y + (ownData || split ? 19 : 27);
+  const clipW = Math.max(1, labelW - PAD - (cut ? DOTS_RESERVE : 4));
   const reducedMotion = useReducedMotion() ?? false;
   const m = motionFor(result, pulled, { layer, width: w, reducedMotion });
   const animate = m.fall
@@ -125,17 +131,25 @@ export default function Block({
       {selected && (
         <rect x={x - 1} y={y - 1} width={w + 2} height={h + 2} rx={5} fill="none" style={{ stroke: "var(--text)" }} strokeWidth={3} />
       )}
-      {/* The whole name is the text (so it always matches the accessible name); a clip keeps it clear of the glyph. */}
+      {/* The whole name is the text (so it always matches the accessible name); a clip keeps it clear of the dots and glyph. */}
       <clipPath id={`clip-${id}`}>
-        <rect x={x + PAD} y={y} width={Math.max(1, labelW - PAD - 4)} height={h} />
+        <rect x={x + PAD} y={y} width={clipW} height={split ? 23 : h} />
+        {split && <rect x={x + PAD} y={y + 23} width={Math.max(1, labelW - PAD - 4)} height={h - 23} />}
       </clipPath>
-      <text x={x + PAD} y={y + (ownData ? 19 : 27)} fontSize={12} fill={textFill} clipPath={`url(#clip-${id})`} data-label="true">
-        {full}
+      <text x={x + PAD} y={baseline} fontSize={12} fill={textFill} clipPath={`url(#clip-${id})`} data-label="true">
+        {split ? (
+          <>
+            <tspan x={x + PAD} y={baseline}>{`${split[1]} `}</tspan>
+            <tspan x={x + PAD} y={y + 35}>{split[2]}</tspan>
+          </>
+        ) : (
+          full
+        )}
       </text>
       {cut && (
         <g aria-hidden="true" fill={textFill} data-cut="true">
           {[0, 1, 2].map((i) => (
-            <circle key={i} cx={x + labelW - 14 + i * 4} cy={y + (ownData ? 17 : 25)} r={1.1} />
+            <circle key={i} cx={x + labelW - 14 + i * 4} cy={baseline - 2} r={1.1} />
           ))}
         </g>
       )}
